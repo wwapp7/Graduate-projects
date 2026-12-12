@@ -1,7 +1,7 @@
 ---
 title: "Predykcja wygranych gospodarzy w La Liga"
 author: "Wojciech Kantor, Wiktor Wójcik"
-date: "`r Sys.Date()`"
+date: "2026-01-16"
 output: 
   rmdformats::downcute:
     toc_depth: 3
