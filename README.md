@@ -59,4 +59,4 @@ Machine-learning/
 
 ## Authors
 
-Wiktor Wójcik, Wojciech Kantor
+Wiktor Wójcik
