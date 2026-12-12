@@ -1,0 +1,724 @@
+---
+title: "Drzewa decyzyjne i bagging"
+author: "Wiktor Wójcik"
+date: "2025-11-13"
+output: 
+  rmdformats::downcute:
+    toc_depth: 3
+    df_print: paged
+    code_folding: hide
+    dev: "svglite"
+    version: 5
+    bootswatch: flatly
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+knitr::opts_chunk$set(dev = 'svglite', dev.args = list(bg = "transparent"))
+```
+```{css, echo=FALSE}
+h1 {
+  text-align: center;
+}
+
+h4 {
+  text-align: right;
+}
+
+:root, body, * {
+  scrollbar-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent)
+    var(--page-background) !important;
+
+  scrollbar-width: thin !important;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--page-background);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent);
+
+  border-radius: 5px;
+  border: 2px solid var(--page-background);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--page-background);
+}
+```
+```{r, echo=FALSE}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(naniar)
+library(VIM)
+library(e1071)
+library(caret)
+library(rpart)
+library(rattle)
+library(randomForest)
+library(knitr)
+library(kableExtra)
+
+theme_dynamic <- function() {
+  theme_minimal(base_size = 12) +
+    theme(
+      plot.title = element_text(color = "gray50"),
+      axis.title = element_text(color = "gray50"),
+      axis.text = element_text(color = "gray50"),
+      axis.text.x = element_text(color = "gray50"),
+      strip.text = element_text(color = "gray50"),
+      plot.background = element_rect(fill = "transparent", color = NA),
+      panel.background = element_rect(fill = "transparent", color = NA),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_line(color = "gray50")
+    )
+}
+
+set.seed(123)
+
+stroke <- read.csv2("zaj3_Stroke.csv")
+
+stroke_zmienne_numeryczne <- c("age", "bmi", "avg_glucose_level")
+stroke_zmienne_binarne <- c("ever_married", "gender", "heart_disease", "hypertension", "Residence_type")
+stroke_zmienne_kategoryczne <- c("work_type", "smoking_status")
+stroke_zmienna_predykowana <- c("stroke")
+
+stroke <- stroke %>%
+  mutate(across(all_of(stroke_zmienne_numeryczne),
+                ~ as.numeric(gsub(",", ".", .))))
+```
+
+# Opis zbioru
+
+## Opis zmiennych
+
+W niniejszym projekcie wykorzystano zbiór danych stroke, podobnie jak w poprzednich projektach. Zbiór stroke składa się ze zmiennych objaśniających opisujących czynniki zdrowotne ludzi, a zmienna objaśniana określa wystąpienie bądź nie, udaru.  
+
+**Zmienne numeryczne**:  
+
+- *age* – opisuje wiek człowieka. 
+
+- *avg_glucose_level* – zmienna opisująca średni poziom glukozy we krwi. 
+
+- *bmi* – stosunek masy ciała do wzrostu. 
+
+**Zmienne binarne**:  
+
+- *hypertension* – określa czy osoba choruje na nadciśnienie. 
+
+- *heart_disease* – określa czy respondent ma chorobę serca. 
+
+- *stroke* – zmienna objaśniana – opisuje to czy osoba miała udar. 
+
+**Zmienne kategoryczne**:  
+
+- *gender* – określa płeć osoby z zakresu (Female/Male). 
+
+- *ever_married* – określa czy osoba była w związku małżeńskim. 
+
+- *residence_type* – określa czy osoba mieszka na wsi lub w mieście. 
+
+- *smoking_status* – określa stosunek osoby do palenia (nigdy/regularnie/kiedyś/nie wiadomo). 
+
+
+## Braki danych
+
+Ponownie w zbiorze zaobserwowano braki danych dla zmiennych: *avg_glucose_level*, *bmi*, *heart_disease* oraz work_type. Poniżej zaprezentowano liczbę brakujących wartości dla każdej z wcześniej wymienionych zmiennych.
+
+```{r, dev='png', bg='transparent'}
+wartosci_brakujace_stroke <- miss_var_summary(stroke)
+
+ggplot(wartosci_brakujace_stroke, aes(x = variable, y = n_miss)) +
+  geom_col(fill = "lightblue") +
+  scale_y_continuous(limits = c(0, 100)) +
+  geom_text(aes(label = n_miss), color = "gray50", vjust = -0.5) +
+  labs(
+    x = "Zmienna",
+    y = "Liczba brakujących wartości",
+    title = "Brakujące wartości w zbiorze stroke"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+Tak jak w poprzednich opracowaniach, do uzupełniania braków w danych wykorzystano algorytm KNN – najbliższego sąsiada. W ten sposób uzupełniono wszystkie braki.
+
+```{r}
+zmienna_predykowana <- stroke$stroke
+
+stroke_uzupelnianie_knn <- stroke %>%
+  select(-stroke)
+
+uzupelnianie_knn <- function(x, zmienne_numeryczne, zmienne_binarne, zmienne_kategoryczne) {
+  x[zmienne_kategoryczne] <- lapply(x[zmienne_kategoryczne], as.factor)
+  x[zmienne_binarne] <- lapply(x[zmienne_binarne], as.factor)
+
+  sztuczne_zmienne <- dummyVars(~ ., data = x[zmienne_kategoryczne])
+  zakodowane_zmienne_kategoryczne <- predict(sztuczne_zmienne, newdata = x[zmienne_kategoryczne]) %>% as.data.frame()
+  
+  zakodowane_nazwy <- colnames(zakodowane_zmienne_kategoryczne)
+
+  standaryzacja_zmiennych_numerycznych <- scale(x[zmienne_numeryczne])
+  parametry_standaryzacji <- list(
+    center = attr(standaryzacja_zmiennych_numerycznych, "scaled:center"),
+    scale = attr(standaryzacja_zmiennych_numerycznych, "scaled:scale")
+  )
+
+  zestandaryzowany <- bind_cols(standaryzacja_zmiennych_numerycznych, x[zmienne_binarne], zakodowane_zmienne_kategoryczne)
+
+  uzupelniony_zestandaryzowany <- kNN(zestandaryzowany, k = 5)
+
+  uzupelniony <- uzupelniony_zestandaryzowany %>% select(!ends_with("_imp"))
+  
+  uzupelniony[zmienne_numeryczne] <- sweep(uzupelniony_zestandaryzowany[zmienne_numeryczne], 2, parametry_standaryzacji$scale, `*`)
+  uzupelniony[zmienne_numeryczne] <- sweep(uzupelniony[zmienne_numeryczne], 2, parametry_standaryzacji$center, `+`)
+  
+   zakodowane_po_knn <- uzupelniony[, zakodowane_nazwy, drop = FALSE]
+
+  for (zm in zmienne_kategoryczne) {
+    kolumny_zm <- grep(paste0("^", zm, "\\."), names(zakodowane_po_knn), value = TRUE)
+    max_idx <- max.col(zakodowane_po_knn[, kolumny_zm, drop = FALSE], ties.method = "first")
+  uzupelniony[[zm]] <- sub(paste0("^", zm, "\\."), "", kolumny_zm[max_idx])
+  }
+
+  uzupelniony <- uzupelniony %>% select(-all_of(zakodowane_nazwy))
+  
+  return(uzupelniony)
+}
+
+stroke <- uzupelnianie_knn(stroke_uzupelnianie_knn, stroke_zmienne_numeryczne, stroke_zmienne_binarne, stroke_zmienne_kategoryczne)
+stroke <- cbind(stroke, "stroke" = zmienna_predykowana)
+```
+
+```{r, dev='png', bg='transparent'}
+wartosci_brakujace_stroke_uzupelniony <- miss_var_summary(stroke)
+
+ggplot(wartosci_brakujace_stroke_uzupelniony, aes(x = variable, y = n_miss)) +
+  geom_col(fill = "lightblue") +
+  scale_y_continuous(limits = c(0, 100)) +
+  geom_text(aes(label = n_miss), color = "gray50", vjust = -0.5) +
+  labs(
+    x = "Zmienna",
+    y = "Liczba brakujących wartości",
+    title = "Brakujące wartości w zbiorze stroke"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+## Statystyki opisowe zmiennych
+
+### Zmienne numeryczne
+
+W poniższej tabeli przedstawiono statystyki opisowe zmiennych numerycznych po wypełnieniu braków danych.
+
+```{r}
+stroke_zmienne_numeryczne_statystyki <- stroke %>%
+  select(all_of(stroke_zmienne_numeryczne))
+
+oblicz_statystyki_opisowe <- function(x) {
+  statystyki_opisowe <- data.frame(  
+  'Średnia' = sapply(x, mean, na.rm = TRUE),  
+  'Mediana' = sapply(x, median, na.rm = TRUE),  
+  'Odchylenie standardowe' = sapply(x, sd, na.rm = TRUE),  
+  'Minimum' = sapply(x, min, na.rm = TRUE),  
+  'Maksimum' = sapply(x, max, na.rm = TRUE),  
+  'Skośność' = sapply(x, skewness, na.rm = TRUE),  
+  'Kurtoza' = sapply(x, kurtosis, na.rm = TRUE)
+  )
+
+  statystyki_opisowe$'Współczynnik zmienności' <-     statystyki_opisowe$'Odchylenie.standardowe' / statystyki_opisowe$'Średnia'
+
+  statystyki_opisowe <- statystyki_opisowe %>% rename('Odchylenie standardowe' = 'Odchylenie.standardowe')
+}
+
+statystyki_zmiennych_numerycznych_stroke <- oblicz_statystyki_opisowe(stroke_zmienne_numeryczne_statystyki)
+
+kable(statystyki_zmiennych_numerycznych_stroke, 
+      caption = "<div style='text-align:center;'>Statystyki opisowe zmiennych numerycznych po wypełnianiu braków danych w zbiorze stroke</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+```
+
+### Zmienne binarne
+
+Na poniższych wykresach przedstawiono rozkład zmiennych binarnych w zbiorze danych. Zmiennymi posiadającymi dwa poziomy były: *ever_married*, *gender*, *heart_disease*, *hypertension* i *residence_type*.  
+  
+  
+Dodatkowo w celu lepszego zorientowania się w zbiorze danych, obliczono procentowy udział dla obu wartości zmiennych binarnych i zaprezentowano w tabeli poniżej:
+
+```{r, dev='png', bg='transparent'}
+zmienne_nienumeryczne <- function(data, zmienne) {
+  data[zmienne] <- lapply(data[zmienne], as.factor)
+
+  podsumowanie_zmiennych <- data.frame() 
+
+  for (zmienna in zmienne) {
+  
+    statystyki_zmiennej <- data %>%
+      filter(!is.na(.data[[zmienna]])) %>% 
+      group_by(.data[[zmienna]]) %>%
+      summarise(Liczebność = n(), .groups = "drop") %>%
+      mutate('Udział procentowy' = paste0(round(Liczebność / sum(Liczebność) * 100, 2), "%"),
+      Zmienna = zmienna,
+      Klasa = .data[[zmienna]]) %>%
+      select(Zmienna, Klasa, Liczebność, 'Udział procentowy')
+  
+  podsumowanie_zmiennych <- rbind(podsumowanie_zmiennych, statystyki_zmiennej)
+  }
+  
+  return(podsumowanie_zmiennych)
+}
+
+zmienne_binarne_stroke_statystyki <- zmienne_nienumeryczne(stroke, stroke_zmienne_binarne)
+
+wykres_nienumeryczne <- function(statystyki, limit, title, angle) {
+  ggplot(statystyki, aes(x = Klasa, y = Liczebność, fill = Klasa)) +
+  geom_bar(stat = "identity") +
+  geom_text(aes(label = Liczebność), color = "gray50", vjust = -0.5) +
+  geom_col(fill = "lightblue") +
+  facet_wrap(~Zmienna, scales = "free_x", ncol = 2) + 
+  scale_y_continuous(limits = c(0, limit)) +
+  labs(
+    title = paste0("Rozkład zmiennych ", title),
+    x = NULL,
+    y = "Liczebność"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = angle),
+    legend.position = "none"
+  )
+  
+}
+
+wykres_nienumeryczne(zmienne_binarne_stroke_statystyki, 400, "binarnych w zbiorze stroke", 0)
+
+tabela_podsumowanie_zmiennych_binarnych_stroke <- zmienne_binarne_stroke_statystyki %>%
+  group_by(Zmienna) %>%
+  mutate(Zmienna = if_else(row_number() == 1, Zmienna, "")) %>%
+  ungroup()
+```
+
+### Zmienne kategoryczne
+
+Pozostałe zmienne, opisane przez więcej niż dwa poziomy, opisano jako kategoryczne, a ich rozkłady i procentowe udziały danych poziomów przedstawiono poniżej.
+
+```{r, dev='png', bg='transparent'}
+zmienne_kategoryczne_stroke_statystyki <- zmienne_nienumeryczne(stroke, stroke_zmienne_kategoryczne)
+
+wykres_nienumeryczne(zmienne_kategoryczne_stroke_statystyki, 250, "kategorycznych w zbiorze stroke", 90)
+
+tabela_podsumowanie_zmiennych_kategorycznych_stroke <- zmienne_kategoryczne_stroke_statystyki %>%
+  group_by(Zmienna) %>%
+  mutate(Zmienna = if_else(row_number() == 1, Zmienna, "")) %>%
+  ungroup()
+```
+
+### Zmienna predykowana
+
+Zmienną predykowaną była zmienna *stroke* opisująca czy dla badanej osoby wystąpił udar. W użytym zbiorze danych, stosunek osób, u których wystąpił udar, do tych, u których udar nie miał miejsca wynosił 1:1.
+
+```{r, dev='png', bg='transparent'}
+zmienna_predykowana_stroke_statystyki <- zmienne_nienumeryczne(stroke, stroke_zmienna_predykowana)
+
+ggplot(zmienna_predykowana_stroke_statystyki, aes(x = Klasa, y = Liczebność, fill = Klasa)) +
+  geom_bar(stat = "identity") +
+  geom_text(aes(label = Liczebność), color = "gray50", vjust = -0.5) +
+  geom_col(fill = "lightblue") +
+  facet_wrap(~Zmienna, scales = "free_x", ncol = 2) + 
+  scale_y_continuous(limits = c(0, 250)) +
+  labs(
+    title = "Rozkład zmiennej predykowanej w zbiorze stroke",
+    x = NULL,
+    y = "Liczebność"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.position = "none"
+  )
+
+tabela_podsumowanie_zmiennej_predykowanej_stroke <- zmienna_predykowana_stroke_statystyki %>%
+  group_by(Zmienna) %>%
+  mutate(Zmienna = if_else(row_number() == 1, Zmienna, "")) %>%
+  ungroup()
+```
+
+# Modele
+
+W opracowaniu, w celu predykcji zmiennej objaśnianej użyto algorytmu prostych drzew decyzyjnych oraz ich rozszerzenia – baggingu.
+
+## Drzewa decyzyjne
+
+Drzewa decyzyjne to iteracyjny algorytm, który dzieli dane na coraz mniejsze grupy. Celem działania algorytmu jest podzielenie zbioru danych na takie podgrupy, dla których poziom zmiennej objaśnianej jest taki sam. Podział ma miejsce poprzez zadanie pytania dotyczącego jednej z zmiennych objaśniających, na które odpowiedź brzmi tak lub nie, Proces jest powtarzany do momentu utworzenia jednorodnych grup.  
+  
+Wybór zmiennej, o którą zadawane jest pytanie dokonuje się na podstawie jednej z reguł klasyfikacyjnych w przypadku tej pracy był to indeks Giniego i indeks entropii.   
+
+Drzewa można przyciąć, czyli zatrzymać działanie algorytmu przed podziałem na zupełnie jednorodne grupy. W tym celu w tej pracy manipulowana będzie masymalna głębokość drzewa.  
+
+Wpływ wyboru metody klasyfikacyjnej (indeks Giniego lub entropii) oraz poziomu przycięcia (dla wartości 1,3,5,7,10) zweryfikowano na danych ze zbioru *stroke*. Wyniki jak również wartości statystyk opisujących jakość klasyfikacji przedstawiono w tabeli poniżej.
+
+
+```{r}
+oblicz_metryki_drzewo <- function(predykcje, realne, model, poziom_przyciecia, regula, zbior) {
+  predykcje <- factor(predykcje, levels = c(0, 1))
+  realne <- factor(realne, levels = c(0, 1))
+  
+  macierz <- confusionMatrix(as.factor(predykcje), as.factor(realne), positive = "1")
+  
+  data.frame(
+    "Model" = model,
+    "Zbiór" = zbior,
+    "Poziom przycięcia" = poziom_przyciecia,
+    "Reguła klasyfikacyjna" = regula,
+    "Dokładność" = round(macierz$overall["Accuracy"], 3),
+    "Czułość" = round(macierz$byClass["Sensitivity"], 3),
+    "Swoistość" = round(macierz$byClass["Specificity"], 3)
+  )
+}
+
+stroke$stroke <- factor(stroke$stroke, levels = c(0, 1))
+
+indeksy <- createDataPartition(stroke$stroke, p = 0.8, list = FALSE)
+zbior_treningowy <- stroke[indeksy, ]
+zbior_testowy <- stroke[-indeksy, ]
+
+x_treningowe <- zbior_treningowy[, !(names(zbior_treningowy) %in% "stroke")]
+x_testowe  <- zbior_testowy[, !(names(zbior_testowy) %in% "stroke")]
+y_treningowe <- zbior_treningowy$stroke
+y_testowe  <- zbior_testowy$stroke
+
+poziomy_przyciecia <- c(1, 3, 5, 7, 10)
+
+reguly_klasyfikacyjne <- c("gini", "information")
+
+wyniki_drzewo <- data.frame()
+
+for (regula in reguly_klasyfikacyjne) {
+  for (poziom_przyciecia in poziomy_przyciecia) {
+    drzewo <- rpart(stroke ~ ., data = zbior_treningowy, method = "class", parms = list(split = regula), control = rpart.control(maxdepth = poziom_przyciecia))
+    
+    predykcje_zbior_treningowy <- predict(drzewo, newdata = zbior_treningowy, type = "class")
+    predykcje_zbior_testowy <- predict(drzewo, newdata = zbior_testowy, type = "class")
+    
+    wyniki_drzewo <- rbind(
+    wyniki_drzewo,
+    oblicz_metryki_drzewo(predykcje_zbior_treningowy, y_treningowe, "Drzewo decyzyjne", poziom_przyciecia, regula, "Zbiór treningowy"),
+    oblicz_metryki_drzewo(predykcje_zbior_testowy, y_testowe, "Drzewo decyzyjne", poziom_przyciecia, regula, "Zbiór testowy")
+    )
+    
+    rownames(wyniki_drzewo) <- NULL
+  }
+}
+
+colnames(wyniki_drzewo) <- c("Model", "Zbiór", "Poziom przycięcia", "Reguła klasyfikacyjna", "Dokładność", "Czułość", "Swoistość")
+
+wyniki_drzewo$`Reguła klasyfikacyjna` <- gsub("gini", "Gini", wyniki_drzewo$`Reguła klasyfikacyjna`)
+wyniki_drzewo$`Reguła klasyfikacyjna` <- gsub("information", "Entropia", wyniki_drzewo$`Reguła klasyfikacyjna`)
+
+kable(wyniki_drzewo, 
+      caption = "<div style='text-align:center;'>Oceny skuteczności drzewa decyzyjnego w zależności od różnych wartości parametrów</div>", 
+      digits = 4, 
+      align = 'c') %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE)
+
+```
+
+Dla zbioru treningowego dla obu metod klasyfikacji to jest indeksu Giniego i indeksu entropii, wraz ze wzrostem wartości poziomu przycięcia zaobserwowano przede wszystkim wzrost dokładności i swoistości. W przypadku czułości nastąpił nieznaczny spadek. Wartość dokładności dla poziomu przycięcia równego jeden z wykorzystaniem indeksu Giniego wynosiła 0.791, aby w przypadku wartości poziomu przycięcia równego dziesięć wzrosnąć do 0.828W przypadku wykorzystania indeksu entropii, sytuacja miała się bardzo podobnie.  
+
+Dla zbioru testowego zastosowano identyczne metody, wartości dokładności i swoistości wzrastała wraz ze zwiększaniem poziomu odcięcia dla indeksu Giniego, jednak wartość czułości malała. Użycie indeksu entropii wraz ze zwiększaniem poziomu odcięcia powodowało spadek wartości dokładności i czułości notując wzrost jedynie dla swoistości.   
+
+## Bagging
+
+Bagging jest rozszerzeniem algorytmu drzew decyzyjnych. Polega na tak zwanej „mądrości tłumu”, czyli tworzeniu wielu drzew, ale nie z całości danych, a następnie ich agregacja. Dla drzew decyzyjnych tworzy się kilka(set) drzew (las), a następnie obliczana jest z nich średnia. Należy pamiętać, że drzewa w lesie są skorelowane, w procesie wykorzystywane są te same zmienne. Bagging umożliwia poprawienie dokładności, ale kosztem interpretowalności.  
+
+Do budowy jednego drzewa wybiera się pewien procent z całości danych i losuje się je ze zwracaniem (0.5, 0.7, 0.9, 1.0).  
+
+Należy też określić jak gęsty jest las, czyli ile drzew zostało posadzonych (10, 25, 50, 100)
+Wpływ proporcji danych oraz ilości drzew w lesie na zbiorach treningowym i testowym zbadano i przedstawiono w poniższej tabeli.
+
+
+```{r}
+oblicz_metryki_bagging <- function(predykcje, realne, model, liczba_drzew, proporcja_danych, zbior) {
+  predykcje <- factor(predykcje, levels = c(0, 1))
+  realne <- factor(realne, levels = c(0, 1))
+  
+  macierz <- confusionMatrix(predykcje, realne, positive = "1")
+  
+  data.frame(
+    "Model" = model,
+    "Zbiór" = zbior,
+    "Liczba drzew" = liczba_drzew,
+    "Proporcja danych" = proporcja_danych,
+    "Dokładność" = round(macierz$overall["Accuracy"], 3),
+    "Czułość" = round(macierz$byClass["Sensitivity"], 3),
+    "Swoistość" = round(macierz$byClass["Specificity"], 3)
+  )
+}
+
+liczby_drzew <- c(10, 25, 50, 100)
+proporcje_danych <- c(0.5, 0.7, 0.9, 1.0)
+
+wyniki_bagging <- data.frame()
+
+for (liczba_drzew in liczby_drzew) {
+  for (proporcja_danych in proporcje_danych) {
+
+    model_bagging <- randomForest(
+      stroke ~ .,
+      data = zbior_treningowy,
+      ntree = liczba_drzew,
+      sampsize = floor(proporcja_danych * nrow(zbior_treningowy)),
+      replace = TRUE,
+      mtry = ncol(zbior_treningowy) - 1
+    )
+    
+    pred_train <- predict(model_bagging, newdata = zbior_treningowy, type = "class")
+    pred_test  <- predict(model_bagging, newdata = zbior_testowy, type = "class")
+    
+    wyniki_bagging <- rbind(
+      wyniki_bagging,
+      oblicz_metryki_bagging(pred_train, y_treningowe, "Bagging", liczba_drzew, proporcja_danych, "Zbiór treningowy"),
+      oblicz_metryki_bagging(pred_test,  y_testowe,  "Bagging", liczba_drzew, proporcja_danych, "Zbiór testowy")
+    )
+  }
+}
+
+rownames(wyniki_bagging) <- NULL
+
+colnames(wyniki_bagging) <- c("Model", "Zbiór", "Liczba drzew", "Proporcja danych", "Dokładność", "Czułość", "Swoistość")
+
+kable(wyniki_bagging,
+      caption = "<div style='text-align:center;'>Oceny skuteczności baggingu w zależności od liczby drzew i proporcji danych</div>",
+      digits = 4,
+      align = 'c') %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE)
+```
+
+Zwiększenie liczby drzew w lesie oraz proporcji użytych danych dla zbioru treningowego wpływa pozytywnie na wartości miar jakości klasyfikacji. Dla dziesięciu drzew i proporcji 0.5, wartości te wynoszą około 0.9, aby dla stu drzew poprawić się do średnio 0.93 wciąż dla proporcji 0.5. Im większy las tym wyższe wartości dokładności, czułości i swoistości.  
+
+Podobnie sytuacja ma się w przypadku zbioru testowego. Wraz ze wzrostem liczby drzew w lesie oraz wzrostem ilości losowanych danych, wartości wszystkich miar ulegają poprawie. Dla stu drzew i proporcji danych wynoszących jeden, dokładność wynosi 0.762, czułość – 0.85, a swoistość 0.675.  
+
+
+# Podsumowanie
+
+W pracy przedstawiono działanie drzew decyzyjnych na zbiorze dotyczącym danych medycznych i opisujących wystąpienie udaru u badanych osób. Zmienna objaśniana była idealnie zbalansowana, gdyż stosunek wystąpień udaru do braku jego wystąpienia wynosił 1:1. Do predykcji wartości zmiennej objaśnianej wykorzystano proste drzewa decyzyjne oraz bagging. Za najlepsze modele uznano te, dla których wartość czułości była najwyższa. Zbiór stroke to dane medyczne, dlatego kluczową miarą jest czułość, czyli z ilu faktycznych przypadków udaru udało się je faktycznie zidentyfikować poprawnie.
+
+## Drzewa decyzyjne
+
+Dla drzew decyzyjnych badano dwa parametry: poziom przycięcia oraz regułę klasyfikacji. Za najlepszy uznano model, dla którego wartość czułości była najwyższa, ze względu na kontekst danych. Dodatkowo przedstawiono również graficzną postać najlepszego drzewa decyzyjnego wraz z interpretacją.
+
+```{r}
+najlepsze_drzewo <- wyniki_drzewo %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  arrange(desc(Czułość)) %>%
+  mutate(across(where(is.numeric), ~ sprintf("%.3f", .))) %>%
+  slice(1)
+
+kable(najlepsze_drzewo, 
+      caption = "<div style='text-align:center;'>Najlepszy model drzewa pod względem czułości na zbiorze testowym</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+
+
+najlepsze_drzewo_wykres <- rpart(
+  stroke ~ .,
+  data = zbior_treningowy,
+  method = "class",
+  parms = list(split = najlepsze_drzewo$`Reguła klasyfikacyjna`),
+  control = rpart.control(maxdepth = najlepsze_drzewo$`Poziom przycięcia`)
+)
+```
+
+Najlepszy model pod względem najwyższej wartości czułości uzyskano dla drzewa z poziomem odcięcia określonym na jeden oraz indeksem entropii jako regułą klasyfikacyjną.
+
+```{r}
+fancyRpartPlot(najlepsze_drzewo_wykres, sub=NULL, palettes=c("Greys", "Oranges"))
+```
+
+Model wykorzystał jedną zmienną objaśniającą - *age*.  
+
+- Jedyny podział występuję dla kryterium $age<56$.  
+
+- W węźle początkowym ilość przypadków udaru jak i ilość przypadków bez udaru jest sobie równa.  
+
+- W lewym węźle ($age<56$), obejmującym 43% całej próby, większość osób (83%) nie miała udaru.  
+
+- W prawym węźle ($age>56$), do którego trafiło 57% próby, 76% osób doznała udaru.  
+
+- Jednym predykatorem modelu jest wiek. Im osoba starsza tym prawdopodobieństwo wystąpienia udaru wyższe.  
+
+
+```{r}
+wyniki_drzewo %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  pivot_longer(cols = c(Dokładność, Czułość, Swoistość),
+               names_to = "Metryka", values_to = "Wartość") %>%
+  mutate(Metryka = factor(Metryka, levels = c("Dokładność", "Czułość", "Swoistość"))) %>%
+  ggplot(aes(x = `Poziom przycięcia`, y = Wartość, color = `Reguła klasyfikacyjna`)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  facet_wrap(~Metryka, scales = "free_y") +
+  labs(
+    title = "Wpływ reguły klasyfikacyjnej i progu odcięcia na metryki klasyfikacji",
+    x = "Poziom przycięcia",
+    y = "Wartość metryki",
+    color = "Reguła klasyfikacyjna"
+  ) +
+  theme_dynamic() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+        legend.text  = element_text(color = "gray50", size = 10),
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
+```
+
+Jak już wcześniej opisano, wzrost poziomu przycięcia wpływał jednoznacznie pozytywnie tylko na wartość swoistości. W przypadku dokładności, dla indeksu Giniego, jej wartość rosła, a dla indeksu entropii malała. Dla obu reguł wraz ze wzrostem poziomu przycięcia, zmniejszała się wartość czułości, najważniejszej miary w tym zadaniu.
+
+## Bagging
+
+Dla algorytmu baggingu sprawdzono wpływ liczby drzew w lesie oraz użytej proporcji danych. Podobnie jak dla drzew decyzyjnych, najlepszy model posiadał najwyższą wartość czułości.
+
+```{r}
+najlepszy_bagging <- wyniki_bagging %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  arrange(desc(Czułość)) %>%
+  mutate(across(where(is.numeric), ~ sprintf("%.3f", .))) %>%
+  slice(1)
+
+kable(najlepszy_bagging,
+      caption = "<div style='text-align:center;'>Najlepszy model baggingu pod względem czułości na zbiorze testowym</div>",
+      digits = 4,
+      align = 'c',
+      format = "html")
+```
+
+Najlepszą wartość czułości (0.9) uzyskano dla 10 drzew i proporcji danych wynoszącej 0.9.
+
+```{r}
+wyniki_bagging %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  pivot_longer(cols = c(Dokładność, Czułość, Swoistość),
+               names_to = "Metryka", values_to = "Wartość") %>%
+  mutate(Metryka = factor(Metryka, levels = c("Dokładność", "Czułość", "Swoistość"))) %>%
+  ggplot(aes(x = factor(`Liczba drzew`), y = Wartość, color = factor(`Proporcja danych`), group = `Proporcja danych`)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  facet_wrap(~Metryka, scales = "free_y") +
+  labs(
+    title = "Wpływ liczby drzew i proporcji danych na metryki 
+    klasyfikacji z wykorzystaniem baggingu",
+    x = "Liczba drzew",
+    y = "Wartość metryki",
+    color = "Proporcja danych"
+  ) +
+  theme_dynamic() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+        legend.text  = element_text(color = "gray50", size = 10),
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
+```
+
+Zwiększanie liczby drzew i proporcji danych pozytywnie  wpłynęło na wartości czułości, która wraz ze wzrostem obu parametrów notowała coraz to wyższą wartość. Trendu wzrostowego można również doszukiwać się dla dokładności, choć nie jest on tak oczywisty jak w poprzednim przypadku (szczególnie dla bardzo dużego lasu). Najwyższe wartości swoistości odnotowywano dla niewielu drzew i niewielkiej proporcji danych, ale również dla gęstego lasu i najwyższych wartościach proporcji danych. 
+
+## Porównanie
+
+Na koniec dokonano zestawienia prostych drzew decyzyjnych z algorytmem baggingowym poprzez porównanie uśrednionych miar jakości klasyfikacji.
+
+```{r}
+porownanie <- bind_rows(wyniki_drzewo, wyniki_bagging)
+
+srednie_metryki <- porownanie %>%
+  group_by(Model, Zbiór) %>%
+  summarise(
+    "Średnia dokładność" = round(mean(Dokładność, na.rm = TRUE), 3),
+    "Średnia czułość" = round(mean(Czułość, na.rm = TRUE), 3),
+    "Średnia swoistość" = round(mean(Swoistość, na.rm = TRUE), 3)
+  ) %>%
+  mutate(across(where(is.numeric), ~ sprintf("%.3f", .))) %>%
+  ungroup()
+
+srednie_treningowy <- srednie_metryki %>% filter(Zbiór == "Zbiór treningowy")
+srednie_testowy <- srednie_metryki %>% filter(Zbiór == "Zbiór testowy")
+
+kable(
+  srednie_treningowy %>% select(-Zbiór),
+  caption = "<div style='text-align:center;'>Porównanie skuteczności modeli dla zbioru treningowego</div>",
+  digits = 3,
+  align = "lccc",
+  format = "html"
+)
+```
+
+Dla zbioru treningowego, dla którego wartości były co jasne wyższe niż dla zbioru testowego, wartość każdej ze statystyk jest wyższa dla baggingu niż dla drzew decyzyjnych. Dla obu algorytmów wyniki są zadowalające, jednakże wyraźną przewagę zaobserwowano dla metody baggingowej. Wartości miar wynoszą niemal jeden. 
+
+```{r}
+kable(
+  srednie_testowy %>% select(-Zbiór),
+  caption = "<div style='text-align:center;'>Porównanie skuteczności modeli dla zbioru testowego</div>",
+  digits = 3,
+  align = "lccc",
+  format = "html"
+)
+```
+
+Takie samo zestawienie sporządzono dla zbioru testowego. Średnie miary jakości klasyfikacji są co jasne niższe niż dla zbioru treningowego, a wyższe wartości dokładności i czułości zaobserwowano dla prostych drzew decyzyjnych niż dla baggingu. Najistotniejsza miara, czyli czułość przyjęła wartość powyżej 0.8 zarówno dla baggingu jak i drzew decyzyjnych jednak to dla tych drugich wynosiła ona więcej, o około 0.03.
+
+## Wady i zalety
+
+Należy pamiętać, że obie metody mają swoje wady i zalety:  
+
+**Drzewa decyzyjne** 
+
+- dobrze radzą sobie z wartościami odstającymi i danymi ilościowymi,  
+
+- pozwalają na intuicyjną interpretację wyników,  
+
+- bardzo czułe (różne wartości zmiennej objaśnianej mogą zostać przypisane do obiektów, które nie różnią się zbytnio),  
+
+- należy wiedzieć, kiedy użyć regresji, a kiedy drzew decyzyjnych (dzielą przestrzeń na prostokąty),  
+
+- czasochłonne (dla dużej ilości danych i przy braku określenia poziomu odcięcia),  
+
+- niestabilne (drzewa uczone na 90% danych mogą dać zupełnie różne wyniki niż drzewo uczone na 100% danych.  
+
+**Bagging** 
+
+- mądrość tłumu (łączenie wielu drzew w celu uzyskania stabilnych wyników),  
+
+- lepsza dokładność predykcji,  
+
+- utrata interpretowalności,  
+
+- drzewa są skorelowane (korzystają z tych samych zmiennych),  
+
+- czasochłonne (dla dużych zbiorów i dużego lasu).  
+
