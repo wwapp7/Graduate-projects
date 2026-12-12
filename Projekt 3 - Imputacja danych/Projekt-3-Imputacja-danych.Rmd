@@ -1,5 +1,5 @@
 ---
-title: "Uczenie maszynowe zajęcia 3"
+title: "Imputacja danych"
 author: "Wiktor Wójcik"
 date: "2025-10-23"
 output: 
