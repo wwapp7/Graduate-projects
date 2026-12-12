@@ -1,5 +1,5 @@
 ---
-title: "Uczenie maszynowe zajęcia 2"
+title: "Regresja logistyczna i nawiny klasyfikator Bayesa"
 author: "Wiktor Wójcik"
 date: "2025-10-16"
 output: 
