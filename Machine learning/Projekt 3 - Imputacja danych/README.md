@@ -1,6 +1,6 @@
 # Project 3: Machine Learning – missing data imputation and its impact on classification
 
-[View the full interactive HTML report](https://wwapp7.github.io/Machine-learning/Projekt%203%20-%20Imputacja%20danych/Projekt-3-Imputacja-danych.html)
+[View the full interactive HTML report](Projekt-3-Imputacja-danych.html)
 
 A project for the *Machine Learning* course. It compares methods of filling in missing values for numeric and non-numeric variables. It then checks how the choice of method affects the quality of two classifiers: **k-nearest neighbors (KNN)** and **logistic regression**.
 
