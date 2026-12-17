@@ -1,6 +1,6 @@
 # Project 7: Machine Learning – the impact of class imbalance and sampling methods on the KNN algorithm
 
-[View the full interactive HTML report](https://wwapp7.github.io/Machine-learning/Projekt%207%20-%20Poro%CC%81wnanie%20metod%20resamplingu/Projekt-7-Porownanie-metod-resamplingu.html)
+[View the full interactive HTML report](Projekt-7-Porownanie-metod-resamplingu.html)
 
 A project for the *Machine Learning* course. It examines how class imbalance affects classification quality with the **k-nearest neighbors (KNN)** algorithm. It also compares two methods that reduce this problem: **undersampling** and **oversampling**.
 
