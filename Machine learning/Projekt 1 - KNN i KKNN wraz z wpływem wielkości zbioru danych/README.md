@@ -1,0 +1,47 @@
+# Project 1: Machine Learning – k-nearest neighbors (KNN and weighted KKNN) and the impact of dataset size
+
+[View the full interactive HTML report](https://wwapp7.github.io/Machine-learning/Projekt%201%20-%20KNN%20i%20KKNN%20wraz%20z%20wp%C5%82ywem%20wielkos%CC%81ci%20zbioru%20danych/Projekt-1-KNN-i-KKNN-wraz-z-wplywem-wielkosci-zbioru-danych.html)
+
+A project for the *Machine Learning* course. It builds **k-nearest neighbors (KNN)** classifiers and their weighted variant, **KKNN**. It examines how the number of neighbors `k` and the **size of the dataset** affect classification quality.
+
+## Data
+
+The project uses the **stroke** dataset (Stroke Prediction Dataset). It contains information about patients' health factors, such as age, BMI, average glucose level, hypertension, heart disease and smoking status. The target variable `stroke` indicates whether the person has had a stroke. The positive class makes up only about 5% of the observations, so the dataset is highly imbalanced.
+
+## Project scope
+
+1. **Data preparation**
+   - detection of outliers in `bmi` and `avg_glucose_level` with box plots, and capping them at the box plot whiskers (1.5 × IQR),
+   - imputation of missing `bmi` values with KNN (`VIM::kNN`), after standardizing the variables,
+   - one-hot encoding of the categorical variables,
+   - descriptive statistics of the numeric variables and class distributions of the categorical variables.
+
+2. **Data subsets and splitting**
+   - subsets containing 25%, 50%, 75% and 100% of the records,
+   - a stratified 80/20 split into training and test sets for each subset,
+   - a comparison of means and standard deviations between the training and test sets, to confirm they can be standardized separately.
+
+3. **Models**
+   - **KNN** (`class::knn`) and **weighted KKNN** (`kknn`), where closer neighbors have more influence,
+   - number of neighbors `k = 1, 3, 5, 7, 9`,
+   - confusion matrices for every model on the test set.
+
+4. **Evaluation**
+   - **accuracy, sensitivity and specificity** on the training and test sets,
+   - plots showing how dataset size affects each measure for every `k`,
+   - answers to theoretical questions about data splitting, quality measures, KNN and KKNN.
+
+## Key findings
+
+- Because of the strong class imbalance, both methods reached high accuracy and specificity, but very low sensitivity. They rarely detected strokes.
+- The highest test-set sensitivity came from KKNN with `k = 1` on the full dataset, but it was still unacceptably low.
+- Dataset size had no clear effect on the results. For larger `k`, there was a slight upward trend with more data, but it was not consistent.
+- Means and standard deviations of the training and test sets were very similar, so standardizing them separately was justified.
+
+## Technologies
+
+R, R Markdown and the packages: `dplyr`, `tidyr`, `ggplot2`, `patchwork`, `caret`, `class`, `kknn`, `VIM`, `naniar`, `e1071`, `knitr`, `kableExtra`, `rmdformats`, `svglite`.
+
+## Authors
+
+Wiktor Wójcik

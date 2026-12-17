@@ -1,0 +1,2294 @@
+---
+title: "Predykcja wygranych gospodarzy w La Liga"
+author: "Wojciech Kantor, Wiktor Wójcik"
+date: "2026-01-16"
+output: 
+  rmdformats::downcute:
+    toc_depth: 3
+    df_print: paged
+    code_folding: hide
+    dev: "svglite"
+    version: 5
+    bootswatch: flatly
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+knitr::opts_chunk$set(dev = 'svglite', dev.args = list(bg = "transparent"))
+```
+```{css, echo=FALSE}
+h1 {
+  text-align: center;
+}
+
+:root, body, * {
+  scrollbar-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent)
+    var(--page-background) !important;
+
+  scrollbar-width: thin !important;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--page-background);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent);
+
+  border-radius: 5px;
+  border: 2px solid var(--page-background);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--page-background);
+}
+```
+
+```{r, echo=FALSE}
+library(readxl)
+library(dplyr)
+library(tidyr)
+library(stringr)
+library(reshape2)
+library(ggplot2)
+library(naniar)
+library(e1071)
+library(caret)
+library(class)
+library(rpart)
+library(rattle)
+library(randomForest)
+library(broom)
+library(DALEX)
+library(ingredients)
+library(knitr)
+library(kableExtra)
+
+theme_dynamic <- function() {
+  theme_minimal(base_size = 12) +
+    theme(
+      plot.title = element_text(color = "gray50"),
+      axis.title = element_text(color = "gray50"),
+      axis.text = element_text(color = "gray50"),
+      axis.text.x = element_text(color = "gray50"),
+      strip.text = element_text(color = "gray50"),
+      plot.background = element_rect(fill = "transparent", color = NA),
+      panel.background = element_rect(fill = "transparent", color = NA),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_line(color = "gray50")
+    )
+}
+
+set.seed(123)
+
+statystyki <- read_excel("Dane_Wojcik_Kantor.xlsx", sheet = 1)
+srednie_miejsce <- read_excel("Dane_Wojcik_Kantor.xlsx", sheet = 2)
+beniaminki <- read_excel("Dane_Wojcik_Kantor.xlsx", sheet = 3)
+
+colnames(statystyki) <- c(
+  "Season", "Date", "HomeTeam", "AwayTeam", "HomeTeamGoals", "AwayTeamGoals", 
+  "HomeTeamShots", "AwayTeamShots", "HomeTeamShotsOnTarget", "AwayTeamShotsOnTarget",
+  "HomeTeamFouls", "AwayTeamFouls", "HomeTeamCorners", "AwayTeamCorners", 
+  "HomeTeamYellowCards", "AwayTeamYellowCards", "HomeTeamRedCards", "AwayTeamRedCards"
+)
+```
+
+# Wstęp
+
+Zakłady na pieniądze tudzież inne wartościowe przedmioty istnieją od zamierzchłych czasów. Nawet w trakcie walk gladiatorów możliwe było postawienie pieniędzy na zwycięstwo tych „zawodników”. Najbardziej współczesna znana nam wersja zakładów bukmacherskich narodziła się oczywiście w Anglii. W XVIII wieku popularnością cieszyły się gonitwy koni oraz co najważniejsze w kontekście niniejszego opracowania, mecze piłki nożnej. W XX wieku, powstał pierwszy legalny bukmacher w mieście Liverpool. Od tamtej pory na świecie istnieje wiele legalnych i nielegalnych bukmacherów, takich jak *bet365*, *Stake* czy *Betway*. W Polsce serwisy te również cieszą się sporą popularnością. Oferują one zakłady dla niemal każdego ze sportów od piłki nożnej, przez tenis i dart aż po e-sport. Dlaczego ludzie stawiają swoje pieniądze, nieraz niełatwo zarobione, na przykładowo zwycięstwo danej drużyny? Czy obstawianie to sposób na zarobek czy tylko chęć poczucia dreszczyku emocji i adrenaliny? Niezależnie od odpowiedzi na te pytania, rozsądnie jest wiedzieć na kogo stawiać i dlaczego. Rozsądnym pomysł jest przeanalizowanie odsetka wygranych w poprzednich meczach, historię potyczek z danym rywalem, statystyk piłkarzy, średniej liczby goli czy strzałów. Jednakże wielorakich i różnych czynników jest niemalże tyle co ziarenek piasku na świecie. Wraz z postępem technologii i nauki, obecnie do obstawiania używane są zaawansowane algorytmy uczenia maszynowego lub sieci neuronowe. Pomagają one w przewidywaniu zwycięzcy, a co za tym idzie maksymalizacją zarobku lub minimalizacją straty. W tej pracy opartej o dane piłkarskie, zmienna wynikowa określa zwycięstwo lub brak zwycięstwa gospodarzy. Gospodarze z powodu atutu własnego terenu, kibiców i niekiedy pobłażliwości sędziów, posiadają znaczną przewagę mentalną nad przyjezdnymi, dlatego też, kiedy mecz jest rozgrywany pomiędzy drużynami w podobnej formie i umiejętnościach, logicznie to gospodarze powinni być faworytem. Celem opracowania jest sprawdzenie, który z algorytmów uczenia maszynowego jest najbardziej przydatny przy obstawianiu pieniędzy na zwycięzcę meczu.
+
+# Opis danych początkowych
+
+Przy tworzeniu zbioru danych wykorzystaniu trzy arkusze kalkulacyjne. W pierwszym z nich znajdują się statystyki meczowe spotkań piłkarskich najwyższej klasy rogrywkowej w Hiszpanii, czyli Primera División. Badany okres obejmuje sezony 2019/2020 - 2024/2025. Statystyki zostały pobrane ze strony [Football-Data](https://www.football-data.co.uk/spainm.php). Drugi z arkuszy, zawiera informacje mówiące o średnich miejscach drużyny w tabeli ligowej na przestrzeni poprzednich 5 sezonów. Został on stworzony manualnie na podstawie informacji zebranych z serwisów internetowych: [Flashscore](https://www.flashscore.pl/) - w przypadku wyników z Primera División - oraz [Transfermarktu](https://www.transfermarkt.pl/) - dla niższych klas rozgrywkowych. Ostatni arkusz również przygotowano ręcznie, a zawiera on dane dotyczące beniamników, czyli zespołów, które dopiero awansowały na najwyższy poziom ligowy, w każdym z analizowanych sezonów.  
+  
+  
+Dane w takim formacie nie mogą posłużyć bezpośrednio do trenowania oraz ewaluacji modeli uczenia maszynowego, Opisują one statystyki z konkretnych meczów, a predykcja wyników spotkań znając ich przebieg byłaby nierozsądna. Z tego powodu przed zastosowaniem jakichkolwiek algorytmów konieczny był tzw. *feature engineering*.
+
+# Feature engineering
+
+Na tym etapie przekształcone zostały dane opisujące statystyki meczowe z pierwszego z arkuszy. Najpierw wartości statystyk dla każdego ze spotkań zostały zastąpione średnimi arytmetycznymi obliczonymi na podstawie pięciu chronologicznie poprzednich rywalizacji boiskowych. Kalkulacje zostały obarczone dodatkowym ograniczeniem, które uniemożliwiło dopuszczanie rekordów pochodzących z poprzednich sezonów. Ma to szczególnie duże znaczenie, gdyż skład klubów grających w Primiera División nie jest statyczny, gdyż możliwe są awanse oraz spadki. Bez tego zabezpieczenia statystyki drużyny uczestniczącej w pierwszym sezonie występującym w danych, która następnie spadła a po roku znowu awansowała na najwyższy szczebel rozgrywek, obliczonoby na podstawie meczów sprzed poprzedniego okresu, co nie charakteryzowałby jej aktualnej formy. Ponadto stosując taki zabieg, dla każdej kampanii ligowej, co najmniej pięć pierwszych kolejek po dziesięć meczów będzie zawierało braki, co i tak niesie za sobą korzyści w postaci usunięcia potencjalnych zależności między sezonami.
+
+```{r}
+statystyki <- statystyki %>%
+  mutate(Date = as.Date(Date, "%d/%m/%Y")) %>%
+  arrange(Date)
+
+statystyki$MatchID <- seq_len(nrow(statystyki))
+
+sezony <- sort(unique(statystyki$Season))
+mapa <- setNames(seq_along(sezony), sezony)
+statystyki$SeasonID <- mapa[as.character(statystyki$Season)]
+
+home_statystyki <- statystyki %>% 
+  transmute(
+    MatchID, Date, SeasonID,
+    Team = HomeTeam, Opponent = AwayTeam,
+    GoalsFor = HomeTeamGoals, GoalsAgainst = AwayTeamGoals,
+    ShotsFor = HomeTeamShots, ShotsAgainst = AwayTeamShots,
+    ShotsOnTargetFor = HomeTeamShotsOnTarget, ShotsOnTargetAgainst = AwayTeamShotsOnTarget,
+    FoulsFor = HomeTeamFouls, FoulsAgainst = AwayTeamFouls,
+    CornersFor = HomeTeamCorners, CornersAgainst = AwayTeamCorners,
+    YellowCards = HomeTeamYellowCards, RedCards = HomeTeamRedCards
+  )
+
+away_statystyki <- statystyki %>% 
+  transmute(
+    MatchID, Date, SeasonID,
+    Team = AwayTeam, Opponent = HomeTeam,
+    GoalsFor = AwayTeamGoals, GoalsAgainst = HomeTeamGoals,
+    ShotsFor = AwayTeamShots, ShotsAgainst = HomeTeamShots,
+    ShotsOnTargetFor = AwayTeamShotsOnTarget, ShotsOnTargetAgainst = HomeTeamShotsOnTarget,
+    FoulsFor = AwayTeamFouls, FoulsAgainst = HomeTeamFouls,
+    CornersFor = AwayTeamCorners, CornersAgainst = HomeTeamCorners,
+    YellowCards = AwayTeamYellowCards, RedCards = AwayTeamRedCards
+  )
+
+long_statystyki <- bind_rows(home_statystyki, away_statystyki) %>%
+  arrange(Team, Date, MatchID)
+
+obliczanie_srednich_5_ostatnich_meczow <- function(dane, sezon) {
+  n <- length(dane)
+  wyniki <- rep(NA_real_, n)
+  
+  for (i in seq_len(n)) {
+    obecny_sezon <- sezon[i]
+    dane_z_tego_samego_sezonu <- which(seq_len(n) < i & sezon == obecny_sezon)
+    
+    if (length(dane_z_tego_samego_sezonu) < 5) {
+      next
+    }
+    
+    ostatnie_5_meczow <- tail(dane_z_tego_samego_sezonu, 5)
+    wyniki[i] <- mean(dane[ostatnie_5_meczow], na.rm = TRUE)
+  }
+  
+  wyniki
+}
+
+statystyki_z_srednimi <- long_statystyki %>%
+  group_by(Team) %>%
+  arrange(Date, MatchID) %>%
+  mutate(IsWin = as.integer(GoalsFor > GoalsAgainst)) %>%
+  mutate(
+    across(
+      c(
+        GoalsFor, GoalsAgainst,
+        ShotsFor, ShotsAgainst,
+        ShotsOnTargetFor, ShotsOnTargetAgainst,
+        FoulsFor, FoulsAgainst,
+        CornersFor, CornersAgainst,
+        YellowCards, RedCards,
+        IsWin
+      ),
+      ~ obliczanie_srednich_5_ostatnich_meczow(.x, SeasonID),
+      .names = "Avg_{.col}"
+    )
+  ) %>%
+  ungroup()
+
+home_statystki_z_srednimi <- statystyki_z_srednimi %>%
+  select(MatchID, Team, starts_with("Avg_")) %>%
+  rename_with(~ paste0("Home_", sub("^Avg_", "", .)), starts_with("Avg_")) %>%
+  rename(HomeTeam = Team)
+
+away_statystki_z_srednimi <- statystyki_z_srednimi %>%
+  select(MatchID, Team, starts_with("Avg_")) %>%
+  rename_with(~ paste0("Away_", sub("^Avg_", "", .)), starts_with("Avg_")) %>%
+  rename(AwayTeam = Team)
+
+statystyki_z_srednimi_lacznie <- statystyki %>%
+  left_join(home_statystki_z_srednimi, by = c("MatchID", "HomeTeam")) %>%
+  left_join(away_statystki_z_srednimi, by = c("MatchID", "AwayTeam"))
+
+statystyki_z_srednimi_lacznie <- statystyki_z_srednimi_lacznie %>%
+  mutate(
+    Outcome = as.integer(HomeTeamGoals > AwayTeamGoals)
+  )
+```
+
+Kolejnym krokiem było przekształcenie wcześniej opisanych średnich na ich różnice, tak więc dla każdej z badanych statystyk, finalna zmienna będzie obliczana na podstawie wzoru:
+$$Diff_{stat} = Avg(stat)_{home \ team} - Avg(stat)_{away \ team}$$
+
+```{r}
+roznice_statystyki <- statystyki_z_srednimi_lacznie %>%
+  mutate(
+    across(
+      starts_with("Home_"),
+      ~ . - get(sub("^Home_", "Away_", cur_column())),
+      .names = "Diff_{sub('^Home_', '', .col)}"
+    )
+  ) %>%
+  select(
+    -starts_with("Home_"),
+    -starts_with("Away_")
+  )
+
+roznice_statystyki <- roznice_statystyki %>%
+  select(
+    Season, HomeTeam, AwayTeam, Outcome,
+    Diff_GoalsFor, Diff_GoalsAgainst,
+    Diff_ShotsFor, Diff_ShotsAgainst,
+    Diff_ShotsOnTargetFor, Diff_ShotsOnTargetAgainst,
+    Diff_FoulsFor, Diff_FoulsAgainst,
+    Diff_CornersFor, Diff_CornersAgainst,
+    Diff_YellowCards, Diff_RedCards,
+    Diff_IsWin
+  ) %>%
+  rename(Diff_Last5Win = Diff_IsWin)
+```
+
+Na końcu do przekształconych statystyk meczowych dołączone zostały dane zawarte w dwóch pozostałych arkuszach, czyli informacje dla każdego sezonu - o średnim miejscu na koniec pięciu poprzednich kampanii ligowych dla każdego z klubów - oraz o tym czy drużyna jest aktualnie beniaminkiem.
+
+| Poziom rozgrywkowy        | Liczba drużyn w lidze                         | Sposób obliczania wartości |
+|---------------------------|-----------------------------------------------|----------------------------|
+| Primera División          | 20                                            | \( value = place \), gdzie \( place \in [1, 20] \) |
+| Segunda División          | 22                                            | \( value = 20 + place \), gdzie \( place \in [21, 42] \) |
+| Segunda División B        | 80 zespołów podzielonych na 4 grupy            | \( value = 42 + place \), gdzie \( place \in [43, 62] \) |
+
+Dodatkowo warto tutaj wyszczególnić system oznaczania miejsc w niższych poziomach rozgrywkowych, który przedstawiono w powyższej tabeli.
+
+```{r}
+srednie_miejsce_long <- srednie_miejsce %>%
+  pivot_longer(
+    cols = -Team,
+    names_to = "Season",
+    values_to = "AvgPlace"
+  ) %>%
+  mutate(
+    AvgPlace = as.numeric(gsub(",", ".", AvgPlace))
+  )
+
+beniaminki_long <- beniaminki %>%
+  pivot_longer(
+    cols = -Team,
+    names_to = "Season",
+    values_to = "Expansion_team"
+  ) %>%
+  mutate(
+    Expansion_team = as.numeric(Expansion_team)
+  )
+
+dane_do_modeli <- roznice_statystyki %>%
+  left_join(
+    srednie_miejsce_long,
+    by = c("HomeTeam" = "Team", "Season")
+  ) %>%
+  rename(Home_AvgPlace = AvgPlace) %>%
+  left_join(
+    srednie_miejsce_long,
+    by = c("AwayTeam" = "Team", "Season")
+  ) %>%
+  rename(Away_AvgPlace = AvgPlace)
+
+dane_do_modeli <- dane_do_modeli %>%
+  left_join(
+    beniaminki_long,
+    by = c("HomeTeam" = "Team", "Season")
+  ) %>%
+  rename(Home_Expansion_team = Expansion_team) %>%
+  left_join(
+    beniaminki_long,
+    by = c("AwayTeam" = "Team", "Season")
+  ) %>%
+  rename(Away_Expansion_team = Expansion_team)
+
+dane_do_modeli <- dane_do_modeli %>%
+  mutate(
+    Diff_AvgPlace = Home_AvgPlace - Away_AvgPlace
+  ) %>%
+  select(-Home_AvgPlace, -Away_AvgPlace, -HomeTeam, -AwayTeam)
+
+zmienne_numeryczne <- c("Diff_GoalsFor", "Diff_GoalsAgainst",
+    "Diff_ShotsFor", "Diff_ShotsAgainst",
+    "Diff_ShotsOnTargetFor", "Diff_ShotsOnTargetAgainst",
+    "Diff_FoulsFor", "Diff_FoulsAgainst",
+    "Diff_CornersFor", "Diff_CornersAgainst",
+    "Diff_YellowCards", "Diff_RedCards", "Diff_AvgPlace")
+
+zmienne_binarne <- c("Home_Expansion_team", "Away_Expansion_team")
+zmienne_kategoryczne <- c("Diff_Last5Win")
+zmienna_predykowana <- c("Outcome")
+```
+
+Oprócz zmiennych objaśniających w ostatecznym zbiorze danych uwzględniono również cechę opisującą sezon, w którym mecz był rozgrywany. Będzie ona przydatna na późniejszych etapach pracy.
+
+# Opis zmiennych
+
+Po odpowiednim przygotowaniu zbioru danych do treningu modeli uczenia maszynowego, każda ze zmiennych zostanie dokładnie przedstawiona.
+
+## Zmienne numeryczne
+
+- **Diff_GoalsFor** - różnica w średniej liczbie goli zdobytych przez oba zespoły w pięciu poprzednich meczach.  
+  
+- **Diff_GoalsAgainst** - różnica w średniej liczbie goli straconych przez oba zespoły w pięciu poprzednich meczach. 
+  
+- **Diff_ShotsFor** - różnica w średniej liczbie strzałów oddanych przez oba zespoły w pięciu poprzednich meczach. 
+  
+- **Diff_ShotsAgainst** - różnica w średniej liczbie strzałów oddanych przez przeciwników obu zespołów w pięciu poprzednich meczach. 
+  
+- **Diff_ShotsOnTargetFor** - różnica w średniej liczbie strzałów celnych oddanych przez oba zespoły w pięciu poprzednich meczach. 
+  
+- **Diff_ShotsOnTargetAgainst** - różnica w średniej liczbie strzałów celnych oddanych przez przeciwników obu zespołów w pięciu poprzednich meczach. 
+  
+- **Diff_CornersFor** - różnica w średniej liczbie rzutów rożnych wywalczonych przez oba zespoły w pięciu poprzednich meczach. 
+  
+- **Diff_CornersAgainst** - różnica w średniej liczbie rzutów rożnych wywalczonych przez przeciwników obu zespołów w pięciu poprzednich meczach.   
+  
+- **Diff_FoulsFor** - różnica w średniej liczbie fauli popełnionych przez oba zespoły w pięciu poprzednich meczach. 
+  
+- **Diff_FoulsAgainst** - różnica w średniej liczbie fauli popełnionych przez przeciwników obu zespołów w pięciu poprzednich meczach. 
+  
+- **Diff_YellowCards** - różnica w średniej liczbie żółtych kartek otrzymanych przez oba zespoły w pięciu poprzednich meczach. 
+  
+- **Diff_RedCards** - różnica w średniej liczbie czerwonych kartek otrzymanych przez oba zespoły w pięciu poprzednich meczach.  
+  
+- **Diff_AvgPlace** - różnica w średniej zajmowanej końcowej lokacie w tabeli w pięciu poprzednich sezonach obu zespołów. 
+
+## Zmienne kategoryczne
+
+W związku z procesem przekształcania cech w zbiorze danych nie występuje wprost żadna zmienna kategoryczna. Jednak z uwagi na ograniczoną liczbę wartości przyjmowanych przez predyktor *Diff_Last5Win* (11), zdecydowano się na konwersje jej obserwacji na kategorie. 
+
+```{r}
+dane_do_modeli$Diff_Last5Win <- as.factor(dane_do_modeli$Diff_Last5Win)
+```
+
+- **Diff_Last5Win** - różnica w odsetku wygranych spotkań obu zespołów na przestrzeni pięciu poprzednich meczów.  
+  
+
+## Zmienne binarne
+
+```{r}
+for (zmienna in zmienne_binarne) {
+  dane_do_modeli[[zmienna]] <- as.factor(dane_do_modeli[[zmienna]])
+}
+```
+
+- **Home_Expansion_team** - zmienna binarna odpowiadająca na pytanie, czy zespół gospodarza na początku bieżącego sezonu był beniaminkiem. 
+  
+- **Away_Expansion_team** - zmienna binarna odpowiadająca na pytanie, czy zespół przyjezdny na początku bieżącego sezonu był beniaminkiem. 
+  
+  
+## Zmienna predykowana
+
+W przypadku zmiennej objaśnianej zdecydowano się na redukcję liczby występujących naturalnie możliwych wyników meczów z trzech - wygrana gospodarza, remis i wygrana przyjezdnego - do dwóch, czyli zwycięstwa drużyna grającej u siebie (*Outcome* = 1) bądź jego braku (*Outcome* = 0).
+
+# Eksploracyjna analiza danych
+
+Przed przystąpieniem do trenowania modeli uczenia maszynowego, konieczny jest dokładny przegląd zbioru danych. Dzięki temu możliwa będzie obserwacja potencjalnych braków danych, rozkładów i statystyk opisowych zmiennych, oraz zależności pomiędzy nimi.
+
+## Braki danych
+
+Przed przejściem do analizy statystyk opisowych zmiennych, sprawdzone zostaną braki występujące w zbiorze. Warto jednak przypomnieć w tym miejscu, że są one oczekiwane ze względu na charakterystykę procesu przygotowania predyktorów. Poprzez niedopuszczenie do średnich ruchomych statystyk ze spotkań rozgrywanych w poprzednich seriach rozgrywek można przypuszczać, że dla każdego z sześciu sezonów brakować będzie obliczonych wartości dla pięciu pierwszych kolejek meczowych z czego każda to dziesięć rozgrywek ligowych. Iloczyn ten wskazywałby na 300 braków.
+
+```{r, dev='png', bg='transparent'}
+wartosci_brakujace <- miss_var_summary(dane_do_modeli)
+
+ggplot(wartosci_brakujace, aes(x = variable, y = n_miss)) +
+  geom_col(fill = "lightblue") +
+  scale_y_continuous(limits = c(0, 400)) +
+  geom_text(aes(label = n_miss), color = "gray50", vjust = -0.5) +
+  labs(
+    x = "Zmienna",
+    y = "Liczba brakujących wartości",
+    title = "Brakujące wartości w zbiorze danych"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+Jak można jednak zaobserwować przypuszczalna liczba nie równa się tej rzeczywistej. W celu zbadania tego zjawiska potrzebny jest powrót do danych tworzonych w trakcie procesu *feature engineering*. Dokładniej rzecz ujmując mecze sprawdzone zostaną pod kątem brakujących wartości po stronie gospodarza oraz drużyny przyjezdnej.
+
+```{r}
+brakujace_dane <- statystyki_z_srednimi_lacznie %>%
+  summarise(
+    "Braki dla obu drużyn" = sum(
+      if_any(starts_with("Home_"), is.na) &
+      if_any(starts_with("Away_"), is.na)
+    ),
+    "Braki dla drużyny gospodarza" = sum(
+      if_any(starts_with("Home_"), is.na) &
+      !if_any(starts_with("Away_"), is.na)
+    ),
+    "Braki dla drużyny przyjezdnej" = sum(
+      !if_any(starts_with("Home_"), is.na) &
+      if_any(starts_with("Away_"), is.na)
+    ),
+    "Pełne dane" = sum(
+      !if_any(starts_with("Home_"), is.na) &
+      !if_any(starts_with("Away_"), is.na)
+    )
+  )
+
+kable(brakujace_dane,
+      caption = "<div style='text-align:center;'>Liczba meczów z brakami danych po stronie gospodarzy i gości</div>",
+      align = 'c',
+      format = "html")
+```
+
+Powyższy wynik oznacza, że na przestrzeni badanych sezonów występowały braki związane tylko z jedną z dwóch rozgrywających mecz drużyną. Jednak nie jest to wynik błędu w przygotowaniu zmiennych objaśniających, a charakterystyka rozgrywek piłkarskich, w których to niektóre mecze mogą być przekładane chociażby z powodu klęsk żywiołowych (tak jak w przypadku spotkania Valencii z Realem Oviedo w obecnie trwającym sezonie 2025/2026 przesuniętym z uwagi na ulewy oraz związane z nimi ryzyko powodziowe) lub napiętości terminarza - szczególnie w przypadku topowych klubów biorących również udział w turniejach międzynarodowych takich jak np. Liga Mistrzów UEFA.  
+  
+Z uwagi niemożność uzupełnienia tych danych, gdyż braki występują, aż w 13 zmiennych objaśniających rekordy je zawierające zostaną usunięte.
+
+```{r, dev='png', bg='transparent'}
+dane_do_modeli <- na.omit(dane_do_modeli)
+
+wartosci_brakujace <- miss_var_summary(dane_do_modeli)
+
+ggplot(wartosci_brakujace, aes(x = variable, y = n_miss)) +
+  geom_col(fill = "lightblue") +
+  scale_y_continuous(limits = c(0, 400)) +
+  geom_text(aes(label = n_miss), color = "gray50", vjust = -0.5) +
+  labs(
+    x = "Zmienna",
+    y = "Liczba brakujących wartości",
+    title = "Brakujące wartości w zbiorze danych"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+## Statystyki opisowe i rozkłady
+
+W tej części skupiono się zaprezentowaniu na wykresach rozkładów zmiennych oraz przedstawieniu statystyk opisowych zmiennych w tabelach.
+
+### Zmienne numeryczne
+
+Rozpoczęto od zmiennych numerycznych, których w danych znalazło się trzynaście. Ich rozkłady przedstawiono na poniższych wykresach skrzypcowych i pudełkowych.
+
+```{r, fig.width=12, fig.height=8}
+zmienne_numeryczne_dane <- dane_do_modeli %>%
+  select(all_of(zmienne_numeryczne))
+
+long_zmienne_numeryczne <- zmienne_numeryczne_dane %>%
+  pivot_longer(cols = everything(), names_to = "Variable", values_to = "Value")
+
+ggplot(long_zmienne_numeryczne, aes(x = "", y = Value)) +
+  geom_violin(fill = "skyblue", alpha = 0.4) +
+  geom_boxplot(
+    width = 0.15,
+    fill = "white",
+    color = "gray30",
+    outlier.size = 0.5
+  ) +
+  facet_wrap(~ Variable, scales = "free_x", ncol = 2) +
+  coord_flip() +
+  theme_dynamic() +
+  labs(
+    y = "Wartość",
+    x = "",
+    title = "Rozkłady zmiennych numerycznych (violin + boxplot)"
+  ) +
+  theme(
+    strip.text = element_text(size = 10),
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5)
+  )
+```
+
+Wykresy zmiennych numerycznych niemal w każdym przypadku odwzorowują rozkład normalny. Większość różnic statystyk pomiędzy drużynami koncentruje się blisko średnich, niemal w każdym przypadku wynoszących 0. Oznacza to brak znaczącej różnicy w kontekście formy drużyn w badanym meczu. Najmocniej odznacza się wykres przedstawiający różnicę w średnich czerwonych kartka w ostatnich pięciu meczach, gdzie obserwacje są najsilniej skoncentrowane przy zerze, z niewielkimi wartościami maksymalną i minimalną niejako potwierdzając rzadkość tego zjawiska. 
+
+```{r}
+oblicz_statystyki_opisowe <- function(x) {
+  statystyki_opisowe <- data.frame(  
+  'Średnia' = sapply(x, mean, na.rm = TRUE),  
+  'Mediana' = sapply(x, median, na.rm = TRUE),  
+  'Odchylenie standardowe' = sapply(x, sd, na.rm = TRUE),  
+  'Minimum' = sapply(x, min, na.rm = TRUE),  
+  'Maksimum' = sapply(x, max, na.rm = TRUE),  
+  'Skośność' = sapply(x, skewness, na.rm = TRUE),  
+  'Kurtoza' = sapply(x, kurtosis, na.rm = TRUE)
+  )
+
+  statystyki_opisowe$'Współczynnik zmienności' <-     statystyki_opisowe$'Odchylenie.standardowe' / statystyki_opisowe$'Średnia'
+
+  statystyki_opisowe <- statystyki_opisowe %>% rename('Odchylenie standardowe' = 'Odchylenie.standardowe')
+}
+
+statystyki_zmiennych_numerycznych<- oblicz_statystyki_opisowe(zmienne_numeryczne_dane)
+
+kable(statystyki_zmiennych_numerycznych, 
+      caption = "<div style='text-align:center;'>Statystyki opisowe zmiennych numerycznych w zbiorze danych</div>", 
+      digits = 4, 
+      align = 'c') %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE)
+```
+
+Jak wspominano powyżej, wartości średnich oraz mediany dla każdej ze statystyk wynoszą 0, przy czym wartości odchyleń standardowych znacząco się różnią. Największą wartość odchylenia standardowego zaobserwowano dla zmiennej opisującej średnią różnicę w miejscach pomiędzy zespołami, gdyż wartość ta jest wysoka, jeżeli średnio bardzo dobra drużyna gra z średnio bardzo słabą drużyną. Z tego samego powodu wartości współczynników zmienności są niekiedy bardzo wysokie. Najwyższa wartość tej statystyki objawiła się dla zmiennej opisującej różnicę w faulach popełnione przez drużynę, często w meczach drużyn z górnej części tabeli z drużynami z dolnej części ma miejsce wiele fauli drużyny na papierze gorszej przez przykładowo brak umiejętności, frustrację itp.  
+  
+  
+Warto zwrócić uwagę na kilka kluczowych, w kontekście meczów, zmiennych. Zmienne *Diff_GoalsFor* i *Diff_GoalsAgainst* przyjmują wartości średnie wynoszące zero co wskazuje na to, iż różnice w ofensywnie i defensywie pomiędzy drużynami są niewielkie. Nie można jasno stwierdzić, że drużyna gospodarzy lub gości w danym meczu strzelała w poprzednich spotkaniach więcej goli, ani czy tracili więcej goli. Ujemne wartości *Diff_ShotsFor* oraz *Diff_ShotsOnTargetFor* wskazują, że to drużyna gości w swoich ostatnich pięciu spotkaniach oddawała więcej prób na bramkę. Wartość wcześniej wspomnianej *Diff_GoalsFor* też jest nieznacznie ujemne, co oznacza, że drużyna gości nie tylko strzelała średnio częściej w poprzednich meczach, ale też zdobywała więcej goli. Dodatnie wartości *Diff_ShotsOnTargetAgainst*, *Diff_FoulsAgainst*, *Diff_CornersAgainst* wskazują, iż gospodarze pozwalali przeciwnikom na średnio większą ilość zagrożeń w polu karnym i to właśnie rywale popełniali więcej fauli. Należy pamiętać, że wartości różnic są niewielkie, ale warte uwzględnienia w analizie.
+
+
+### Zmienne binarne
+
+W zbiorze danych znalazły się dwie zmienne binarne, które informują o tym czy drużyna gospodarzy lub gości jest beniaminkiem na początku danego sezonu. Niemożliwe było skondensowanie owych zmiennych w jedną, gdyż mogą przydarzyć się sytuację, w których grają ze sobą dwa beniaminki, lub sytuacją znacznie częstsza, czyli żaden z zespołów nie jest beniaminkiem.  
+  
+Rozkład tych zmiennych zaprezentowano na wykresach i w tabeli poniżej.
+
+```{r, dev='png', bg='transparent'}
+zmienne_nienumeryczne <- function(data, zmienne) {
+  data[zmienne] <- lapply(data[zmienne], as.factor)
+
+  podsumowanie_zmiennych <- data.frame() 
+
+  for (zmienna in zmienne) {
+  
+    statystyki_zmiennej <- data %>%
+      filter(!is.na(.data[[zmienna]])) %>% 
+      group_by(.data[[zmienna]]) %>%
+      summarise(Liczebność = n(), .groups = "drop") %>%
+      mutate('Udział procentowy' = paste0(round(Liczebność / sum(Liczebność) * 100, 2), "%"),
+      Zmienna = zmienna,
+      Klasa = .data[[zmienna]]) %>%
+      select(Zmienna, Klasa, Liczebność, 'Udział procentowy')
+  
+  podsumowanie_zmiennych <- rbind(podsumowanie_zmiennych, statystyki_zmiennej)
+  }
+  
+  return(podsumowanie_zmiennych)
+}
+
+zmienne_binarne_statystyki <- zmienne_nienumeryczne(dane_do_modeli, zmienne_binarne)
+
+wykres_nienumeryczne <- function(statystyki, limit, title, angle) {
+  ggplot(statystyki, aes(x = Klasa, y = Liczebność, fill = Klasa)) +
+  geom_bar(stat = "identity") +
+  geom_text(aes(label = Liczebność), color = "gray50", vjust = -0.5) +
+  geom_col(fill = "lightblue") +
+  facet_wrap(~Zmienna, scales = "free_x", ncol = 2) + 
+  scale_y_continuous(limits = c(0, limit)) +
+  labs(
+    title = paste0("Rozkład zmienn", title),
+    x = NULL,
+    y = "Liczebność"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = angle),
+    legend.position = "none"
+  )
+  
+}
+
+wykres_nienumeryczne(zmienne_binarne_statystyki, 2000, "ych binarnych w zbiorze danych", 0)
+
+tabela_podsumowanie_zmiennych_binarnych <- zmienne_binarne_statystyki %>%
+  group_by(Zmienna) %>%
+  mutate(Zmienna = if_else(row_number() == 1, Zmienna, "")) %>%
+  ungroup()
+
+n1 <- nrow(tabela_podsumowanie_zmiennych_binarnych)
+
+tabela_podsumowanie_zmiennych_binarnych %>%
+  select(-Zmienna) %>%
+  kable("html", align = "lcc", 
+  caption = "<div style='text-align:center;'>Udziały procentowe klas zmiennych binarnych w zbiorze danych</div>") %>%
+  kable_styling(full_width = TRUE, position = "center") %>%
+  row_spec(0, bold = T, color = "white", background = "black") %>%
+  row_spec(1:n1, color = "var(--text-color)", background = "var(--background-color)") %>%
+  pack_rows("Away_Expansion_team", 1, 2,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("Home_Expansion_team", 3, 4,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") 
+```
+
+Jak można zauważyć powyżej, w znaczącej liczbie meczów (85%) zespół nie jest beniaminkiem, a tylko w 15% spotkań jedna z drużyn dopiero awansowała do Primera Division. Jest to zgodne z faktem, iż co sezon na najwyższy szczebel rozgrywek awansują trzy drużyny.
+
+### Zmienne kategoryczne
+
+Jak wspomniano na wstępie, po przekształceniach naturalnie nie wystąpiła żadna zmienna kategoryczna, jednak jedna z nich, opisująca odsetek wygranych w ostatnich pięciu meczach, przyjmuje jedenaście poziomów. Z racji na to, iż w zbiorze występują niemal same zmienne numeryczne, zdecydowano się na zmianę jej obserwacji na kategorie.   
+  
+  
+Jej rozkład zaprezentowano na poniższych wykresie i tabeli.
+
+```{r, dev='png', bg='transparent'}
+zmienne_kategoryczne_statystyki <- zmienne_nienumeryczne(dane_do_modeli, zmienne_kategoryczne)
+
+wykres_nienumeryczne(zmienne_kategoryczne_statystyki, 2000, "ej kategorycznej w zbiorze danych", 0)
+
+tabela_podsumowanie_zmiennych_kategorycznych <- zmienne_kategoryczne_statystyki %>%
+  group_by(Zmienna) %>%
+  mutate(Zmienna = if_else(row_number() == 1, Zmienna, "")) %>%
+  ungroup()
+
+n2 <- nrow(tabela_podsumowanie_zmiennych_kategorycznych)
+
+tabela_podsumowanie_zmiennych_kategorycznych %>%
+  select(-Zmienna) %>%
+  kable("html", align = "lcc", 
+  caption = "<div style='text-align:center;'>Udziały procentowe klas zmiennej kategorycznej w zbiorze danych</div>") %>%
+  kable_styling(full_width = TRUE, position = "center") %>%
+  row_spec(0, bold = T, color = "white", background = "black") %>%
+  row_spec(1:n2, color = "var(--text-color)", background = "var(--background-color)") %>%
+  pack_rows("Diff_Last5Win", 1, 11,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);")
+```
+
+Rozkład zmiennej jest normalny co bardzo dobrze widać na wykresie. Największe skupienie danych występuje wokół wartości zero, czyli identycznej lub nieznacznie różniącej się formy mierzących się ze sobą drużyn. Tylko dwa razy miała miejsca sytuacja, że w meczu mierzyły się ze sobą drużyny, z których gospodarze nie wygrali żadnego spotkania z ostatnich pięciu, a goście wygrali wszystkie. Odwrotna sytuacja miała miejsca dziesięć razy.
+
+### Zmienna predykowana
+
+Zmienną przewidywaną w zbiorze, jest *Outcome*, która posiada dwa poziomy. Wartość 1 przyjmuje,  jeśli to gospodarz wygrał mecz, a wartość 0, jeśli to goście byli górą.   
+  
+  
+Poniżej zaprezentowano rozkład zmiennej predykowanej na wykresie oraz w tabeli.
+
+```{r, dev='png', bg='transparent'}
+zmienna_predykowana_statystyki <- zmienne_nienumeryczne(dane_do_modeli, zmienna_predykowana)
+
+wykres_nienumeryczne(zmienna_predykowana_statystyki, 2000, "ej predykowanej w zbiorze danych", 0)
+
+tabela_podsumowanie_zmiennej_predykowanej <- zmienna_predykowana_statystyki %>%
+  group_by(Zmienna) %>%
+  mutate(Zmienna = if_else(row_number() == 1, Zmienna, "")) %>%
+  ungroup()
+
+n3 <- nrow(tabela_podsumowanie_zmiennej_predykowanej)
+
+tabela_podsumowanie_zmiennej_predykowanej %>%
+  select(-Zmienna) %>%
+  kable("html", align = "lcc", 
+  caption = "<div style='text-align:center;'>Udziały procentowe klas zmiennej predykowanej w zbiorze danych</div>") %>%
+  kable_styling(full_width = TRUE, position = "center") %>%
+  row_spec(0, bold = T, color = "white", background = "black") %>%
+  row_spec(1:n3, color = "var(--text-color)", background = "var(--background-color)") %>%
+  pack_rows("Outcome", 1, 2,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);")
+```
+
+W nieco więcej niż połowie meczów, gospodarze remisują lub przegrywają, a w pozostałych przypadkach wygrywają. Można domyślać się, iż posiadanie atutu własnego boiska nie może równać się z umiejętnościami drużyn i to one są kluczowe w końcowym triumfie. Sama zmienna jest relatywnie dobrze zbalansowana, 54.84% obserwacji stanowi klasa 0, a 45.16% klasa 1, dzięki czemu nie są wymagane metody balansowania danych takie jak *oversampling* czy *undersampling*.
+
+## Zależności
+
+W następnej części analizy danych skupiono się na przedstawieniu zależności pomiędzy zmiennymi. Rozpoczęto od badania zmiennych objaśniających, a następnie zbadano relacje zmiennej predykowanej. Badając owe związki dla zmiennych numerycznych zastosowano macierz korelacji, dla zmiennych numerycznych z binarnymi – wykresy pudełkowe, ten sam schemat zastosowano dla zmiennych kategorycznych z numerycznymi, a dla kombinacji binarnych z kategorycznymi i zmienną kategoryczną ze zmienną predykowaną użyto V-Cramera.
+
+### Zmienne objaśniające
+
+Przed przejściem do badania zależności między zmiennymi objaśniającymi, warto zaznaczyć, że w procesie tym pominięty został wpływ zmiennych binarnych na siebie, ponieważ nie dostarczałby on żadnej znaczącej interpretacji, gdyż statusu beniaminka u którejkolwiek z drużyn nie ma żadnego realnego znaczenia w kontekście występowania tego statusu u drugiego zespołu.
+
+#### Zmienne numeryczne między sobą
+
+```{r}
+macierz_korelacji <- cor(zmienne_numeryczne_dane, use = "complete.obs", method="spearman")
+
+macierz_korelacji_melt <- melt(macierz_korelacji)
+
+ggplot(macierz_korelacji_melt, aes(x = Var2, y = Var1, fill = value)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = round(value, 2)), color = "black", size = 3) +
+  scale_fill_gradient2(low = "blue", mid = "white", high = "red", midpoint = 0) +
+  labs(x = "", y="", fill = "Korelacja", title = "Macierz korelacji zmiennych numerycznych") +
+  theme_dynamic() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+        legend.text  = element_text(color = "gray50", size = 10),
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
+```
+
+Na ogół nie zaobserwowano znaczących korelacji pomiędzy zmiennymi numerycznymi, co jest pożądane w przypadku uczenia maszynowego. Najwyższe korelacje wystąpiły pomiędzy zmiennymi opisującymi strzały oddane przez drużynę i przeciwko niej a zmiennymi opisującymi strzały celne oddane przez drużynę i przeciwko niej oraz golami strzelonymi przez drużynę i przeciwko niej. Właśnie w jednej z tych kombinacji wartość korelacji była najwyższa równa 0.71. Średni wpływ miała także zmienna opisująca średnie miejsce w tabeli pomiędzy większością zmiennych, korelacje te przyjmowały wartości do -0.43. Dla pozostałych kombinacji zmiennych wartości korelacji były niewielkie.
+
+#### Zmienne numeryczne z binarymi
+
+```{r, fig.width=12, fig.height=10}
+wykres_zmienne_numeryczne_Away_Expansion_team <- cbind(zmienne_numeryczne_dane, dane_do_modeli["Away_Expansion_team"])
+
+wykres_zmienne_numeryczne_Away_Expansion_team_long <- wykres_zmienne_numeryczne_Away_Expansion_team %>%
+  pivot_longer(
+    cols = all_of(zmienne_numeryczne),
+    names_to = "Zmienna numeryczna",
+    values_to = "Wartość"
+  )
+
+ggplot(wykres_zmienne_numeryczne_Away_Expansion_team_long, aes(x = factor(Away_Expansion_team), y = Wartość, fill = factor(Away_Expansion_team))) +
+  geom_boxplot(color = "gray50") +
+  facet_wrap(~`Zmienna numeryczna`, scales = "free_y", ncol = 2) +
+  labs(x = "Zmienna Away_Expansion_team", y = "Wartość", fill = "Wartość zmiennej Away_Expansion_team", title = "Wpływ wartości zmiennej Away_Expansion_team na wartości zmiennych numerycznych") +
+  theme_dynamic() +
+  theme(legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+        legend.text  = element_text(color = "gray50", size = 10),
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
+```
+
+```{r, fig.width=12, fig.height=10}
+wykres_zmienne_numeryczne_Home_Expansion_team <- cbind(zmienne_numeryczne_dane, dane_do_modeli["Home_Expansion_team"])
+
+wykres_zmienne_numeryczne_Home_Expansion_team_long <- wykres_zmienne_numeryczne_Home_Expansion_team %>%
+  pivot_longer(
+    cols = all_of(zmienne_numeryczne),
+    names_to = "Zmienna numeryczna",
+    values_to = "Wartość"
+  )
+
+ggplot(wykres_zmienne_numeryczne_Home_Expansion_team_long, aes(x = factor(Home_Expansion_team), y = Wartość, fill = factor(Home_Expansion_team))) +
+  geom_boxplot(color = "gray50") +
+  facet_wrap(~`Zmienna numeryczna`, scales = "free_y", ncol = 2) +
+  labs(x = "Zmienna Home_Expansion_team", y = "Wartość", fill = "Wartość zmiennej Home_Expansion_team", title = "Wpływ wartości zmiennej Home_Expansion_team na wartości zmiennych numerycznych") +
+  theme_dynamic() +
+  theme(legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+        legend.text  = element_text(color = "gray50", size = 10),
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
+```
+
+Status beniaminka u gospodarzy lub gości praktycznie w żadnym stopniu nie wpływa na żadną zmienną numeryczną. Mediany i długości pudełek są niemal identyczne w obu scenariuszach. Drużyny oznaczone jako 0 i 1 nie różnią się praktycznie żadną statystyką meczową.
+
+#### Zmienne numeryczne z kategorycznymi
+
+```{r, fig.width=12, fig.height=10}
+wykres_zmienne_numeryczne_Diff_Last5Win <- cbind(zmienne_numeryczne_dane, dane_do_modeli["Diff_Last5Win"])
+
+wykres_zmienne_numeryczne_Diff_Last5Win_long <- wykres_zmienne_numeryczne_Diff_Last5Win %>%
+  pivot_longer(
+    cols = all_of(zmienne_numeryczne),
+    names_to = "Zmienna numeryczna",
+    values_to = "Wartość"
+  )
+
+ggplot(wykres_zmienne_numeryczne_Diff_Last5Win_long, aes(x = factor(Diff_Last5Win), y = Wartość, fill = factor(Diff_Last5Win))) +
+  geom_boxplot(color = "gray50") +
+  facet_wrap(~`Zmienna numeryczna`, scales = "free_y", ncol = 2) +
+  labs(x = "Zmienna Diff_Last5Win", y = "Wartość", fill = "Wartość zmiennej Diff_Last5Win", title = "Wpływ wartości zmiennej Diff_Last5Win na wartości zmiennych numerycznych") +
+  theme_dynamic() +
+  theme(legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+        legend.text  = element_text(color = "gray50", size = 10),
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
+```
+
+Analizując zależności pomiędzy zmienną *Diff_Last5Win* a pozostałymi zmiennymi numerycznymi można zaobserwować wyraźne związki. Więcej wygranych meczów w poprzednich pięciu spotkaniach, oznacza lepsze średnie statystyki ofensywne takie jak rzuty rożne, strzały, strzały celne i gole. Wyższy odsetek zwycięstw oznacza też mniejszą średnią liczbę straconych goli i mniej strzałów skierowanych przeciwko drużynie. Analogicznie, im mniej meczów wygranych w ostatnich pięciu, tym statystyki ofensywne i defensywne gorsze.
+
+#### Zmienne binarne z kategorycznymi
+
+```{r}
+cramers_v <- function(x, y) {
+  tbl <- table(x, y)
+  chi2 <- chisq.test(tbl, correct = FALSE)$statistic
+  n <- sum(tbl)
+  r <- nrow(tbl)
+  k <- ncol(tbl)
+  V <- sqrt(chi2 / (n * (min(r, k) - 1)))
+  return(as.numeric(V))
+}
+
+zmienne_binarne_kategoryczne <- cbind(dane_do_modeli["Away_Expansion_team"], dane_do_modeli["Home_Expansion_team"])
+
+
+n4 <- ncol(zmienne_binarne_kategoryczne)
+
+cramer_macierz <- matrix(NA, nrow = 1, ncol = n4)
+colnames(cramer_macierz) <- colnames(zmienne_binarne_kategoryczne)
+rownames(cramer_macierz) <- "Diff_Last5Win"
+
+for(i in 1:n4) {
+  cramer_macierz[1, i] <- cramers_v(zmienne_binarne_kategoryczne[[i]], dane_do_modeli$Diff_Last5Win)
+}
+
+cramer_macierz_melt <- melt(cramer_macierz)
+
+ggplot(cramer_macierz_melt, aes(x = Var2, y = Var1, fill = value)) +
+  geom_tile(color = "white") +
+  coord_fixed(ratio = 1) +
+  geom_text(aes(label = round(value, 2)), color = "black", size = 3) +
+  scale_fill_gradient2(low = "blue", mid = "white", high = "red", midpoint = 0.5, limits = c(0, 1)) +
+  labs(x = "", y = "", fill = "Cramér's V", title = "Macierz zależności między zmiennymi binarnymi 
+       a zmienną kategoryczną") +
+  theme_dynamic() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+        legend.text  = element_text(color = "gray50", size = 10),
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
+```
+
+Do zbadania związku pomiędzy zmiennymi binarnymi określającymi, czy drużyna gospodarzy i czy drużyna gości jest beniaminkiem, a zmienną kategoryczną opisującą odsetek zwycięstw w ostatnich pięciu meczach. Wartości korelacji wynoszą kolejno, 0.17, jeśli gospodarz jest beniaminkiem i 0.15, jeśli gość jest beniaminkiem. Przez owe niskie wartości nie występuję wyraźna korelacja pomiędzy statusem beniaminka a odsetkiem zwycięstw w ostatnich pięciu meczach.
+
+### Zmienna objaśniana
+
+Po zbadania zależności pomiędzy zmiennymi objaśniającymi, w tej części zbadano zależności pomiędzy zmienną predykowaną, a predykantami. W tym celu ponownie wykorzystano wykresy pudełkowe, do zbadania zależności pomiędzy zmienną objaśnianą a zmiennymi numerycznymi oraz macierz V-Cramera do analiza związków pomiędzy zmienną objaśnianą a zmiennymi binarnymi i kategorycznymi.
+
+#### Zmienne numeryczne
+
+```{r, fig.width=12, fig.height=10}
+wykres_zmienne_numeryczne_Outcome <- cbind(zmienne_numeryczne_dane, dane_do_modeli["Outcome"])
+
+wykres_zmienne_numeryczne_Outcome_long <- wykres_zmienne_numeryczne_Outcome %>%
+  pivot_longer(
+    cols = all_of(zmienne_numeryczne),
+    names_to = "Zmienna numeryczna",
+    values_to = "Wartość"
+  )
+
+ggplot(wykres_zmienne_numeryczne_Outcome_long, aes(x = factor(Outcome), y = Wartość, fill = factor(Outcome))) +
+  geom_boxplot(color = "gray50") +
+  facet_wrap(~`Zmienna numeryczna`, scales = "free_y", ncol = 2) +
+  labs(x = "Zmienna Outcome", y = "Wartość", fill = "Wartość zmiennej Outcome", title = "Wpływ wartości zmiennej Outcome na wartości zmiennych numerycznych") +
+  theme_dynamic() +
+  theme(legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+        legend.text  = element_text(color = "gray50", size = 10),
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
+```
+
+W zależności od zwycięstwa lub jego braku gospodarzy nie są zauważalne znaczne różnice pomiędzy statystykami. Kiedy to gospodarze końcowo triumfowali, statystycznie wyższe były wartości zmiennych opisujących ofensywę (strzały, strzały celne, gole, rzuty różne) oraz przejawiały niższe wartości statystyk defensywnych. Mimo że w przypadku zwycięstw gospodarze przejawiali lepsze statystyki meczowe, to nie były one znaczące a gra drużyn nie różniła się znacząco w zależności od końcowego rezultatu.
+
+#### Zmienne binarne
+
+```{r}
+zmienne_binarne_predykowana <- cbind(dane_do_modeli["Away_Expansion_team"], dane_do_modeli["Home_Expansion_team"])
+
+
+n5 <- ncol(zmienne_binarne_predykowana)
+
+cramer_macierz <- matrix(NA, nrow = 1, ncol = n5)
+colnames(cramer_macierz) <- colnames(zmienne_binarne_predykowana)
+rownames(cramer_macierz) <- "Outcome"
+
+for(i in 1:n5) {
+  cramer_macierz[1, i] <- cramers_v(zmienne_binarne_predykowana[[i]], dane_do_modeli$Outcome)
+}
+
+cramer_macierz_melt <- melt(cramer_macierz)
+
+ggplot(cramer_macierz_melt, aes(x = Var2, y = Var1, fill = value)) +
+  geom_tile(color = "white") +
+  coord_fixed(ratio = 1) +
+  geom_text(aes(label = round(value, 2)), color = "black", size = 3) +
+  scale_fill_gradient2(low = "blue", mid = "white", high = "red", midpoint = 0.5, limits = c(0, 1)) +
+  labs(x = "", y = "", fill = "Cramér's V", title = "Macierz zależności między zmiennymi binarnymi 
+       a zmienną predykowaną") +
+  theme_dynamic() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+        legend.text  = element_text(color = "gray50", size = 10),
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
+```
+
+Przedostatnie badanie zależności to zestawienie zmiennych binarnych ze zmienną objaśnianą. Podobnie w przypadku badania zależności zmiennej kategorycznej ze zmiennymi binarnymi nie zaobserwowano znaczących korelacji pomiędzy zmienną predykowaną, a predykatem. Wartości korelacji wyniosły 0.15 i 0.06, co oznacza bardzo małą korelację.
+
+#### Zmienne kategoryczne
+
+```{r}
+cramer_macierz <- matrix(NA, nrow = 1, ncol = 1)
+colnames(cramer_macierz) <- "Diff_Last5Win"
+rownames(cramer_macierz) <- "Outcome"
+
+
+cramer_macierz[1, 1] <- cramers_v(dane_do_modeli$Diff_Last5Win, dane_do_modeli$Outcome)
+
+
+cramer_macierz_melt <- melt(cramer_macierz)
+
+ggplot(cramer_macierz_melt, aes(x = Var2, y = Var1, fill = value)) +
+  geom_tile(color = "white") +
+  coord_fixed(ratio = 1) +
+  geom_text(aes(label = round(value, 2)), color = "black", size = 3) +
+  scale_fill_gradient2(low = "blue", mid = "white", high = "red", midpoint = 0.5, limits = c(0, 1)) +
+  labs(x = "", y = "", fill = "Cramér's V", title = "Macierz zależności między zmienną kategoryczną 
+       a zmienną predykowaną") +
+  theme_dynamic() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+        legend.text  = element_text(color = "gray50", size = 10),
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
+```
+
+Wartość korelacji pomiędzy wynikiem meczu, czyli zwycięstwem lub jego brakiem dla gospodarzy, a zmienną opisującą odsetek zwycięstw w pięciu ostatnich meczach, wyniosła 0.23, co oznacza relatywnie niską korelację. Dowodzi to iż forma drużyny ma wpływ na wynik kolejnego meczu, jednak nie w tak znaczny sposób w jaki można by zakładać.  
+  
+  
+Po dogłębnej eksploracyjnej analizie danych, w kolejnej części dokonano podziału danych na zbiory testowe i uczący oraz zastosowano kilka algorytmów uczenia maszynowego i zbadano miary jakości klasyfikacji.
+
+
+# Modele uczenia maszynowego
+
+W kolejnej części pracy, podzielono dane na zbiory uczący i testowy. Na pierwszym z nich, oprócz zwykłego treningu modeli na wszystkich rekordach, zastosowana zostanie walidacja krzyżowa, która pozwoli na wybór optymalnej kombinacji wartości hiperparametrów przy pominięciu wpływu jakości podziału danych na wyniki wybranych miar. Zdecydowano się na wybór czterech takich statystyk: dokładności, czułości, swoistości oraz F1-Score'a, z czego ostatnia z nich była priorytetyzowany przy wyborze najlepszego modelu. Warto jednak dodać, że pozostałe z nich również mogły wpłynąć na decyzje dotyczące selekcji wartości hiperparametrów.  
+  
+W badaniu sprawdzone zostały łącznie skuteczności predykcji wyników meczów piłkarskich czterech wybranych algorytmów uczenia maszynowego - drzewo decyzyjne, las losowy, regresja logistyczna, a także KNN.
+
+## Walidacja krzyżowa
+
+Zbiór uczący podzielono zgodnie z konceptem walidacji krzyżowej. Oznacza to, że rekordy w nim zawarte pogrupowano na kilka podzbiorów. Następnie proces odbywał się w sposób iteracyjny, tak aby dla każdej badanej kombinacji hiperparametrów, każda z podgrup była raz zbiorem walidacyjnym, podczas gdy pozostałe służyły do treningu modelu. Pozwala to na uśrednienie interesujących nas statystyk oraz poznanie ich wartości "spoza próby". Dzięki temu eliminowany jest wpływ jakości podziału danych na zbiory treningowy oraz testowy, co umożliwia uniwersalny wybór hiperparametrów najlepszy dla danego problemu.  
+  
+Na końcu, po zakończeniu walidacji krzyżowej oraz selekcji wartości hiperparametrów trenowane są modele na pełnym zbiorze treningowym, a następnie poddawana ocenie na danych testowych, które nie były widziane przez algorytmy w poprzednich krokach.
+
+## Podział danych
+
+Na etapie podziału danych wykorzystana została dodatkowa zmienna pozostawiona w zbiorze rekordów odpowiadająca za sezon rozgrywek piłkarskich. Jako, że obserwacje były podzielone na sześć kampanii ligowych, każdą z nich potraktowano za osobny podzbiór, z czego pięć pierwszych weszło w skład danych treningowych (każda jako osobny zbiór walidacyjny), a najnowsza (2024/2025) posłużyła do testowania modeli. Było to możliwe dzięki braku zależności międzysezonowych zapewnionym na etapie inżynierii zmiennych poprzez usunięcie początkowych pięciu kolejek.  
+  
+Jednak podejście takie wymagało dodatkowego sprawdzenia odsetka zmiennej predykowanej oraz średniej i odchylenia standardowego predyktorów numerycznych wewnątrz każdego z sezonów. Pierwsza z weryfikacji zapewniała, że udział procentowy klas cechy objaśnianej nie będzie istotnie zróżnicowany pomiędzy iteracjami walidacji krzyżowej oraz ostatecznej ewaluacji modeli, natomiast drugi dopuszczał możliwość niezależnej standaryzacji zmiennych w zbiorach treningowych, walidacyjnych oraz testowych, co jest szczególnie przydatną opcją w przypadku algorytmów wrażliwych na skalę pojedynczych cech takich jak KNN.  
+  
+Liczebność klas zmiennej wynikowej oraz stosunek klasy negatywnej do pozytywnej zaprezentowano w poniższej tabeli.
+
+```{r}
+liczebnosci_klas_sezony <- dane_do_modeli %>%
+  group_by(Season, Outcome) %>%
+  summarise(Liczebnosc = n(), .groups = "drop_last") %>%
+  mutate(
+    Procent = round(100 * Liczebnosc / sum(Liczebnosc), 1)
+  ) %>%
+  ungroup() %>%
+  pivot_wider(
+    names_from = Outcome,
+    values_from = c(Liczebnosc, Procent),
+    names_glue = "Klasa_{Outcome}_{.value}",
+    values_fill = 0
+  ) %>%
+  arrange(Season) %>%
+  select(
+    Season,
+    Klasa_0_Liczebnosc,
+    Klasa_0_Procent,
+    Klasa_1_Liczebnosc,
+    Klasa_1_Procent
+  ) %>%
+  mutate(
+    Klasa_0_Procent = paste0(Klasa_0_Procent, "%"),
+    Klasa_1_Procent = paste0(Klasa_1_Procent, "%")
+  )
+
+colnames(liczebnosci_klas_sezony) <- c("Sezon", "Liczebność", "Udział procentowy", "Liczebność", "Udział procentowy")
+
+kable(
+  liczebnosci_klas_sezony,
+  align = "lcc",
+  digits = 1,
+  booktabs = TRUE,
+  format = "html",
+  caption = "<div style='text-align:center;'>Liczebność klas zmiennej Outcome w poszczególnych sezonach</div>") %>%
+  add_header_above(c(" " = 1, "0" = 2, "1" = 2))
+```
+
+Jak widać powyżej, udało się zachować odsetek klas, bez ingerencji i stosowania technik resamplingu danych.   
+  
+Średnie oraz odchylenia standardowe (w nawiasach) zmiennych w poszczególnych sezonach zaprezentowano w poniższej tabeli.
+
+```{r}
+statystyki_sezony <- dane_do_modeli %>%
+  select(all_of(zmienne_numeryczne), Season) %>%
+  group_by(Season) %>%
+  summarise(
+    across(
+      where(is.numeric) & !any_of("Season"),
+      ~ paste0(
+          round(mean(.x, na.rm = TRUE), 2),
+          " (",
+          round(sd(.x, na.rm = TRUE), 2),
+          ")"
+        ),
+      .names = "{.col}"
+    ),
+    .groups = "drop"
+  ) %>%
+  arrange(Season)
+
+kable(
+  statystyki_sezony,
+  align = "l",
+  booktabs = TRUE,
+  format = "html",
+  caption = "<div style='text-align:center;'>Średnie i odchylenia standardowe zmiennych numerycznych w podziale na sezony</div>"
+)
+```
+
+Statystyki w poszczególnych sezonach znacząco nie odbiegają od statystyk dla całości, ponownie dla większości zmiennych średnie różnice pomiędzy statystkami bliskie są zera, oprócz między innymi, jak opisano to w części poświęconej analizie statystyk meczowych, średniej różnicy w strzałach zarówno na korzyść jak i niekorzyść drużyny gospodarzy. Drużyny gospodarzy w każdym z sezonów oddawały średnio więcej strzałów oraz dopuszczały do mniejszej ich ilości niż przeciwnicy.
+
+```{r}
+dane_treningowe <- dane_do_modeli %>%
+  filter(Season != "2024/2025")
+
+dane_testowe <- dane_do_modeli %>%
+  filter(Season == "2024/2025") %>%
+  select(-Season)
+
+dane_treningowe$Outcome <- factor(dane_treningowe$Outcome, levels = c(0, 1))
+dane_testowe$Outcome <- factor(dane_testowe$Outcome, levels = c(0, 1))
+```
+
+## Drzewo decyzyjne
+
+Drzewa decyzyjne to iteracyjny algorytm, który dzieli dane na coraz mniejsze grupy. Celem działania algorytmu jest podzielenie zbioru danych na takie podgrupy, dla których poziom zmiennej objaśnianej jest taki sam. Podział ma miejsce poprzez zadanie pytania dotyczącego jednej z zmiennych objaśniających, na które odpowiedź brzmi tak lub nie, Proces jest powtarzany do momentu utworzenia jednorodnych grup.  
+  
+  
+Wybór zmiennej, o którą zadawane jest pytanie dokonuje się na podstawie jednej z reguł klasyfikacyjnych w przypadku tej pracy był to indeks Giniego i indeks entropii.  
+  
+  
+Drzewa można przyciąć, czyli zatrzymać działanie algorytmu przed podziałem na zupełnie jednorodne grupy. W tym celu w tej pracy manipulowana będzie maksymalna głębokość drzewa. Poziomy przycięcia, które zastosowano to 2,5,7,9.   
+  
+  
+W tabeli i na wykresach poniżej przedstawiono zmianę wartości miar jakości klasyfikacji w zależności od kombinacji parametrów.
+
+
+```{r}
+oblicz_metryki_drzewo <- function(predykcje, realne, model, poziom_przyciecia, regula, zbior) {
+  predykcje <- factor(predykcje, levels = c(0, 1))
+  realne <- factor(realne, levels = c(0, 1))
+  
+  macierz <- confusionMatrix(predykcje, realne, positive = "1")
+  
+  precyzja <- macierz$byClass["Pos Pred Value"]
+  czulosc <- macierz$byClass["Sensitivity"]
+  
+  f1 <- 2 * precyzja * czulosc / (precyzja + czulosc)
+  
+  data.frame(
+    Model = model,
+    `Zbiór walidacyjny` = zbior,
+    `Poziom przycięcia` = poziom_przyciecia,
+    `Reguła klasyfikacyjna` = regula,
+    Dokładność = round(macierz$overall["Accuracy"], 3),
+    Czułość = round(czulosc, 3),
+    Swoistość = round(macierz$byClass["Specificity"], 3),
+    `F1 score` = round(f1, 3)
+  )
+}
+
+sezony <- unique(dane_treningowe$Season)
+
+poziomy_przyciecia <- c(2, 5, 7, 9)
+reguly_klasyfikacyjne <- c("gini", "information")
+
+wyniki_drzewo_cv <- data.frame()
+
+for (regula in reguly_klasyfikacyjne) {
+  for (poziom_przyciecia in poziomy_przyciecia) {
+    for (sezon in sezony) {
+      
+      zbior_val <- dane_treningowe %>% filter(Season == sezon)
+      zbior_train_cv <- dane_treningowe %>% filter(Season != sezon)
+      
+      zbior_val <- zbior_val %>% select(-Season)
+      zbior_train_cv <- zbior_train_cv %>% select(-Season)
+      
+      drzewo <- rpart(
+        Outcome ~ .,
+        data = zbior_train_cv,
+        method = "class",
+        parms = list(split = regula),
+        control = rpart.control(maxdepth = poziom_przyciecia)
+      )
+      
+      pred_val <- predict(drzewo, newdata = zbior_val, type = "class")
+      
+      wyniki_drzewo_cv <- rbind(
+        wyniki_drzewo_cv,
+        oblicz_metryki_drzewo(
+          pred_val,
+          zbior_val$Outcome,
+          model = "Drzewo decyzyjne",
+          poziom_przyciecia = poziom_przyciecia,
+          regula = regula,
+          zbior = paste("Sezon ", sezon)
+        )
+      )
+    }
+  }
+}
+
+rownames(wyniki_drzewo_cv) <- NULL
+
+colnames(wyniki_drzewo_cv) <- c("Model", "Zbiór walidacyjny", "Poziom przycięcia", "Reguła klasyfikacyjna", "Dokładność", "Czułość", "Swoistość", "F1 score")
+
+wyniki_drzewo_cv$`Reguła klasyfikacyjna` <- gsub("gini", "Gini", wyniki_drzewo_cv$`Reguła klasyfikacyjna`)
+wyniki_drzewo_cv$`Reguła klasyfikacyjna` <- gsub("information", "Entropia", wyniki_drzewo_cv$`Reguła klasyfikacyjna`)
+
+kable(wyniki_drzewo_cv, 
+      caption = "<div style='text-align:center;'>Oceny skuteczności drzewa decyzyjnego w zależności od różnych wartości hiperparametrów w walidacji krzyżowej</div>", 
+      digits = 4, 
+      align = 'c') %>%
+  row_spec(0, bold = T, color = "white", background = "black") %>%
+  scroll_box(width = "100%", height = "300px") 
+```
+
+```{r}
+wyniki_cv_srednie <- wyniki_drzewo_cv %>%
+  group_by(`Poziom przycięcia`, `Reguła klasyfikacyjna`) %>%
+  summarise(
+    Dokładność = mean(Dokładność, na.rm = TRUE),
+    Czułość    = mean(Czułość, na.rm = TRUE),
+    Swoistość  = mean(Swoistość, na.rm = TRUE),
+    `F1 score` = mean(`F1 score`, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+wyniki_cv_long <- wyniki_cv_srednie %>%
+  pivot_longer(
+    cols = c(Dokładność, Czułość, Swoistość, `F1 score`),
+    names_to = "Statystyka",
+    values_to = "Wartość"
+  )
+
+
+ggplot(wyniki_cv_long,
+       aes(x = `Poziom przycięcia`,
+           y = Wartość,
+           color = Statystyka,
+           group = Statystyka)) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 2) +
+  facet_wrap(~ `Reguła klasyfikacyjna`) +
+  labs(
+    title = "Wpływ wartości hiperparametrów na miary oceny klasyfikacji 
+    drzewa decyzyjnego w walidacji krzyżowej",
+    x = "Maksymalna głębokość drzewa",
+    y = "Uśredniona po foldach wartość metryk",
+    color = "Metryka"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+```
+
+Średnio lepsze wyniki uzyskano za pomocą indeksu entropii niż za pomocą indeksu Giniego. Niezależnie jednak od wyboru reguły klasyfikacji, wraz ze wzrostem maksymalnej głębokości drzewa, wzrasta wartość jedynie swoistości, a wartości pozostałych miar maleją. Oznacza to, że im mniejsze drzewo, tym lepiej. 
+
+```{r}
+najlepszy_model_drzewo <- wyniki_cv_srednie %>%
+  arrange(desc(`F1 score`)) %>%
+  slice(1)
+
+kable(najlepszy_model_drzewo, 
+      caption = "<div style='text-align:center;'>Najlepsza kombinacja hiperparametrów drzewa decyzyjnego pod względem F1 score'a po walidacji krzyżowej</div>",
+      digits = 4, 
+      align = 'c',
+      format = "html")
+```
+
+Najlepszą kombinację hiperparametrów dla drzewa pod względem najwyższej wartości F1-Score uzyskano dla drzewa o maksymalnej głębokości równej jeden i przy zastosowaniu indeksu entropii jako reguły klasyfikacyjnej. Model przewidywał z dokładnością około 64%, a interesujący nas F1-Score wynosił około 60%.  
+  
+  
+Na poniższym wykresie zaprezentowano graficzne przedstawienie najlepszego drzewa.
+
+```{r}
+najlepsze_drzewo_wykres <- rpart(
+  Outcome ~ .,
+  data = dane_treningowe %>% select(-Season),
+  method = "class",
+  parms = list(split = najlepszy_model_drzewo$`Reguła klasyfikacyjna`),
+  control = rpart.control(maxdepth = najlepszy_model_drzewo$`Poziom przycięcia`)
+)
+
+fancyRpartPlot(najlepsze_drzewo_wykres, sub=NULL, palettes=c("Greys", "Oranges"))
+```
+
+Model wykorzystał jedną zmienną objaśniającą do klasyfikacji – *Diff_AvgPlace*.  
+    
+    
+- Jedyny podział wystąpił dla kryterium *Diff_AvgPlace* >= -2.9.  
+  
+  
+- W początkowym węźle ilość niewygranych gospodarz stanowi 55% całości danych, a zwycięstwo – 45%.  
+  
+  
+- W lewym węźle (*Diff_AvgPlace* >= -2.9) obejmujący 58% całej próby, większość – 67% meczów skończyło się brakiem zwycięstwa drużyny gości.  
+  
+  
+- W prawym węźle (*Diff_AvgPlace* =< -2.9) stanowiącym 42% próby, 63% meczów zakończyło się zwycięstwem gospodarzy.  
+  
+  
+- Jedynym predykatorem było różnica średniego miejsc zajętych w poprzednich pięciu sezonach. Gospodarze najwięcej wygrywają tylko wtedy, jeśli średnio w pięciu poprzednich sezonach byli wyżej w tabeli od gości o co najmniej trzy miejsca.  
+  
+  
+W tabeli poniżej zaprezentowano ostateczne wyniki działania algorytmu na pełnym zbiorze treningowym i niewidocznym wcześniej zbiorze testowym.
+
+```{r}
+najlepsze_drzewo_wyniki <- c()
+
+predykcja_treningowy <- predict(najlepsze_drzewo_wykres, newdata = dane_treningowe, type = "class")
+
+predykcja_testowy <- predict(najlepsze_drzewo_wykres, newdata = dane_testowe, type = "class")
+
+najlepsze_drzewo_wyniki <- rbind(
+        najlepsze_drzewo_wyniki,
+        oblicz_metryki_drzewo(
+          predykcja_treningowy,
+          dane_treningowe$Outcome,
+          model = "Drzewo decyzyjne",
+          poziom_przyciecia = najlepszy_model_drzewo$`Poziom przycięcia`,
+          regula = najlepszy_model_drzewo$`Reguła klasyfikacyjna`,
+          zbior = "Zbiór treningowy"
+        )
+      )
+
+najlepsze_drzewo_wyniki <- rbind(
+        najlepsze_drzewo_wyniki,
+        oblicz_metryki_drzewo(
+          predykcja_testowy,
+          dane_testowe$Outcome,
+          model = "Drzewo decyzyjne",
+          poziom_przyciecia = najlepszy_model_drzewo$`Poziom przycięcia`,
+          regula = najlepszy_model_drzewo$`Reguła klasyfikacyjna`,
+          zbior = "Zbiór testowy"
+        )
+      )
+
+rownames(najlepsze_drzewo_wyniki) <- NULL
+
+colnames(najlepsze_drzewo_wyniki) <- c("Model", "Zbiór", "Poziom przycięcia", "Reguła klasyfikacyjna", "Dokładność", "Czułość", "Swoistość", "F1 score")
+
+najlepsze_drzewo_wyniki$`Reguła klasyfikacyjna` <- gsub("information", "Entropia", najlepsze_drzewo_wyniki$`Reguła klasyfikacyjna`)
+
+kable(najlepsze_drzewo_wyniki, 
+      caption = "<div style='text-align:center;'>Oceny skuteczności drzewa decyzyjnego z wartościami hiperparametrów otrzymanymi z walidacji krzyżowej</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+```
+
+Użyte wartości hiperparametrów, zostały wyżej uzyskane z walidacji krzyżowej. Takim sposobem, poziom przycięcia wynosi maksymalnie dwa, a regułą klasyfikacyjną jest entropia.  
+
+Model przewidywał poprawny wynik w dwóch na trzy przypadki, co w przypadku danych używanych do stawiania pieniędzy może nie okazywać się wystarczające. Czułość wynosząca 55% wskazuje, że poprawnie sklasyfikowano zaledwie 55% zwycięstw, co oznacza sporą liczbę obserwacji fałszywie negatywnych. Stąd też wysoka wartość swoistości – 73%, model dużo lepiej radzi sobie z przypisaniem zer, jednak przypisuje je stanowczo za dużo. F1-Score wynoszący 58% wskazuje i potwierdza, że przewidywanie zwycięstwa gospodarzy jest trudniejsze niż przewidywanie jego braku.
+
+
+## Las losowy
+
+Las losowy to rozszerzenie algorytmu drzew decyzyjnych i baggingu. Polega on na tworzeniu wielu drzew decyzyjnych, ale w przeciwieństwie do klasycznego baggingu wprowadza dodatkowy element losowy, dzięki któremu drzewa w modelu są mniej do siebie podobne. Oprócz losowania obserwacji do budowy każdego drzewa, algorytm losuje także podzbiór zmiennych objaśniających na każdym kolejnym podziale. To ogranicza korelację między drzewami i zwiększa stabilność modelu. Dzięki temu las losowy osiąga wysoką dokładność, jest odporny na przeuczenie i stosunkowo niewrażliwy na dobór hiperparametrów. W analizie oceniono jego skuteczność przy różnych liczbach drzew (100, 160, 200), liczbie zmiennych wybieranych na podział (3, 4, 5), wartości te zostały ustalone zgodnie z przyjętą literaturą ($\sqrt{liczba \ zmiennych}$) oraz poziomie przycięcia (2, 5, 9). Obserwacje brane pod uwagę przy tworzeniu każdego drzewa w lesie stanowiły 60% całego zbioru testowego.  
+
+Uzyskane wyniki przedstawiono w poniższej tabeli, a na wykresach przedstawiono zmianę wartości miar jakości klasyfikacji w zależności od zmiany pojedynczych parametrów, uśredniając pozostałe.
+
+```{r}
+oblicz_metryki_las <- function(predykcje, realne, model, liczba_drzew, liczba_zmiennych, poziom_przyciecia, zbior) {
+  predykcje <- factor(predykcje, levels = c(0, 1))
+  realne <- factor(realne, levels = c(0, 1))
+  
+  macierz <- confusionMatrix(predykcje, realne, positive = "1")
+  
+  precyzja <- macierz$byClass["Pos Pred Value"]
+  czulosc <- macierz$byClass["Sensitivity"]
+  
+  f1 <- 2 * precyzja * czulosc / (precyzja + czulosc)
+  
+  data.frame(
+    Model = model,
+    `Zbiór walidacyjny` = zbior,
+    `Liczba drzew` = liczba_drzew,
+    `Liczba zmiennych w podziale` = liczba_zmiennych,
+    `Poziom przycięcia` = poziom_przyciecia,
+    Dokładność = round(macierz$overall["Accuracy"], 3),
+    Czułość = round(czulosc, 3),
+    Swoistość = round(macierz$byClass["Specificity"], 3),
+    `F1 score` = round(f1, 3)
+  )
+}
+
+liczby_drzew <- c(100, 160, 200)
+liczby_zmiennych <- c(3, 4, 5)
+poziomy_przyciecia <- c(2, 5, 9)
+
+wyniki_las_cv <- data.frame()
+
+for (liczba_drzew in liczby_drzew) {
+  for (liczba_zmiennych in liczby_zmiennych) {
+    for (poziom_przyciecia in poziomy_przyciecia) {
+      for (sezon in sezony) {
+        zbior_val <- dane_treningowe %>% filter(Season == sezon)
+        zbior_train_cv <- dane_treningowe %>% filter(Season != sezon)
+        
+        zbior_val <- zbior_val %>% select(-Season)
+        zbior_train_cv <- zbior_train_cv %>% select(-Season)
+        
+        las <- randomForest(
+          Outcome ~ .,
+          data = zbior_train_cv,
+          ntree = liczba_drzew,
+          maxnodes = poziom_przyciecia,
+          sampsize = floor(0.6 * nrow(zbior_train_cv)),
+          replace = TRUE,
+          mtry = liczba_zmiennych
+        )
+        
+        pred_val <- predict(las, newdata = zbior_val, type = "class")
+        
+        wyniki_las_cv <- rbind(
+          wyniki_las_cv,
+          oblicz_metryki_las(
+            pred_val,
+            zbior_val$Outcome,
+            model = "Las losowy",
+            liczba_drzew = liczba_drzew,
+            liczba_zmiennych = liczby_zmiennych,
+            poziom_przyciecia = poziom_przyciecia,
+            zbior = paste("Sezon ", sezon)
+          )
+        )
+      }
+    }
+  }
+}
+
+rownames(wyniki_las_cv) <- NULL
+
+colnames(wyniki_las_cv) <- c("Model", "Zbiór walidacyjny", "Liczba drzew", "Liczba zmiennych w podziale", "Poziom przycięcia", "Dokładność", "Czułość", "Swoistość", "F1 score")
+
+kable(wyniki_las_cv,
+      caption = "<div style='text-align:center;'>Oceny skuteczności lasu losowego w zależności od różnych wartości hiperparametrów w walidacji krzyżowej</div>",
+      digits = 4,
+      align = 'c') %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE) 
+```
+
+```{r}
+wyniki_las_cv_srednie <- wyniki_las_cv %>%
+  group_by(`Liczba drzew`, `Liczba zmiennych w podziale`, `Poziom przycięcia`) %>%
+  summarise(
+    Dokładność = mean(Dokładność, na.rm = TRUE),
+    Czułość    = mean(Czułość, na.rm = TRUE),
+    Swoistość  = mean(Swoistość, na.rm = TRUE),
+    `F1 score` = mean(`F1 score`, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+wyniki_las_cv_long <- wyniki_las_cv_srednie %>%
+  pivot_longer(
+    cols = c(Dokładność, Czułość, Swoistość, `F1 score`),
+    names_to = "Statystyka",
+    values_to = "Wartość"
+  )
+
+wyniki_las_cv_long %>%
+  group_by(`Liczba drzew`, Statystyka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Liczba drzew`,
+    y = Wartość,
+    color = factor(Statystyka)
+  )) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Statystyka), linewidth = 1) +
+  labs(
+    title = "Wpływ liczby drzew na miary oceny klasyfikacji 
+    lasu losowego w walidacji krzyżowej",
+    x = "Liczba drzew",
+    y = "Uśredniona po foldach wartość metryk",
+    color = "Metryka"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+```
+
+Wartości miar mówiących o jakości predykcji nie zmieniają się znacznie w zależności od zwiększenie liczby drzew w lesie. Jeśli zachodzi zmiana wartości pozytywna lub negatywna, to jest ona marginalna. Średnia dokładność wynosi około 65%, blisko progu akceptowalności, swoistość wynosi około 75%, czułość około 50% a F1-Score – 0.55%.
+
+```{r}
+wyniki_las_cv_long %>%
+  group_by(`Liczba zmiennych w podziale`, Statystyka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Liczba zmiennych w podziale`,
+    y = Wartość,
+    color = factor(Statystyka)
+  )) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Statystyka), linewidth = 1) +
+  labs(
+    title = "Wpływ liczby zmiennych w podziale na miary oceny klasyfikacji 
+    lasu losowego w walidacji krzyżowej",
+    x = "Liczba zmiennych w podziale",
+    y = "Uśredniona po foldach wartość metryk",
+    color = "Metryka"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+```
+
+Analogicznie liczba zmiennych w każdym podziale, również nie wpływa na wartości badanych miar, przy czym ich wartości również oscylują w okolicach średnio 60%.
+
+```{r}
+wyniki_las_cv_long %>%
+  group_by(`Poziom przycięcia`, Statystyka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Poziom przycięcia`,
+    y = Wartość,
+    color = factor(Statystyka)
+  )) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Statystyka), linewidth = 1) +
+  labs(
+    title = "Wpływ poziomu przycięcia na miary oceny klasyfikacji 
+    lasu losowego w walidacji krzyżowej",
+    x = "Poziom przycięcia",
+    y = "Uśredniona po foldach wartość metryk",
+    color = "Metryka"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+```
+
+Poziom przycięcia drzewa, w przeciwieństwie do poprzednich hiperparametrów, ma wpływ na wartości miar jakości klasyfikacji. Wraz z głębokością drzewa nieznacznie wzrastały wartości swoistości oraz dokładności, natomiast malały wartości czułości oraz F1-Score. Średnio przyjmując niemal takie same wartości jak przy badaniu wpływu zmiany pozostałych hiperparametrów.  
+  
+  
+W tabeli poniżej przedstawiono najlepszą kombinację hiperparametrów pod względem F1-Score uzyskaną w wyniku walidacji krzyżowej.
+
+```{r}
+najlepszy_model_las <- wyniki_las_cv_srednie %>%
+  arrange(desc(`F1 score`)) %>%
+  slice(1)
+
+kable(najlepszy_model_las, 
+      caption = "<div style='text-align:center;'>Najlepsza kombinacja hiperparametrów lasu losowego pod względem F1 score'a po walidacji krzyżowej</div>",
+      digits = 4, 
+      align = 'c',
+      format = "html")
+```
+
+Najlepsze wyniki uzyskano przy bardzo gęstym lesie, w którym liczba drzew wyniosła 200, najmniejszej testowanej liczby zmiennych w podziale, czyli 3, oraz przy bardzo krótkich drzewach, z maksymalnym progiem przycięcia wynoszącym 2.   
+  
+  
+Na poniższym wykresie zaprezentowano ważność zmiennych w najlepszym modelu lasu losowego. Uzyskanego w procesie walidacji.
+
+
+```{r}
+najlepszy_las_losowy <- randomForest(
+          Outcome ~ .,
+          data = dane_treningowe %>% select(-Season),
+          ntree = najlepszy_model_las$`Liczba drzew`,
+          maxnodes = najlepszy_model_las$`Poziom przycięcia`,
+          sampsize = floor(0.6 * nrow(dane_treningowe)),
+          replace = TRUE,
+          mtry = najlepszy_model_las$`Liczba zmiennych w podziale`,
+          importance = TRUE
+        )
+
+waznosc_zmiennych_las <- importance(najlepszy_las_losowy) %>%
+  as.data.frame() %>%
+  tibble::rownames_to_column(var = "Zmienna") %>%
+  select(Zmienna, MeanDecreaseAccuracy)
+
+ggplot(
+  waznosc_zmiennych_las,
+  aes(
+    x = reorder(Zmienna, MeanDecreaseAccuracy),
+    y = MeanDecreaseAccuracy
+  )
+) +
+  geom_col(fill = "lightblue") +
+  coord_flip() +
+  labs(
+    title = "Ważność zmiennych w najlepszym modelu lasu losowego",
+    x = "Zmienna",
+    y = "Średni spadek dokładności"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10)
+  )
+```
+
+W najlepszym modelu lasu losowego, największy wpływ na predykcję mają zmienne opisując siłę, jakość i formę drużyny. Najważniejsza okazała się różnica w średniej pozycji ligowej w ostatnich pięciu sezonach. Jest to intuicyjny i logiczny wniosek, gdyż im wyżej drużyna kończyła sezony w tabeli, tym w teorii powinna być faworytem w spotkaniu z analogicznie niżej umiejscowioną drużyną. Kolejne miejsca zajęły statystyki ofensywne takie jak średnie różnice w strzelonych golach czy oddanych strzałach. Istotny wpływ miała także zmienna opisująca średnią różnicę w formie drużyny, można snuć domysły, iż drużyny, które są w formie przeciwko drużynom, które w formie nie są, radzą sobie lepiej. Średnio ważnymi zmiennymi były te odpowiadające za defensywę, mówiące o średniej liczbie goli strzelonych przeciwko czy średniej liczbie strzałów celnych przeciwko gospodarzom. Niemal żadną wartość informacyjną wykazały zmienne opisujące kary indywidualne (żółte i czerwone kartki) oraz fakt czy drużyna gospodarzy była beniaminkiem.  
+  
+  
+W tabeli poniżej zaprezentowano ostateczne wyniki działania algorytmu na pełnym zbiorze treningowym i niewidocznym wcześniej zbiorze testowym.
+
+```{r}
+najlepszy_las_wyniki <- c()
+
+predykcja_treningowy_las <- predict(najlepszy_las_losowy, newdata = dane_treningowe, type = "class")
+
+predykcja_testowy_las <- predict(najlepszy_las_losowy, newdata = dane_testowe, type = "class")
+
+najlepszy_las_wyniki <- rbind(
+        najlepszy_las_wyniki,
+        oblicz_metryki_las(
+          predykcja_treningowy_las,
+          dane_treningowe$Outcome,
+          model = "Las losowy",
+          liczba_drzew = najlepszy_model_las$`Liczba drzew`,
+          liczba_zmiennych = najlepszy_model_las$`Liczba zmiennych w podziale`,
+          poziom_przyciecia = najlepszy_model_las$`Poziom przycięcia`,
+          zbior = "Zbiór treningowy"
+        )
+      )
+
+najlepszy_las_wyniki <- rbind(
+        najlepszy_las_wyniki,
+        oblicz_metryki_las(
+          predykcja_testowy_las,
+          dane_testowe$Outcome,
+          model = "Las losowy",
+          liczba_drzew = najlepszy_model_las$`Liczba drzew`,
+          liczba_zmiennych = najlepszy_model_las$`Liczba zmiennych w podziale`,
+          poziom_przyciecia = najlepszy_model_las$`Poziom przycięcia`,
+          zbior = "Zbiór testowy"
+        )
+      )
+
+rownames(najlepszy_las_wyniki) <- NULL
+
+colnames(najlepszy_las_wyniki) <- c("Model", "Zbiór", "Liczba drzew", "Liczba zmiennych w podziale", "Poziom przycięcia","Dokładność", "Czułość", "Swoistość", "F1 score")
+
+kable(najlepszy_las_wyniki, 
+      caption = "<div style='text-align:center;'>Oceny skuteczności lasu losowego z wartościami hiperparametrów otrzymanymi z walidacji krzyżowej</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+```
+
+Wyniki uzyskane na zbiorach treningowym i uczącym były niemal identyczne, jak te uzyskane dla algorytmy drzew decyzyjnych. Ponownie model przewidywał około dwie na trzy poprawne obserwacje, średnio poprawnie klasyfikował co drugą wartość klasy pozytywnej, dużo lepiej radził sobie przy klasyfikacji klasy negatywnej, a wartość F1-Score była średnio zadowalająca.
+
+## Regresja logistyczna
+
+Regresja logistyczna oparta jest o szansę, czyli funkcję określającą prawdopodobieństwo wystąpienia danego zjawiska. Jest to iloraz prawdopodobieństwa sukcesu do prawdopodobieństwa porażki.  
+  
+  
+Logit, będący logarytmem szansy, liniowo zależy od zmiennych objaśniających i mówi o tym jak zmieni się szansa na to, że zajdzie jakieś zdarzenie w zależności od znaku parametru $β_i$. Jeśli $e^{β_i} > 0$, to wzrost wartości czynnika wpłynie pozytywnie na zaistnienie zjawiska.  
+  
+  
+Podstawowym założeniem regresji logistycznej jest binarna postać zmiennej objaśnianej. Pomiędzy zmiennymi objaśniającymi nie może zachodzić liniowa korelacja ani współzależność, dlatego ustalana jest wartość referencyjna, do których odnosimy otrzymane wartości. W przypadku zmiennych kategorycznych o N poziomów, w modelu uwzględniamy N-1 poziomów, zapobiegając współliniowości.  
+  
+  
+Dla regresji logistycznej sprawdzono, jak zmieniały się wartości miar w zależności od różnych progów odcięcia, w tej pracy przyjętych równych 0.2, 0.4, 0.6, 0.8.   
+  
+  
+Uzyskane wyniki przedstawiono w poniższej tabeli, a na wykresach przedstawiono zmianę wartości miar jakości klasyfikacji w zależności od zmiany progu odcięcia.
+
+```{r}
+oblicz_metryki_regresja <- function(predykcje, realne, model, prog_odciecia, zbior) {
+  predykcje <- ifelse(predykcje >= prog_odciecia, 1, 0)
+  
+  predykcje <- factor(predykcje, levels = c(0, 1))
+  realne <- factor(realne, levels = c(0, 1))
+  
+  macierz <- confusionMatrix(predykcje, realne, positive = "1")
+  
+  precyzja <- macierz$byClass["Pos Pred Value"]
+  czulosc <- macierz$byClass["Sensitivity"]
+  
+  f1 <- 2 * precyzja * czulosc / (precyzja + czulosc)
+  
+  data.frame(
+    Model = model,
+    `Zbiór walidacyjny` = zbior,
+    `Próg odcięcia` = prog_odciecia,
+    Dokładność = round(macierz$overall["Accuracy"], 3),
+    Czułość = round(czulosc, 3),
+    Swoistość = round(macierz$byClass["Specificity"], 3),
+    `F1 score` = round(f1, 3)
+  )
+}
+
+wyniki_regresja_cv <- c()
+
+progi_odciecia <- c(0.2, 0.4, 0.6, 0.8)
+
+for (prog_odciecia in progi_odciecia) {
+  for (sezon in sezony) {
+    zbior_val <- dane_treningowe %>% filter(Season == sezon)
+    zbior_train_cv <- dane_treningowe %>% filter(Season != sezon)
+        
+    zbior_val <- zbior_val %>% select(-Season)
+    zbior_train_cv <- zbior_train_cv %>% select(-Season)
+        
+    regresja <- glm(Outcome ~ ., data = zbior_train_cv, family = "binomial")
+        
+    pred_val <- predict(regresja, newdata = zbior_val, type = "response")
+        
+    wyniki_regresja_cv <- rbind(
+      wyniki_regresja_cv,
+      oblicz_metryki_regresja(
+        pred_val,
+        zbior_val$Outcome,
+        model = "Regresja logistyczna",
+        prog_odciecia = prog_odciecia,
+        zbior = paste("Sezon ", sezon)
+      )
+    )
+  }
+}
+
+rownames(wyniki_regresja_cv) <- NULL
+
+colnames(wyniki_regresja_cv) <- c("Model", "Zbiór walidacyjny","Próg odcięcia", "Dokładność", "Czułość", "Swoistość", "F1 score")
+
+kable(wyniki_regresja_cv,
+      caption = "<div style='text-align:center;'>Oceny skuteczności regresji logistycznej w zależności od różnych wartości hiperparametrów w walidacji krzyżowej</div>",
+      digits = 4,
+      align = 'c') %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE) 
+```
+
+```{r}
+wyniki_regresja_cv_srednie <- wyniki_regresja_cv %>%
+  group_by(`Próg odcięcia`) %>%
+  summarise(
+    Dokładność = mean(Dokładność, na.rm = TRUE),
+    Czułość    = mean(Czułość, na.rm = TRUE),
+    Swoistość  = mean(Swoistość, na.rm = TRUE),
+    `F1 score` = mean(`F1 score`, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+wyniki_regresja_cv_long <- wyniki_regresja_cv_srednie %>%
+  pivot_longer(
+    cols = c(Dokładność, Czułość, Swoistość, `F1 score`),
+    names_to = "Statystyka",
+    values_to = "Wartość"
+  )
+
+wyniki_regresja_cv_long %>%
+  group_by(`Próg odcięcia`, Statystyka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Próg odcięcia`,
+    y = Wartość,
+    color = factor(Statystyka)
+  )) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Statystyka), linewidth = 1) +
+  labs(
+    title = "Wpływ progu odcięcia na miary oceny klasyfikacji 
+    regresji logistycznej w walidacji krzyżowej",
+    x = "Próg odcięcia",
+    y = "Uśredniona po foldach wartość metryk",
+    color = "Metryka"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+```
+
+Wraz ze zwiększaniem progu odcięcia, znaczny wzrost zanotowała swoistość, gdyż algorytm preferował dla obserwacji niepewnych przypisać wartość negatywną niż próbować zgadywać. Notuje ona wzrost z około 10% do niemal 100%. Inaczej sprawa ma się z pozostałymi parametrami. Dokładność nie zmienia się znacząco w zależności od zmiany progu odcięcia, oscylując w okolicach wartości 0.55. Widoczne, znaczące spadki zaobserwowano dla czułości i F1-Score. Czułość spada z prawie 100% do 2%, a F1-Score notuje spadek ze średnio 60% do średnio 6%.   
+  
+  
+Im niższy próg odcięcia, tym algorytm częściej przypisywał obserwacją, wartość pozytywną, jednocześnie trafiając w wiele faktycznych, analogicznie im próg odcięcia był wyższy, tym model przypisywał więcej zer, również poprawnie klasyfikując wiele z nich. Balans zaobserwowano w środkowych wartościach progu odcięcia. Dlatego też w tabeli poniżej zaprezentowano zgodnie z wcześniejszymi sekcjami, najlepszą kombinację parametrów pod względem F1-Score, oraz dobrze zbalansowaną kombinację, w których średnia wartość F1-Score jest nieznacznie niższa.
+
+
+```{r}
+najlepszy_model_regresja <- wyniki_regresja_cv_srednie %>%
+  arrange(desc(`F1 score`)) %>%
+  slice_head(n = 2)
+
+kable(najlepszy_model_regresja, 
+      caption = "<div style='text-align:center;'>Najlepsza kombinacja hiperparametrów regresji logistycznej pod względem F1 score'a po walidacji krzyżowej</div>",
+      digits = 4, 
+      align = 'c',
+      format = "html")
+
+najlepszy_model_regresja <- najlepszy_model_regresja %>%
+  slice(2)
+```
+
+Najwyższą wartość F1-Score uzyskano dla najniższego z możliwych progów odcięcia, wynoszącego 0.2, jednakże z racji niezbalansowania miar czułości (96%) i swoistości (9.5%), przedstawiono także wartości miar klasyfikacji dla wyższego progu odcięcia wynoszącego 0.4, gdzie wartości te były dobrze zbalansowane. Tą wartość progu odcięcia wykorzystano poniżej we właściwej fazie trenowania i testowania modelu. W tym przypadku, dokładność wyniosła około 60%, czułość 72%, swoistość około 52%, a F1-Score – 62%.  
+  
+  
+Przed przedstawieniem faktycznych wyników w tabeli poniżej zaprezentowano współczynniki w najlepszym, dobrze zbalansowanym modelu regresji logistycznej
+
+
+```{r}
+najlepsza_regresja <- glm(Outcome ~ ., data = dane_treningowe %>% select(-Season), family = "binomial")
+
+clean_tidy <- function(model) {
+  tidy(model) %>%
+    mutate(term = term %>%
+             str_replace_all("`", "") %>%     
+             str_replace_all("\\.", "_") %>%     
+             str_replace_all("_+", "_") %>%      
+             str_replace_all("_$", "")             
+    )
+}
+
+wspolczynniki_regresja <- clean_tidy(najlepsza_regresja)
+
+kable(wspolczynniki_regresja, 
+      caption = "<div style='text-align:center;'>Współczynniki w najlepszym modelu regresji logistycznej</div>", 
+      digits = 4, 
+      align = 'c') %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE) 
+```
+
+Analiza współczynników regresji logistycznej pokazuje, że jedynymi istotnie statystycznymi zmiennymi są *Diff_AvgPlace* oraz *Diff_FaulsFor*. Ujemna wartość współczynnika przy *Diff_AvgPlace* wskazuje, że im niższa pozycja w tabeli w pięciu poprzednich sezonach gospodarzy, tym niższa o około 4% szansa na końcowe zwycięstwo. Istotny statystycznie okazał się również współczynnik przy *Diff_FoulsFor*, co sugeruje, że większa liczba fauli popełnianych przez gospodarzy jest powiązana ze spadkiem szans na wygraną o około 5%.  
+  
+  
+Pozostałe zmienne meczowe, takie jak różnice w strzałach, rzutach rożnych czy kartkach nie wykazują istotnego wpływu na wynik meczu.  
+  
+  
+W tabeli poniżej zaprezentowano ostateczne wyniki działania algorytmu na pełnym zbiorze treningowym i niewidocznym wcześniej zbiorze testowym.
+
+
+```{r}
+najlepsza_regresja_wyniki <- c()
+
+predykcja_treningowy_regresja <- predict(najlepsza_regresja, newdata = dane_treningowe, type = "response")
+
+predykcja_testowy_regresja <- predict(najlepsza_regresja, newdata = dane_testowe, type = "response")
+
+najlepsza_regresja_wyniki <- rbind(
+      najlepsza_regresja_wyniki,
+      oblicz_metryki_regresja(
+        predykcja_treningowy_regresja,
+        dane_treningowe$Outcome,
+        model = "Regresja logistyczna",
+        prog_odciecia = najlepszy_model_regresja$`Próg odcięcia`,
+        zbior = "Zbiór treningowy"
+      )
+    )
+
+najlepsza_regresja_wyniki <- rbind(
+      najlepsza_regresja_wyniki,
+      oblicz_metryki_regresja(
+        predykcja_testowy_regresja,
+        dane_testowe$Outcome,
+        model = "Regresja logistyczna",
+        prog_odciecia = najlepszy_model_regresja$`Próg odcięcia`,
+        zbior = "Zbiór testowy"
+      )
+    )
+
+rownames(najlepsza_regresja_wyniki) <- NULL
+
+colnames(najlepsza_regresja_wyniki) <- c("Model", "Zbiór", "Próg odcięcia","Dokładność", "Czułość", "Swoistość", "F1 score")
+
+kable(najlepsza_regresja_wyniki, 
+      caption = "<div style='text-align:center;'>Oceny skuteczności regresji logistycznej z wartościami hiperparametrów otrzymanymi z walidacji krzyżowej</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+```
+
+Poprawnie, model przewidywał w 62% obserwacji, co ponownie jest nie do końca zadowalającą wartością. Wartość czułości wyniosła 70% co wskazuje, że regresja dużo lepiej poradziła sobie z poprawną klasyfikacją zwycięstw niż algorytmy związane z drzewami, jednakże kosztem obniżenia wartości swoistości, wynoszącej w tym przypadku 56%. Tym razem model lepiej radził sobie z przypisaniem obserwacji do klasy pozytywnej niż negatywnej. Wartość F1-Score wynoszącą 62% była wyższa niż w poprzednich algorytmach, jednak wciąż nieidealna.
+
+## KNN
+
+Metoda k-najbliższych sąsiadów polega na przewidzeniu do której z grup trafi nowy obiekt na podstawie podobieństwa z innymi istniejącymi już obiektami. Podobieństwo to liczy się np. jako odległość (np. euklidesowa). Grupa, do której trafi obiekt jest wybierana na podstawie grupy większości sąsiadów wśród k najbliższych. K to liczba sąsiadów, którzy są brani pod uwagę przy klasyfikacji nowego obiektu.  Koniecznym wymogiem do uzyskania poprawnego działania algorytmu jest uprzednia standaryzacja danych oraz zamiana zmiennych kategorycznych na numeryczne lub tzw. *dummy variables*, jednak w przypadku cechy *Diff_Last5Win* nie było to problemem, ponieważ jej klasy mają uzasadnienie matematyczne oraz odległości między nimi są zasadne, a więc wystarczyło zastosować konwersję na liczby.
+  
+  
+Jak dla każdego z poprzednich algorytmów, dla KNN sprawdzono, jak zmieniały się wartości miar w zależności od różnej liczby sąsiadów, w tej pracy ustalonej na 3, 5, 7, 9.   
+  
+  
+Uzyskane wyniki przedstawiono w poniższej tabeli, a na wykresach przedstawiono zmianę wartości miar jakości klasyfikacji w zależności od zmiany progu odcięcia.
+
+```{r}
+oblicz_metryki_knn <- function(predykcje, realne, model, k, zbior) {
+  predykcje <- factor(predykcje, levels = c(0, 1))
+  realne <- factor(realne, levels = c(0, 1))
+  
+  macierz <- confusionMatrix(predykcje, realne, positive = "1")
+  
+  precyzja <- macierz$byClass["Pos Pred Value"]
+  czulosc <- macierz$byClass["Sensitivity"]
+  
+  f1 <- 2 * precyzja * czulosc / (precyzja + czulosc)
+  
+  data.frame(
+    Model = model,
+    `Zbiór walidacyjny` = zbior,
+    `Parametr K` = k,
+    Dokładność = round(macierz$overall["Accuracy"], 3),
+    Czułość = round(czulosc, 3),
+    Swoistość = round(macierz$byClass["Specificity"], 3),
+    `F1 score` = round(f1, 3)
+  )
+}
+
+wyniki_knn_cv <- c()
+
+parametry_k <- c(3, 5, 7, 9)
+
+for (parametr_k in parametry_k) {
+  for (sezon in sezony) {
+    zbior_val <- dane_treningowe %>% filter(Season == sezon)
+    zbior_train_cv <- dane_treningowe %>% filter(Season != sezon)
+        
+    zbior_val <- zbior_val %>% select(-Season)
+    zbior_train_cv <- zbior_train_cv %>% select(-Season)
+    
+    zbior_train_cv[zmienne_binarne] <- lapply(zbior_train_cv[zmienne_binarne], function(x) as.numeric(as.factor(x)))
+    zbior_val[zmienne_binarne] <- lapply(zbior_val[zmienne_binarne], function(x) as.numeric(as.factor(x)))
+    
+    zbior_train_cv$Diff_Last5Win <- as.numeric(zbior_train_cv$Diff_Last5Win)
+    zbior_val$Diff_Last5Win <- as.numeric(zbior_val$Diff_Last5Win)
+
+    zbior_train_cv[zmienne_numeryczne] <- scale(zbior_train_cv[zmienne_numeryczne])
+    zbior_val[zmienne_numeryczne] <- scale(zbior_val[zmienne_numeryczne])
+        
+    pred_val <- knn(train = zbior_train_cv %>% select(-Outcome), test = zbior_val %>% select(-Outcome),  cl = zbior_train_cv$Outcome, k = parametr_k)
+        
+    wyniki_knn_cv <- rbind(
+      wyniki_knn_cv,
+      oblicz_metryki_knn(
+        pred_val,
+        zbior_val$Outcome,
+        model = "KNN",
+        k = parametr_k,
+        zbior = paste("Sezon ", sezon)
+      )
+    )
+  }
+}
+
+rownames(wyniki_knn_cv) <- NULL
+
+colnames(wyniki_knn_cv) <- c("Model", "Zbiór walidacyjny","Parametr K", "Dokładność", "Czułość", "Swoistość", "F1 score")
+
+kable(wyniki_knn_cv,
+      caption = "<div style='text-align:center;'>Oceny skuteczności KNN w zależności od różnych wartości hiperparametrów w walidacji krzyżowej</div>",
+      digits = 4,
+      align = 'c') %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE) 
+```
+
+```{r}
+wyniki_knn_cv_srednie <- wyniki_knn_cv %>%
+  group_by(`Parametr K`) %>%
+  summarise(
+    Dokładność = mean(Dokładność, na.rm = TRUE),
+    Czułość    = mean(Czułość, na.rm = TRUE),
+    Swoistość  = mean(Swoistość, na.rm = TRUE),
+    `F1 score` = mean(`F1 score`, na.rm = TRUE),
+    .groups = "drop"
+  )
+
+wyniki_knn_cv_long <- wyniki_knn_cv_srednie %>%
+  pivot_longer(
+    cols = c(Dokładność, Czułość, Swoistość, `F1 score`),
+    names_to = "Statystyka",
+    values_to = "Wartość"
+  )
+
+wyniki_knn_cv_long %>%
+  group_by(`Parametr K`, Statystyka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Parametr K`,
+    y = Wartość,
+    color = factor(Statystyka)
+  )) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Statystyka), linewidth = 1) +
+  labs(
+    title = "Wpływ parametru K na miary oceny klasyfikacji 
+    KNN w walidacji krzyżowej",
+    x = "Parametr K",
+    y = "Uśredniona po foldach wartość metryk",
+    color = "Metryka"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+```
+
+Zmiana liczby sąsiadów nie wpływa znacznie na zmianę wartości żadnej z badanych miar. Marginalne wzrosty wartości można zauważyć dla swoistości i dokładność, natomiast dla czułości i F1-Score widać zarówno bardzo niewielkie wzrosty jak i spadki.
+
+```{r}
+najlepszy_model_knn <- wyniki_knn_cv_srednie %>%
+  arrange(desc(`F1 score`)) %>%
+  slice(1)
+
+kable(najlepszy_model_knn, 
+      caption = "<div style='text-align:center;'>Najlepsza kombinacja hiperparametrów KNN pod względem F1 score'a po walidacji krzyżowej</div>",
+      digits = 4, 
+      align = 'c',
+      format = "html")
+```
+
+Najwyższą wartość F1-Score uzyskano dla liczby sąsiadów równej 5, a miara ta wyniosła około 55%. Średnia dokładność utrzymywała się na poziomie około 60%, czułość – 53%, a swoistość wyniosła około 67%.  
+  
+  
+W tabeli poniżej zaprezentowano ostateczne wyniki działania algorytmu na pełnym zbiorze treningowym i niewidocznym wcześniej zbiorze testowym.
+
+
+```{r}
+dane_treningowe_knn <- dane_treningowe %>% select(-Season)
+dane_testowe_knn <- dane_testowe
+
+dane_treningowe_knn[zmienne_binarne] <- lapply(dane_treningowe_knn[zmienne_binarne], function(x) as.numeric(as.factor(x)))
+dane_testowe_knn[zmienne_binarne] <- lapply(dane_testowe_knn[zmienne_binarne], function(x) as.numeric(as.factor(x)))
+    
+    dane_treningowe_knn$Diff_Last5Win <- as.numeric(dane_treningowe_knn$Diff_Last5Win)
+    dane_testowe_knn$Diff_Last5Win <- as.numeric(dane_testowe_knn$Diff_Last5Win)
+
+    dane_treningowe_knn[zmienne_numeryczne] <- scale(dane_treningowe_knn[zmienne_numeryczne])
+    dane_testowe_knn[zmienne_numeryczne] <- scale(dane_testowe_knn[zmienne_numeryczne])
+
+najlepszy_knn_wyniki <- c()
+
+predykcja_treningowy_knn <- knn(train = dane_treningowe_knn %>% select(-Outcome), test = dane_treningowe_knn %>% select(-Outcome),  cl = dane_treningowe_knn$Outcome, k = najlepszy_model_knn$`Parametr K`)
+
+predykcja_testowy_knn <- knn(train = dane_treningowe_knn %>% select(-Outcome), test = dane_testowe_knn %>% select(-Outcome),  cl = dane_treningowe_knn$Outcome, k = najlepszy_model_knn$`Parametr K`)
+
+najlepszy_knn_wyniki <- rbind(
+      najlepszy_knn_wyniki,
+      oblicz_metryki_knn(
+        predykcja_treningowy_knn,
+        dane_treningowe_knn$Outcome,
+        model = "KNN",
+        k = najlepszy_model_knn$`Parametr K`,
+        zbior = "Zbiór treningowy"
+      )
+    )
+
+najlepszy_knn_wyniki <- rbind(
+      najlepszy_knn_wyniki,
+      oblicz_metryki_knn(
+        predykcja_testowy_knn,
+        dane_testowe_knn$Outcome,
+        model = "KNN",
+        k = najlepszy_model_knn$`Parametr K`,
+        zbior = "Zbiór testowy"
+      )
+    )
+
+rownames(najlepszy_knn_wyniki) <- NULL
+
+colnames(najlepszy_knn_wyniki) <- c("Model", "Zbiór", "Parametr K","Dokładność", "Czułość", "Swoistość", "F1 score")
+
+kable(najlepszy_knn_wyniki, 
+      caption = "<div style='text-align:center;'>Oceny skuteczności KNN z wartościami hiperparametrów otrzymanymi z walidacji krzyżowej</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+```
+
+Model przewidział poprawnie 60% wartości zmiennej wynikowej, co koresponduje z poprzednimi algorytmami, gdzie wartość dokładności wynosiła również nieco ponad 60%. Po zastosowaniu metody KNN, uzyskano relatywnie niską wartość czułości, wynoszącą około 53%, co oznacza, że poprawnie przewidziano zaledwie niewiele ponad połowę zwycięstw gospodarzy. Model ten lepiej przewidywał brak zwycięstwa gospodarzy, swoistość wyniosła 64%, a F1-Score – 53%. Obie te wartości są dalekie od perfekcji.
+
+# Zestawienie modeli
+
+Na samym końcu tej części pracy, zestawiono najlepsze, wcześniej opisane, wyniki ze wszystkich użytych algorytmów, na zbiorach treningowym i testowym i dokonano porównania, jednakże zinterpretowano wyniki tylko dla zbioru testowego.  
+  
+  
+Wartości miar jakości klasyfikacji w zależności od danego algorytmu dla zbiorów uczącego i testowego przedstawiono na poniższych tabelach.
+
+```{r}
+najlepsze_drzewo_wyniki_treningowy <- najlepsze_drzewo_wyniki %>%
+  filter(Zbiór == "Zbiór treningowy") %>%
+  select(Model, Dokładność, Czułość, Swoistość, `F1 score`)
+
+najlepszy_las_wyniki_treningowy <- najlepszy_las_wyniki %>%
+  filter(Zbiór == "Zbiór treningowy") %>%
+  select(Model, Dokładność, Czułość, Swoistość, `F1 score`)
+
+najlepsza_regresja_wyniki_treningowy <- najlepsza_regresja_wyniki %>%
+  filter(Zbiór == "Zbiór treningowy") %>%
+  select(Model, Dokładność, Czułość, Swoistość, `F1 score`)
+
+najlepszy_knn_wyniki_treningowy <- najlepszy_knn_wyniki %>%
+  filter(Zbiór == "Zbiór treningowy") %>%
+  select(Model, Dokładność, Czułość, Swoistość, `F1 score`)
+
+najlepsze_modele_treningowy <- rbind(najlepsze_drzewo_wyniki_treningowy, najlepszy_las_wyniki_treningowy, najlepsza_regresja_wyniki_treningowy, najlepszy_knn_wyniki_treningowy)
+
+kable(najlepsze_modele_treningowy, 
+      caption = "<div style='text-align:center;'>Porównanie skuteczności najlepszych modeli na zbiorze treningowym</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+```
+
+```{r}
+najlepsze_drzewo_wyniki_testowy <- najlepsze_drzewo_wyniki %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  select(Model, Dokładność, Czułość, Swoistość, `F1 score`)
+
+najlepszy_las_wyniki_testowy <- najlepszy_las_wyniki %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  select(Model, Dokładność, Czułość, Swoistość, `F1 score`)
+
+najlepsza_regresja_wyniki_testowy <- najlepsza_regresja_wyniki %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  select(Model, Dokładność, Czułość, Swoistość, `F1 score`)
+
+najlepszy_knn_wyniki_testowy <- najlepszy_knn_wyniki %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  select(Model, Dokładność, Czułość, Swoistość, `F1 score`)
+
+najlepsze_modele_testowy <- rbind(najlepsze_drzewo_wyniki_testowy, najlepszy_las_wyniki_testowy, najlepsza_regresja_wyniki_testowy, najlepszy_knn_wyniki_testowy)
+
+kable(najlepsze_modele_testowy, 
+      caption = "<div style='text-align:center;'>Porównanie skuteczności najlepszych modeli na zbiorze testowym</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+```
+
+Po zastosowaniu czterech algorytmów uczenia maszynowego, żaden z nich nie osiągnął wysokiej skuteczności przy przewidywaniu wyników meczów piłkarskich. Dokładność każdego z modeli oscyluje w okolicach 60%, co oznacza, że model prawidłowo przewiduje wartość zmiennej objaśnianej mniej niż dwa na trzy razy.  
+  
+  
+Modele oparte na tworzeniu drzew, cechowały się wysoką (w porównaniu do pozostałych) swoistością, na poziomie 73%, co oznacza, że trafnie identyfikowały brak zwycięstwa gospodarzy, jednak miało to miejsce kosztem niskich wartości czułości, dla lasu losowego mniejszej niż 50%. Dla tych algorytmów problematyczne było dobre sklasyfikowanie faktycznych zwycięstw gospodarzy. Zastosowanie metody k-najbliższych sąsiadów nie poprawiło wyraźnie czułości ani swoistości, cechował się też wyższą wartością F1-Score, jednak był jeszcze mniej dokładny niż algorytmy oparte na drzewach.  
+  
+  
+Najlepszym balansem wykazało się zastosowanie regresji logistycznej, w której dokładność wynosząca 62% była drugą z najwyższych, cechowała się najwyższą wartością czułości – 70%, co oznacza, że model dobrze klasyfikował faktycznie pozytywne obserwacje, co w kontekście obstawiania meczów piłki nożnej w celach zarobkowych jest najważniejszą miarą, gdyż chodzi o możliwość postawienia pieniędzy na jak najwięcej meczów celem maksymalizacji zarobku. Regresja cechowała się najniższą swoistością, przez co często błędnie klasyfikowała brak zwycięstwa, zwiększając ryzyko straty pieniędzy w przypadku błędnie przewidzianego wyniku meczu. Dodatkowo, to właśnie dla regresji wartość F1-Score była najwyższa, co potwierdza zdolność modelu do poprawnej identyfikacji zwycięstw.  
+  
+  
+Przeprowadzona analiza wskazuje, że mimo zastosowania kilku różnych algorytmów uczenia maszynowego, starannego wyboru zmiennych, posiadania zbalansowanego zbioru danych oraz zastosowanie walidacji krzyżowej, przewidywanie zwycięstwa lub jego braku dla gospodarzy, jest wciąż bardzo trudne i obarczone znaczącym ryzykiem, szczególnie jeśli w grę wchodzą pieniądze. Należy do tego doliczyć losowe zdarzenia meczowe takie jak kontuzje czy dyspozycyjność dnia zawodników, a także czynniki poza meczowe takie jak sytuacja w szatni, możliwe zwolnienia trenerów czy niepewną sytuację finansową klubu. Alternatywną metodą, mogącą dać lepsze wyniki w predykcji wyników meczów, ze względu na swoją kompleksowość mogłyby być sieci neuronowe, jednak jest to temat na zupełnie osobny referat.
+
+# Interpretacja regresji logistycznej
+
+Ostatnią częścią projektu była interpretacja jednego z wytrenowanych modeli uczenia maszynowego. Wybór padł tutaj na regresje logistyczną, ponieważ osiągnęła ona najwyższą wartość interesującej nas statystyki, tj. F1-Score'a, spośród wszystkich badanych algorytmów uczenia maszynowego.
+
+```{r}
+x_treningowy <- dane_treningowe %>% 
+  select(-Outcome, -Season)
+
+y_treningowy <- dane_treningowe$Outcome
+
+explainer_regresja <- explain(
+  model = najlepsza_regresja,
+  data = x_treningowy,
+  y = y_treningowy,
+  type = "classification",
+  verbose = FALSE
+)
+```
+
+## PDP
+
+Pierwszą zastosowaną metodą interpretacyjną były wykresy częściowej zależności. Wnioski z nich płynące oparte zostały na całym zbiorze treningowym, co pozwoliło na określenie ich mianem globalnych.
+
+### Zmienne numeryczne
+
+```{r, fig.width=12, fig.height=10}
+pdp_regresja_numeryczne <- partial_dependence(
+  explainer_regresja,
+  variables = zmienne_numeryczne,
+  N = nrow(x_treningowy)
+)
+
+plot(pdp_regresja_numeryczne) +
+  ggtitle("PDP dla zmiennych numerycznych modelu regresji logistycznej") +
+  labs(subtitle = NULL) +
+  scale_color_manual(values = "lightblue") +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.position = "none"
+  )
+```
+
+Powyższe wykresy pokazują, o ile zmienia się średnie prawdopodobieństwo przyporządkowania klasy pozytywnej, czyli wygranej gospodarza, wraz ze zmianą wartości danej zmiennej numerycznej, przy zachowaniu pozostałych cech na stałym poziomie.  
+  
+Zmienną o ewidentnie największym wpływie na predykcję została *Diff_AvgPlace*. Wraz ze spadkiem jej wartości, prawdopodobieństwo przydzielenia przez model regresji logistycznej zwycięstwa gospodarza może spaść z poziomu ok. 85% do nawet 20%.  
+  
+Dla cech opisujących statystyki ofensywne efekty są niższe, ale dalej znaczące. W przypadku zmiennej *Diff_GoalsFor* wzrost o ok. 5 jednostek skutkuje w zwiększeniu wartości prawdopodobieństwa o mniej więcej 30 punktów procentowych. Niewiele mniejszy wpływ osiągają różnice w strzałach oraz strzałach celnych. Natomiast ich odpowiedniki defensywne, czyli uderzenia i uderzenia w światło bramki przeciwników nie działają w jednoznacznym kierunku, gdyż te drugie nieintuicyjnie w minimalnym stopniu powodują wzrost prawdopodobieństwa wygranej gospodarza.  
+  
+  
+Pozostałe zmienne numeryczne takie jak np. różnice w otrzymywanych kartkach, wpływają na predykcje słabiej. Oznacza to, że przy obliczaniu prawdopodobieństwa wygranej drużyny grającej u siebie regresja logistyczna jest w szczególności wrażliwa na cechy świadczące o sile zespołu oraz jego łatwości w tworzeniu sytuacji bramkowych i zapobieganiu ich kreacji przez przeciwnika.
+
+### Zmienne binarne
+
+```{r}
+pdp_regresja_binarne <- partial_dependence(
+  explainer_regresja,
+  variables = zmienne_binarne,
+  N = nrow(x_treningowy)
+)
+
+plot(pdp_regresja_binarne) +
+  ggtitle("PDP dla zmiennych binarnych modelu regresji logistycznej") +
+  labs(subtitle = NULL) +
+  scale_fill_manual(values = "lightblue") +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.position = "none"
+  )
+```
+
+Wykres PDP pokazuje, że status beniaminka zwiększa przewidywane przez model prawdopodobieństwo zdarzenia zarówno dla drużyny gospodarzy, jak i gości. Efekt ten jest jednak wyraźnie silniejszy w przypadku zmiennej *Home_Expansion_team*, gdzie przejście z wartości 0 na 1 powoduje wzrost średniej predykcji o ok. 8 punktów procentowych, podczas gdy dla *Away_Expansion_team* wzrost ten wynosi ok. 3 punkty procentowe. Oznacza to, że model przypisuje większe znaczenie temu, czy beniaminkiem jest gospodarz, niż drużyna wyjazdowa. Jest to dość ciekawa zależność w danych, która nie jest zgodna z ludzką intuicją, gdyż oznacza że model nieznacznie faworyzuje drużyne grającą u siebie w przypadkach gdy grała ona w poprzednim sezonie w niższych klasach rozgrywkowych.
+
+### Zmienne kategoryczne
+
+```{r}
+pdp_regresja_kategoryczne <- partial_dependence(
+  explainer_regresja,
+  variables = zmienne_kategoryczne,
+  N = nrow(x_treningowy)
+)
+
+plot(pdp_regresja_kategoryczne) +
+  ggtitle("PDP dla zmiennych kategorycznych modelu regresji logistycznej") +
+  labs(subtitle = NULL) +
+  scale_fill_manual(values = "lightblue") +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.position = "none"
+  )
+```
+
+Dla zmiennej kategorycznej *Diff_Last5Win*, najwyższe wartości prawdopodobieństwa obserwowane są dla skrajnych ujemnych i dodatnich kategorii (0.8). Jest to szczególnie ciekawe w przypadku wartości -1, która świadczy o wszystkich pięciu poprzednich meczach przegranych przez gospodarza oraz wygranych przez drużynę przyjezdną, a wpływa w jednoznaczny sposób na predykcje zwycięstwa zespołu grającego u siebie. Jednak sprawdzając rozdział dotyczący opisu statystyk opisowych oraz rozkładów cech, można zaobserwować, że sytuacja ta występowała w danych w zaledwie dwóch rekordach, co może świadczyć o tym, że w tych przypadkach inne zmienne miały większy wpływ na ostateczną decyzje modelu. Analogicznie sytuacja ma się dla niskiej wartości prawdopodobieństwa dla *Diff_Last5Win* równego 1.
+  
+  
+Dla rekordów bliskich zeru, odpowiadających zbliżonej formie obu drużyn, prawdopodobieństwo zwycięstwa gospodarzy oscyluje wokół 45–50%, co wskazuje na ograniczoną zdolność tej zmiennej do jednoznacznego różnicowania wyniku meczu. Ogólnie rzecz biorąc w większości przedziałów zmienna ta nie generuje wyraźnego, monotonicznego trendu. Widoczne wahania pomiędzy poszczególnymi kategoriami sugerują, że krótkookresowa forma mierzona odsetkiem wygranych pięciu ostatnich spotkań ma pewien wpływ na przewidywany rezultat, jednak nie jest on niestabilny i słabszy niż w przypadku zmiennych opisujących długookresową jakość drużyny. Potwierdza to wcześniejsze wyniki modeli, w których *Diff_Last5Win* nie wykazywała istotności statystycznej po uwzględnieniu pozostałych cech.
+
+## PCP
+
+W przeciwieństwie do wykresów częściowej zależności, profile ceteris-paribus obliczone zostały lokalnie na podstawie jednej z obserwacji ze zbioru testowego.
+
+```{r}
+obserwacja_test <- dane_testowe[1, ] %>% 
+  select(-Outcome)
+```
+
+### Zmienne numeryczne
+
+```{r, fig.width=12, fig.height=10}
+obserwacja_test$Diff_Last5Win <- as.character(obserwacja_test$Diff_Last5Win)
+obserwacja_test$Home_Expansion_team <- as.character(obserwacja_test$Home_Expansion_team)
+obserwacja_test$Away_Expansion_team <- as.character(obserwacja_test$Away_Expansion_team)
+
+pcp <- predict_profile(
+  explainer_regresja,
+  new_observation = obserwacja_test,
+  variables = colnames(obserwacja_test)
+)
+
+plot(pcp) +
+  ggtitle("PCP dla zmiennych numerycznych modelu regresji logistycznej") +
+  labs(subtitle = NULL) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.position = "none"
+  )
+```
+
+Wykresy profili ceteris-paribus pokazują warunkowy wpływ zmiennych numerycznych na prawdopodobieństwo zwycięstwa gospodarzy, przy pozostałych cechach utrzymanych na poziomie wybranej obserwacji ze zbioru testowego. W przeciwieństwie do wykresów częściowej zależności, PCP lepiej oddają lokalne zależności w otoczeniu konkretnej obserwacji.
+
+Bez zaskoczeń, najsilniejszy i najbardziej radykalny efekt widoczny jest dla *Diff_AvgPlace*, podobnie jak w przypadku PDP wraz z pogarszaniem się pozycji gospodarzy względem rywala przewidywane prawdopodobieństwo wygranej drastycznie maleje. Zmienne ofensywne, takie jak *Diff_GoalsFor*, *Diff_ShotsFor*, *Diff_ShotsOnTargetFor*, również wpływają analogicznie jak na wykresach cześciowej zależności - wykazują dodatni, liniowy wpływ: wzrost przewagi gospodarzy w tych statystykach systematycznie zwiększa ich szansę na zwycięstwo. Natomiast ich odpowiedniki nie są już tak jednoznaczne w kontekście kierunku zmiany prawdopodobieństwa wygranej gospodarza. 
+
+Wpływ fauli i kartek jest słaby: *Diff_FoulsFor* oraz *Diff_FoulsAgainst* działają lekko negatywnie, natomiast *Diff_YellowCards* i *Diff_RedCards* mają marginalny, dodatni efekt w analizowanym otoczeniu, co również może się kłócić z intuicyjnym podejściem do problemu. Całościowo profile ceteris-paribus potwierdzają wcześniejsze wnioski - o decyzji modelu decydują przede wszystkim różnice jakości drużyn i skuteczność ofensywna, natomiast pozostałe zmienne pełnią rolę drugorzędną.
+
+### Zmienne binarne
+
+```{r}
+plot(pcp, variables = zmienne_binarne, 
+     variable_type = "categorical", categorical_type = "bars") +
+  ggtitle("PCP dla zmiennych binarnych modelu regresji logistycznej") +
+  labs(subtitle = NULL) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.position = "none"
+  )
+```
+
+W obu przypadkach wsytępowania statusu beniaminka, efekt jest niewielki, ale dodatni: gdy *Away_Expansion_team* = 1, przewidywane prawdopodobieństwo wygranej gospodarzy rośnie nieznacznie względem sytuacji bazowej *Away_Expansion_team* = 0, co sugeruje, że obecność drużyny, która dopiero co zakwalifikowała się do najwyższej klasy rozgrywkowej, po stronie gości minimalnie sprzyja gospodarzom. Podobnie, co zaskakujące, jest w wariancie, gdy *Home_Expansion_team* = 1, model przypisuje nieco wyższe prawdopodobieństwo zwycięstwa gospodarzy niż w wariancie bazowym. Skala tych zmian to kilka punktów procentowych, co potwierdza, że status baniaminka ma charakter drugorzędny i nie przesądza o wyniku meczu, a jego wpływ jest wyraźnie słabszy niż wpływ zmiennych opisujących jakość i skuteczność drużyn.
+
+### Zmienne kategoryczne
+
+```{r}
+plot(pcp, variables = zmienne_kategoryczne, 
+     variable_type = "categorical", categorical_type = "bars") +
+  ggtitle("PCP dla zmiennych kategorycznych modelu regresji logistycznej") +
+  labs(subtitle = NULL) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.position = "none"
+  )
+```
+
+Punktem odniesienia na wykresie PCP dla zmiennej *Diff_Last5Win* jest wartość 0, która odpowiada sytuacji, w której bilans zwycięstw obu drużyn w ostatnich spotkaniach jest zbliżony i wtedy przewidywane prawdopodobieństwo wygranej gospodarzy wynosi około 45%.  
+  
+Jak można zaobserwować, tak jak w przypadku PDP zmienna ta nie ma stabilnego trendu, a naprzemienne kierunki zależności predykcji względem klas oraz w większości przypadków brak zmiany decyzji klasyfikacyjnej modelu o progu odcięcia równym 0.4, mogą świadczyć o braku znaczącego efektu na końcową wartość prawdopodobieństwa, która najprawdopodobniej zdominowana jest przez inne silniejsze cechy takie jak chociażby *Diff_AvgPlace*. Ponownie w oczy rzucają się sprzeczne z logiką wyniki dla skrajnych wartości, które w istotny sposób zmieniają predykcje regresji logistycznej. Należy jednak zauważyć, że w danych rzeczywistych obserwacje te występują relatywnie rzadko, w związku z czym ich wpływ na ogólne zachowanie modelu jest ograniczony.
+
+## SHAP
+
+Wykres wartości SHAP tak jak w przypadku profili ceteris-paribus obliczony został lokalnie na podstawie tego samego losowo wybranego rekordu ze zbioru testowego.
+
+```{r}
+shap_lokalny <- predict_parts(
+  explainer_regresja,
+  new_observation = obserwacja_test,
+  type = "shap",
+  N = 1000
+)
+
+plot(shap_lokalny) +
+  ggtitle("Lokalne SHAP dla modelu regresji logistycznej") +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.position = "none"
+  )
+```
+
+Wykres lokalnych wartości SHAP przedstawia, w jaki sposób poszczególne zmienne wpłynęły na predykcję regresji logistycznej dla konkretnej obserwacji testowej, czyli pojedynczego meczu (uśredniając po 1000 możliwych kombinacjach kolejności cech). Największy, jednoznacznie negatywny wpływ na prawdopodobieństwo zwycięstwa gospodarzy ma zmienna *Diff_AvgPlace* o wartości 10,8 — tak duża niekorzystna różnica pozycji ligowej silnie obniża przewidywaną szansę wygranej i dominuje nad wszystkimi pozostałymi czynnikami.
+
+Po stronie czynników zwiększających prawdopodobieństwo zwycięstwa gospodarzy znajdują się głównie zmienne ofensywne: dodatni wkład mają *Diff_FoulsFor* (–2,8), *Diff_ShotsOnTargetFor* (1,4) oraz *Diff_ShotsFor* (3,6), co oznacza, że w tej obserwacji statystyki gry ofensywnej gospodarzy częściowo kompensują niekorzystną pozycję ligową. Umiarkowany, lecz dodatni wpływ ma także *Diff_GoalsAgainst* (–0,4), wskazujący na relatywnie niewielką liczbę goli traconych względem rywala.
+
+Pozostałe zmienne — takie jak status beniaminka, różnice w kartkach, faulach przeciwnika oraz forma z ostatnich meczów — mają jedynie marginalny wpływ na końcową predykcję, co jest zgodne z wcześniejszymi wynikami modeli globalnych. Całościowo lokalna analiza SHAP potwierdza, że w pojedynczym meczu o decyzji modelu przesądzają przede wszystkim różnice jakości drużyn oraz bieżąca skuteczność ofensywna, natomiast pozostałe cechy pełnią rolę uzupełniającą.  
+  
+Oprócz tego dodatkowe wykresy pudełkowe przy słupkach świadczą o jednoznaczności kierunku wpływu wszystkich zmiennych na obliczone przez algorytm prawdopodobieństwo wygranej gospodarza.  
+
+  
+Dodatkowo na wykresie można zaobserwować brak uwzględnienia niektórych zmiennych objaśniających, co oznacza, że ich wartości SHAP były na tyle bliskie zera, że praktycznie nie wpłynęły na predykcje modelu regresji logistycznej.
+
+## Podsumowanie interpretacji
+
+Podsumowując, interpretacja regresji logistycznej wskazuje, że model podejmuje decyzje w sposób spójny i w dużej mierze zgodny z piłkarską intuicją. Zarówno metody globalne (PDP), jak i lokalne (PCP, SHAP) jednoznacznie pokazują, że kluczowym czynnikiem determinującym prawdopodobieństwo zwycięstwa gospodarzy jest różnica jakości drużyn, w szczególności mierzona zmienną *Diff_AvgPlace*, której wpływ dominuje nad pozostałymi cechami. Istotną, choć wyraźnie słabszą rolę odgrywają również zmienne ofensywne opisujące zdolność do kreowania sytuacji bramkowych, takie jak liczba strzałów, strzałów celnych czy zdobytych bramek. Z kolei ich odpowiedniki defensywne nie mają już jednolitego wpływu na kierunek predykcji modelu. Natomiast pozostałe cechy takie jak zmienne związane z kartkami i statusami beniaminka mają drugorzędny efekt na wartość prawdopodobieństwa wygranej gospodarza. Dodatkowo dzięki rozdziałowi poświęconemu interpretacjom znaleziono nieintuicyjne kierunki wpływów niektórych klas zmiennej kategorycznej *Diff_Last5Win* na przyporządkowanie wyniku meczu przez regresje logistyczną, jednak dotyczą one obserwacji rzadkich więc ich wpływ na ogólne zachowanie jest ograniczony i nie wpływa znacząco na jego ocenę.
+
+# Podsumowanie
+
+W niniejszym opracowaniu przeanalizowano kilka modeli uczenia maszynowego oraz dokonano analizy intepretowalności. Przedmiotem badania była próba klasyfikacji wyniku meczu jako zwycięstwa gospodarzy lub jego braku.  Do całej analizy wykorzystano dane meczowe, opisujące między innymi gole, strzały, faule czy kartki, a także zmienne niejako zbudowane w procesie przekształcania i transformacji danych, takie jak forma drużyny czy status beniaminki drużyny. Wszystkie zmienne zostały przedstawione jako różnica średnich z pięciu ostatnich meczów, w przypadku zmiennej opisującej różnicę w średnich końcowych miejscach w tabeli, było to pięć ostatnich sezonów. Zmienna objaśniana miała postać binarną i informowała o tym czy gospodarz wygrał mecz.  
+  
+  
+W ramach zestawienie modeli uczenia maszynowego, wykorzystano cztery algorytmy: drzewa decyzyjne, las losowy, regresję logistyczną oraz metodę k-najbliższych sąsiadów. W celu wybrania najlepszych hiperparametrów do użycia na zbiorach treningowym i testowym wykorzystano walidację krzyżową. Wśród miar jakość klasyfikacji, które sprawdzano na zbiorze testowym zawarto dokładność, czułość, swoistość oraz F1-Score Ostatnią z nich priorytetyzowano przy wybieraniu hiperparametrów. Otrzymanie wyniki wskazały, że wszystkie użyte algorytmy wykazywały podobny poziom dokładności, oscylujący wokół 60%, a także wahające się wartości pozostałych miar jakości klasyfikacji. Oznaczało to, że poprawne przewidzenie nawet uproszczonego wyniku meczu jest trudne i w niektórych przypadkach zupełnie nieprzewidywalne.  
+  
+  
+Najlepszy kompromis pomiędzy identyfikacją zwycięstw gospodarzy (czułością) a relatywnie wysokimi pozostałymi wartościami miar uzyskała regresja logistyczna, która charakteryzowała się najwyższą czułością i F1-Score, choć kosztem niższej wartości swoistości. Modele oparte na drzewach decyzyjnych i lasach losowych lepiej radziły sobie z poprawnym przewidywaniem braku zwycięstwa gospodarzy, jednak częściej pomijały przypadki faktycznych wygranych. Metoda KNN okazała się najmniej skuteczna, przewidując zarówno zwycięstwo gospodarzy jak i jego brak gorzej niż pozostałe algorytmy.  
+  
+  
+Po przeprowadzeniu testowania modeli, kolejnym krokiem był analiza interpretowalności modeli do której użyto najlepszego uzyskanego modelu, czyli regresji logistycznej. W analizie tej wykorzystano wykresy PDP, PCP, SHAP. Samo badanie wykazało, że najważniejsze znaczenie dla końcowego wyniku meczu mają zmienne opisujące długookresową jakość drużyn, a w szczególności różnica średniej pozycji ligowej oraz różnice w średniej liczbie bramek i celnych strzałów. Zmienne krótkookresowe, takie odsetek zwycięstw w ostatnich pięciu meczach miały nikły wpływ na końcowy rezultat, podobnie jak status beniaminka u drużyny,  
+  
+  
+Podsumowując, przeprowadzone badanie pokazuje, że mimo zdywersyfikowania liczby modeli i przetestowania wielu parametrów, próba uchwycenia istotnych zależności w meczach piłkarskich w celu przewidzenia wyniku, może nie zawsze kończyć się znacznym sukcesem. Z otrzymanych wyników jasno wynika, że przewidywanie zwycięstw gospodarzy jest trudniejsze niż przewidywanie braku końcowego triumfu, a największą wartość informacyjną niosą zmienne opisujące ogólną długotrwałą siłę i jakość drużyn, a nie krótkookresowa forma.

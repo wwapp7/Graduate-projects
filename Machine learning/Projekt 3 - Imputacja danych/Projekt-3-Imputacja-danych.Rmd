@@ -1,0 +1,1210 @@
+---
+title: "Imputacja danych"
+author: "Wiktor Wójcik"
+date: "2025-10-23"
+output: 
+  rmdformats::downcute:
+    toc_depth: 3
+    df_print: paged
+    code_folding: hide
+    dev: "svglite"
+    version: 5
+    bootswatch: flatly
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+knitr::opts_chunk$set(dev = 'svglite', dev.args = list(bg = "transparent"))
+```
+```{css, echo=FALSE}
+h1 {
+  text-align: center;
+}
+
+h4 {
+  text-align: right;
+}
+
+:root, body, * {
+  scrollbar-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent)
+    var(--page-background) !important;
+
+  scrollbar-width: thin !important;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--page-background);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent);
+
+  border-radius: 5px;
+  border: 2px solid var(--page-background);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--page-background);
+}
+```
+```{r, echo=FALSE}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(patchwork)
+library(reshape2)
+library(naniar)
+library(VIM)
+library(e1071)
+library(caret)
+library(class)
+library(knitr)
+library(kableExtra)
+
+theme_dynamic <- function() {
+  theme_minimal(base_size = 12) +
+    theme(
+      plot.title = element_text(color = "gray50"),
+      axis.title = element_text(color = "gray50"),
+      axis.text = element_text(color = "gray50"),
+      axis.text.x = element_text(color = "gray50"),
+      strip.text = element_text(color = "gray50"),
+      plot.background = element_rect(fill = "transparent", color = NA),
+      panel.background = element_rect(fill = "transparent", color = NA),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_line(color = "gray50")
+    )
+}
+
+set.seed(123)
+
+stroke <- read.csv2("zaj3_Stroke.csv")
+heart <- read.csv("zaj3_Heart.csv", sep=";")
+```
+
+# Statystyki opisowe
+
+Na początku sprawdzone zostaną statystyki opisowe przy pominięciu braków danych.
+
+## Zmienne numeryczne
+
+```{r}
+stroke_zmienne_numeryczne <- c("age", "bmi", "avg_glucose_level")
+stroke_zmienne_binarne <- c("ever_married", "gender", "heart_disease", "hypertension", "Residence_type")
+stroke_zmienne_kategoryczne <- c("work_type", "smoking_status")
+stroke_zmienna_predykowana <- c("stroke")
+
+heart_zmienne_numeryczne <- c("Age", "Cholesterol", "RestingBP", "MaxHR", "Oldpeak")
+heart_zmienne_binarne <- c("Sex", "FastingBS", "ExerciseAngina")
+heart_zmienne_kategoryczne <- c("ChestPainType", "RestingECG", "ST_Slope")
+heart_zmienna_predykowana <- c("Heart_disease")
+
+stroke <- stroke %>%
+  mutate(across(all_of(stroke_zmienne_numeryczne),
+                ~ as.numeric(gsub(",", ".", .))))
+
+heart <- heart %>%
+  mutate(across(all_of(heart_zmienne_numeryczne),
+                ~ as.numeric(gsub(",", ".", .))))
+
+stroke_zmienne_numeryczne_statystyki <- stroke %>%
+  select(all_of(stroke_zmienne_numeryczne))
+
+oblicz_statystyki_opisowe <- function(x) {
+  statystyki_opisowe <- data.frame(  
+  'Średnia' = sapply(x, mean, na.rm = TRUE),  
+  'Mediana' = sapply(x, median, na.rm = TRUE),  
+  'Odchylenie standardowe' = sapply(x, sd, na.rm = TRUE),  
+  'Minimum' = sapply(x, min, na.rm = TRUE),  
+  'Maksimum' = sapply(x, max, na.rm = TRUE),  
+  'Skośność' = sapply(x, skewness, na.rm = TRUE),  
+  'Kurtoza' = sapply(x, kurtosis, na.rm = TRUE)
+  )
+
+  statystyki_opisowe$'Współczynnik zmienności' <-     statystyki_opisowe$'Odchylenie.standardowe' / statystyki_opisowe$'Średnia'
+
+  statystyki_opisowe <- statystyki_opisowe %>% rename('Odchylenie standardowe' = 'Odchylenie.standardowe')
+}
+
+statystyki_zmiennych_numerycznych_stroke <- oblicz_statystyki_opisowe(stroke_zmienne_numeryczne_statystyki)
+
+kable(statystyki_zmiennych_numerycznych_stroke, 
+      caption = "<div style='text-align:center;'>Statystyki opisowe zmiennych numerycznych przed wypełnieniem braków danych w zbiorze stroke</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+
+heart_zmienne_numeryczne_statystyki <- heart %>%
+  select(all_of(heart_zmienne_numeryczne))
+
+statystyki_zmiennych_numerycznych_heart <- oblicz_statystyki_opisowe(heart_zmienne_numeryczne_statystyki)
+
+kable(statystyki_zmiennych_numerycznych_heart, 
+      caption = "<div style='text-align:center;'>Statystyki opisowe zmiennych numerycznych przed wypełnieniem braków danych w zbiorze heart</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+```
+
+## Zmienne binarne
+```{r}
+zmienne_nienumeryczne <- function(data, zmienne) {
+  data[zmienne] <- lapply(data[zmienne], as.factor)
+
+  podsumowanie_zmiennych <- data.frame() 
+
+  for (zmienna in zmienne) {
+  
+    statystyki_zmiennej <- data %>%
+      filter(!is.na(.data[[zmienna]])) %>% 
+      group_by(.data[[zmienna]]) %>%
+      summarise(Liczebność = n(), .groups = "drop") %>%
+      mutate('Udział procentowy' = paste0(round(Liczebność / sum(Liczebność) * 100, 2), "%"),
+      Zmienna = zmienna,
+      Klasa = .data[[zmienna]]) %>%
+      select(Zmienna, Klasa, Liczebność, 'Udział procentowy')
+  
+  podsumowanie_zmiennych <- rbind(podsumowanie_zmiennych, statystyki_zmiennej)
+  }
+  
+  return(podsumowanie_zmiennych)
+}
+
+zmienne_binarne_stroke_statystyki <- zmienne_nienumeryczne(stroke, stroke_zmienne_binarne)
+
+zmienne_binarne_heart_statystyki <- zmienne_nienumeryczne(heart, heart_zmienne_binarne)
+
+wykres_nienumeryczne <- function(statystyki, limit, title, angle) {
+  ggplot(statystyki, aes(x = Klasa, y = Liczebność, fill = Klasa)) +
+  geom_bar(stat = "identity") +
+  geom_text(aes(label = Liczebność), color = "gray50", vjust = -0.5) +
+  geom_col(fill = "lightblue") +
+  facet_wrap(~Zmienna, scales = "free_x", ncol = 2) + 
+  scale_y_continuous(limits = c(0, limit)) +
+  labs(
+    title = paste0("Rozkład zmiennych ", title),
+    x = NULL,
+    y = "Liczebność"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = angle),
+    legend.position = "none"
+  )
+  
+}
+```
+
+```{r, dev='png', bg='transparent'}
+wykres_nienumeryczne(zmienne_binarne_stroke_statystyki, 400, "binarnych w zbiorze stroke", 0)
+
+tabela_podsumowanie_zmiennych_binarnych_stroke <- zmienne_binarne_stroke_statystyki %>%
+  group_by(Zmienna) %>%
+  mutate(Zmienna = if_else(row_number() == 1, Zmienna, "")) %>%
+  ungroup()
+
+n1 <- nrow(tabela_podsumowanie_zmiennych_binarnych_stroke)
+
+tabela_podsumowanie_zmiennych_binarnych_stroke %>%
+  select(-Zmienna) %>%
+  kable("html", align = "lcc", 
+      caption = "<div style='text-align:center;'>Udziały procentowe klas zmiennych binarnych w zbiorze stroke</div>") %>%
+  kable_styling(full_width = TRUE, position = "center") %>%
+  row_spec(0, bold = T, color = "white", background = "black") %>%
+  row_spec(1:n1, color = "var(--text-color)", background = "var(--background-color)") %>%
+  pack_rows("ever_married", 1, 2,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("gender", 3, 4,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("heart_disease", 5, 6,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("hypertension", 7, 8,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("Residence_type", 9, 10,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);")
+```
+
+```{r, dev='png', bg='transparent'}
+wykres_nienumeryczne(zmienne_binarne_heart_statystyki, 700, "binarnych w zbiorze heart", 0)
+
+tabela_podsumowanie_zmiennych_binarnych_heart <- zmienne_binarne_heart_statystyki %>%
+  group_by(Zmienna) %>%
+  mutate(Zmienna = if_else(row_number() == 1, Zmienna, "")) %>%
+  ungroup()
+
+n2 <- nrow(tabela_podsumowanie_zmiennych_binarnych_heart)
+
+tabela_podsumowanie_zmiennych_binarnych_heart %>%
+  select(-Zmienna) %>%
+  kable("html", align = "lcc", 
+      caption = "<div style='text-align:center;'>Udziały procentowe klas zmiennych binarnych w zbiorze heart</div>") %>%
+  kable_styling(full_width = TRUE, position = "center") %>%
+  row_spec(0, bold = T, color = "white", background = "black") %>%
+  row_spec(1:n2, color = "var(--text-color)", background = "var(--background-color)") %>%
+  pack_rows("Sex", 1, 2, label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("FastingBS", 3, 4, label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("ExerciseAngina", 5, 6, label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);")
+```
+
+## Zmienne kategoryczne
+
+```{r, dev='png', bg='transparent'}
+zmienne_kategoryczne_stroke_statystyki <- zmienne_nienumeryczne(stroke, stroke_zmienne_kategoryczne)
+
+zmienne_kategoryczne_heart_statystyki <- zmienne_nienumeryczne(heart, heart_zmienne_kategoryczne)
+
+wykres_nienumeryczne(zmienne_kategoryczne_stroke_statystyki, 250, "kategorycznych w zbiorze stroke", 90)
+
+tabela_podsumowanie_zmiennych_kategorycznych_stroke <- zmienne_kategoryczne_stroke_statystyki %>%
+  group_by(Zmienna) %>%
+  mutate(Zmienna = if_else(row_number() == 1, Zmienna, "")) %>%
+  ungroup()
+
+n3 <- nrow(tabela_podsumowanie_zmiennych_kategorycznych_stroke)
+
+tabela_podsumowanie_zmiennych_kategorycznych_stroke %>%
+  select(-Zmienna) %>%
+  kable("html", align = "lcc", 
+      caption = "<div style='text-align:center;'>Udziały procentowe klas zmiennych kategorycznych w zbiorze stroke</div>") %>%
+  kable_styling(full_width = TRUE, position = "center") %>%
+  row_spec(0, bold = T, color = "white", background = "black") %>%
+  row_spec(1:n3, color = "var(--text-color)", background = "var(--background-color)") %>%
+  pack_rows("work_type", 1, 5, label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("smoking_status", 6, 9, label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);")
+```
+
+```{r, dev='png', bg='transparent'}
+wykres_nienumeryczne(zmienne_kategoryczne_heart_statystyki, 600, "kategorycznych w zbiorze heart", 90)
+
+tabela_podsumowanie_zmiennych_kategorycznych_heart <- zmienne_kategoryczne_heart_statystyki %>%
+  group_by(Zmienna) %>%
+  mutate(Zmienna = if_else(row_number() == 1, Zmienna, "")) %>%
+  ungroup()
+
+n4 <- nrow(tabela_podsumowanie_zmiennych_kategorycznych_heart)
+
+tabela_podsumowanie_zmiennych_kategorycznych_heart %>%
+  select(-Zmienna) %>%
+  kable("html", align = "lcc", 
+      caption = "<div style='text-align:center;'>Udziały procentowe klas zmiennych kategorycznych w zbiorze heart</div>") %>%
+  kable_styling(full_width = TRUE, position = "center") %>%
+  row_spec(0, bold = T, color = "white", background = "black") %>%
+  row_spec(1:n4, color = "var(--text-color)", background = "var(--background-color)") %>%
+  pack_rows("ChestPainType", 1, 4, label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("RestingECG", 5, 7, label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("ST_Slope", 8, 10, label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);")
+   
+  
+```
+
+# Braki danych
+
+Kolejnym krokiem będzie poradzenie sobie z brakami występującymi w obu zbiorach.
+
+## Identyfikacja braków danych
+
+Na początku należy zidentyfikować zmienne, w których wystąpiły braki. Zmienne z brakującymi obserwacjami z obu zestawów danych i ich liczbą przedstawiono na wykresach poniżej.
+
+```{r, dev='png', bg='transparent'}
+wartosci_brakujace_stroke <- miss_var_summary(stroke)
+wartosci_brakujace_heart <- miss_var_summary(heart)
+
+p1 <- ggplot(wartosci_brakujace_stroke, aes(x = variable, y = n_miss)) +
+  geom_col(fill = "lightblue") +
+  scale_y_continuous(limits = c(0, 100)) +
+  geom_text(aes(label = n_miss), color = "gray50", vjust = -0.5) +
+  labs(
+    x = "Zmienna",
+    y = "Liczba brakujących wartości",
+    title = "Brakujące wartości w zbiorze stroke"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+
+p2 <- ggplot(wartosci_brakujace_heart, aes(x = variable, y = n_miss)) +
+  geom_col(fill = "lightblue") +
+  scale_y_continuous(limits = c(0, 100)) +
+  geom_text(aes(label = n_miss), color = "gray50", vjust = -0.5) +
+  labs(
+    x = "Zmienna",
+    y = "Liczba brakujących wartości",
+    title = "Brakujące wartości w zbiorze heart"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+
+combined <- p1 + p2 + 
+  plot_annotation(theme = theme(
+    plot.background = element_rect(fill = "transparent", color = NA)
+  ))
+
+combined
+```
+
+Jak można zaobserwować, brakujące wartości wystąpiły w obu zestawach danych, tyczy się to zarówno zmiennych numerycznych, binarnych oraz kategorycznych.
+
+## Zmienne numeryczne
+
+W celu uzupełnienia braków w danych numerycznych, zastosowano trzy metody wypełniania: średnia, mediana oraz technika uczenia maszynowego KNN, czyli metoda najbliższych sąsiadów. Przy wyliczaniu średniej i mediany, pominięto brakujące wartości. Metoda najbliższych sąsiadów polega na przypisaniu wartości dla obiektu na podstawie podobieństwa do już istniejących obiektów.
+
+### Metody dla zmiennych numerycznych
+  
+1. **Średnia** - braki w danych zostaną uzupełnione wartością średniej w obrębie zmiennej. Do wyliczenia średniej wykorzystano dane z pominięciem wartości brakujących.  
+  
+  
+2. **Mediana** - braki w danych zostaną uzupełnione wartością mediany w obrębie zmiennej. Do wyliczenia mediany także wykorzystano dane z pominięciem wartości brakujących. 
+  
+  
+3. **KNN** - braki w danych zostaną uzupełnione za pomocą metody najbliższych sąsiadów, przy czym liczba sąsiadów została ustawiona na $k = 5$.
+
+### Zbiór *stroke*
+
+Zmienne numeryczne w obrębie zbioru *stroke*, które posiadają braki w danych to *avg_glucose_level* i *bmi*. Zostaną one uzupełnione za pomocą powyżej opisanych metod.
+
+```{r, dev='png', bg='transparent'}
+stroke_zmienne_numeryczne_statystyki_z_brakami <- stroke_zmienne_numeryczne_statystyki %>%
+  select(-age)
+
+numeryczne_srednia <- stroke_zmienne_numeryczne_statystyki_z_brakami %>%
+  mutate(across(everything(), ~ ifelse(is.na(.), mean(., na.rm = TRUE), .)))
+
+numeryczne_srednia_statystyki <- oblicz_statystyki_opisowe(numeryczne_srednia)
+
+kable(numeryczne_srednia_statystyki, 
+      caption = "<div style='text-align:center;'>Statystyki opisowe zmiennych numerycznych po wypełnieniu średnimi braków danych w zbiorze stroke</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+
+statystyki_zmiennych_numerycznych_stroke_z_brakami <- statystyki_zmiennych_numerycznych_stroke[!rownames(statystyki_zmiennych_numerycznych_stroke) %in% "age", ]
+
+stroke_roznica_srednia <- numeryczne_srednia_statystyki - statystyki_zmiennych_numerycznych_stroke_z_brakami
+
+stroke_roznica_srednia_wykres <- melt(as.matrix(stroke_roznica_srednia))
+
+mapa_ciepla <- function(x, tytul) {
+  ggplot(x, aes(x = Var2, y = Var1, fill = value)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = round(value, 2)), color = "black", size = 3) + 
+  scale_fill_gradient2(low = "blue", mid = "white", high = "red", midpoint = 0) +
+  labs(x = "Statystyka", y = "Zmienna", fill = "Różnica",
+       title = paste0("Zmiany wartości statystyk opisowych dla zmiennych numerycznych
+       po wypełnieniu ", tytul)) +
+  theme_dynamic() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+        legend.text  = element_text(color = "gray50", size = 10),
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
+}
+
+mapa_ciepla(stroke_roznica_srednia_wykres, "średnią w zbiorze stroke")
+
+
+numeryczne_mediana <- stroke_zmienne_numeryczne_statystyki_z_brakami %>%
+  mutate(across(everything(), ~ ifelse(is.na(.), median(., na.rm = TRUE), .)))
+
+numeryczne_mediana_statystyki <- oblicz_statystyki_opisowe(numeryczne_mediana)
+
+kable(numeryczne_mediana_statystyki, 
+      caption = "<div style='text-align:center;'>Statystyki opisowe zmiennych numerycznych po wypełnieniu medianą braków danych w zbiorze stroke</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+
+stroke_roznica_mediana <- numeryczne_mediana_statystyki - statystyki_zmiennych_numerycznych_stroke_z_brakami
+
+stroke_roznica_mediana_wykres <- melt(as.matrix(stroke_roznica_mediana))
+
+mapa_ciepla(stroke_roznica_mediana_wykres, "medianą w zbiorze stroke")
+
+stroke_uzupelnianie_knn <- stroke 
+
+uzupelnianie_knn <- function(x, zmienne_numeryczne, zmienne_binarne, zmienne_kategoryczne) {
+  x[zmienne_kategoryczne] <- lapply(x[zmienne_kategoryczne], as.factor)
+  x[zmienne_binarne] <- lapply(x[zmienne_binarne], as.factor)
+
+  sztuczne_zmienne <- dummyVars(~ ., data = x[zmienne_kategoryczne])
+  zakodowane_zmienne_kategoryczne <- predict(sztuczne_zmienne, newdata = x[zmienne_kategoryczne]) %>% as.data.frame()
+  
+  zakodowane_nazwy <- colnames(zakodowane_zmienne_kategoryczne)
+
+  standaryzacja_zmiennych_numerycznych <- scale(x[zmienne_numeryczne])
+  parametry_standaryzacji <- list(
+    center = attr(standaryzacja_zmiennych_numerycznych, "scaled:center"),
+    scale = attr(standaryzacja_zmiennych_numerycznych, "scaled:scale")
+  )
+
+  zestandaryzowany <- bind_cols(standaryzacja_zmiennych_numerycznych, x[zmienne_binarne], zakodowane_zmienne_kategoryczne)
+
+  uzupelniony_zestandaryzowany <- kNN(zestandaryzowany, k = 5)
+
+  uzupelniony <- uzupelniony_zestandaryzowany %>% select(!ends_with("_imp"))
+  
+  uzupelniony[zmienne_numeryczne] <- sweep(uzupelniony_zestandaryzowany[zmienne_numeryczne], 2, parametry_standaryzacji$scale, `*`)
+  uzupelniony[zmienne_numeryczne] <- sweep(uzupelniony[zmienne_numeryczne], 2, parametry_standaryzacji$center, `+`)
+  
+   zakodowane_po_knn <- uzupelniony[, zakodowane_nazwy, drop = FALSE]
+
+  for (zm in zmienne_kategoryczne) {
+    kolumny_zm <- grep(paste0("^", zm, "\\."), names(zakodowane_po_knn), value = TRUE)
+    max_idx <- max.col(zakodowane_po_knn[, kolumny_zm, drop = FALSE], ties.method = "first")
+  uzupelniony[[zm]] <- sub(paste0("^", zm, "\\."), "", kolumny_zm[max_idx])
+  }
+
+  uzupelniony <- uzupelniony %>% select(-all_of(zakodowane_nazwy))
+  
+  return(uzupelniony)
+}
+
+uzupelnione_knn <- uzupelnianie_knn(stroke_uzupelnianie_knn, stroke_zmienne_numeryczne, stroke_zmienne_binarne, stroke_zmienne_kategoryczne)
+
+numeryczne_knn <- uzupelnione_knn %>%
+  select(bmi, avg_glucose_level)
+
+numeryczne_knn_statystyki <- oblicz_statystyki_opisowe(numeryczne_knn)
+
+kable(numeryczne_knn_statystyki, 
+      caption = "<div style='text-align:center;'>Statystyki opisowe zmiennych numerycznych po wypełnieniu za pomocą KNN braków danych w zbiorze stroke</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+
+stroke_roznica_knn <- numeryczne_knn_statystyki - statystyki_zmiennych_numerycznych_stroke_z_brakami
+
+stroke_roznica_knn_wykres <- melt(as.matrix(stroke_roznica_knn))
+
+mapa_ciepla(stroke_roznica_knn_wykres, "za pomocą KNN w zbiorze stroke")
+```
+
+Dla statystyk określających kształt rozkładu, nie nastąpiły znaczne zmiany w porównaniu do oryginalnych wartości. Zarówno *bmi* jak i *avg_glucose_level* pozostały prawoskośne, bmi zachowało postać leptokurtyczną, a *avg_glucose_level* – platokurtyczną. Współczynnik zmienności nie zanotował żadnych znacznych zmian wartości.  
+
+Przy uzupełnianiu brakujących danych średnią, dla obu badanych zmiennych, nieznaczny wzrost zanotowały wartości median, a spadek zaobserwowano dla odchylenia standardowego.  
+
+W przypadku gdy do pozbycia braków danych wykorzystano medianę, wartości średniej oraz odchylenia standardowego nieznacznie zmniejszyły się.  
+
+Użycie KNN poskutkowało spadkami wartości średniej oraz odchylenia, ale jednocześnie nieznacznym wzroście mediany.
+Mimo przedstawienia pewnych różnic statystyk opisowych w uzupełnionych zestawach danych w porównaniu do oryginalnego, niepełnego zestawu, zaobserwowane różnice były marginalne i nieznaczące.
+
+
+### Zbiór *heart*
+
+```{r, dev='png', bg='transparent'}
+heart_zmienne_numeryczne_statystyki_z_brakami <- heart_zmienne_numeryczne_statystyki %>%
+  select(-RestingBP, -MaxHR)
+
+heart_numeryczne_srednia <- heart_zmienne_numeryczne_statystyki_z_brakami %>%
+  mutate(across(everything(), ~ ifelse(is.na(.), mean(., na.rm = TRUE), .)))
+
+heart_numeryczne_srednia_statystyki <- oblicz_statystyki_opisowe(heart_numeryczne_srednia)
+
+kable(heart_numeryczne_srednia_statystyki, 
+      caption = "<div style='text-align:center;'>Statystyki opisowe zmiennych numerycznych po wypełnieniu średnimi braków danych w zbiorze heart</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+
+statystyki_zmiennych_numerycznych_heart_z_brakami <- statystyki_zmiennych_numerycznych_heart[!rownames(statystyki_zmiennych_numerycznych_heart) %in% c("RestingBP", "MaxHR"), ]
+
+heart_roznica_srednia <- heart_numeryczne_srednia_statystyki - statystyki_zmiennych_numerycznych_heart_z_brakami
+
+heart_roznica_srednia_wykres <- melt(as.matrix(heart_roznica_srednia))
+
+mapa_ciepla(heart_roznica_srednia_wykres, "średnią w zbiorze heart")
+
+
+heart_numeryczne_mediana <- heart_zmienne_numeryczne_statystyki_z_brakami %>%
+  mutate(across(everything(), ~ ifelse(is.na(.), median(., na.rm = TRUE), .)))
+
+heart_numeryczne_mediana_statystyki <- oblicz_statystyki_opisowe(heart_numeryczne_mediana)
+
+kable(heart_numeryczne_mediana_statystyki, 
+      caption = "<div style='text-align:center;'>Statystyki opisowe zmiennych numerycznych po wypełnieniu medianą braków danych w zbiorze heart</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+
+heart_roznica_mediana <- heart_numeryczne_mediana_statystyki - statystyki_zmiennych_numerycznych_heart_z_brakami
+
+heart_roznica_mediana_wykres <- melt(as.matrix(heart_roznica_mediana))
+
+mapa_ciepla(heart_roznica_mediana_wykres, "medianą w zbiorze heart")
+
+heart_uzupelnianie_knn <- heart
+
+heart_uzupelnione_knn <- uzupelnianie_knn(heart_uzupelnianie_knn, heart_zmienne_numeryczne, heart_zmienne_binarne, heart_zmienne_kategoryczne)
+
+heart_numeryczne_knn <- heart_uzupelnione_knn %>%
+  select(Age, Cholesterol, Oldpeak)
+
+heart_numeryczne_knn_statystyki <- oblicz_statystyki_opisowe(heart_numeryczne_knn)
+
+kable(heart_numeryczne_knn_statystyki, 
+      caption = "<div style='text-align:center;'>Statystyki opisowe zmiennych numerycznych po wypełnieniu za pomocą KNN braków danych w zbiorze heart</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+
+heart_roznica_knn <- heart_numeryczne_knn_statystyki - statystyki_zmiennych_numerycznych_heart_z_brakami
+
+heart_roznica_knn_wykres <- melt(as.matrix(heart_roznica_knn))
+
+mapa_ciepla(heart_roznica_knn_wykres, "za pomocą KNN w zbiorze heart")
+```
+
+Podobnie jak w poprzednim zbiorze, statystyki opisujące rozkład, nie uległy znaczącej zmianie a postać oraz przesunięcie wykresu nie zmieniły się. Po użyciu każdej z metod uzupełniania danych, wartość odchylenia standardowego nieznacznie spadła dla zmiennej *cholesterol*, natomiast wartość średniej zwiększała się, a wartość mediany spadała lub nie zmieniała się.  
+
+Dla pozostałych zmiennych, *oldpeak* oraz *age*, imputacja danych nie spowodowała widocznych i znaczących zmian dla żadnej z pozostałych statystyk opisowych.
+
+
+## Zmienne nienumeryczne
+
+Aby dokonać imputacji danych dla zmiennych kategorycznych, nie można użyć poprzednich metod liczbowych, to jest wypełniania średnią i medianą, gdyż co oczywiste nie da się ich naturalnie wyliczyć. W tym celu ponownie użyto metody najbliższych sąsiadów, a także uzupełniania na podstawie odsetków. Polega ono na procentowym obliczeniu udziału danego poziomu zmiennej kategorycznej w całym rozkładzie zmiennej. Na podstawie właśnie tych udziałów, z odpowiednimi wagami dokonano losowania brakujących wartości. W zestawie *stroke* zaobserwowano braki w danych w zmiennych *heart_disease* i *work_type*, a w zestawie *heart* w zmiennych *ExerciseAngina* i *RestingECG*.
+
+### Metody dla zmiennych nienumerycznych
+  
+1. **Odsetek** - wartości brakujące zostały wylosowane z ustalonym prawdopodobieństwem dla każdej możliwej klasy.  
+  
+2. **KNN** - braki w danych zostaną uzupełnione za pomocą metody najbliższych sąsiadów, przy czym podobnie jak dla danych numerycznych liczba sąsiadów została ustawiona na $k = 5$.
+
+### Zbiór *stroke*
+
+```{r, dev='png', bg='transparent'}
+stroke_nienumeryczne_z_brakami <- stroke %>%
+  select(heart_disease, work_type)
+
+
+uzupelnianie_odsetek <- function(x) {
+  
+  odsetki <- prop.table(table(x))
+  indeksy_na <- which(is.na(x))
+  
+  x[indeksy_na] <- sample(names(odsetki), length(indeksy_na), replace = TRUE, prob = odsetki)
+  
+  return(x)
+}
+
+stroke_nienumeryczne_odsetek <- stroke_nienumeryczne_z_brakami
+
+stroke_nienumeryczne_odsetek[] <- lapply(stroke_nienumeryczne_odsetek, uzupelnianie_odsetek)
+
+
+stroke_nienumeryczne_odsetek_statystyki <- zmienne_nienumeryczne(stroke_nienumeryczne_odsetek, c("heart_disease", "work_type"))
+
+wykres_nienumeryczne(stroke_nienumeryczne_odsetek_statystyki, 400, "nienumerycznych w zbiorze stroke po 
+                     uzupełnieniu za pomocą odsetka", 90)
+
+stroke_heart_disease_odsetek <- stroke_nienumeryczne_odsetek_statystyki %>% filter(Zmienna == "heart_disease")
+stroke_work_type_odsetek <- stroke_nienumeryczne_odsetek_statystyki %>% filter(Zmienna == "work_type")
+
+porownaj_tabele <- function(nowe_statystyki, stare_statystyki) {
+  merged <- nowe_statystyki %>%
+    rename(Liczebność_base = Liczebność,
+           Udział_base = `Udział procentowy`) %>%
+    left_join(
+      stare_statystyki %>%
+        rename(Liczebność_ref = Liczebność,
+               Udział_ref = `Udział procentowy`),
+      by = c("Zmienna", "Klasa")
+    ) %>%
+    mutate(
+      Liczebność_diff = Liczebność_base - Liczebność_ref,
+      Udział_diff = as.numeric(sub("%", "", Udział_base)) -
+                    as.numeric(sub("%", "", Udział_ref)),
+      Liczebność = sprintf(
+        "%d <span style='background-color:%s; color:#000000; padding:2px 4px; border-radius:4px; font-size:90%%;'>%+d</span>",
+        Liczebność_base,
+        ifelse(Liczebność_diff >= 0, "#d4edda", "#f8d7da"),
+        Liczebność_diff
+      ),
+      Udział = sprintf(
+        "%s <span style='background-color:%s; color:#000000; padding:2px 4px; border-radius:4px; font-size:90%%;'>%+.2f%%</span>",
+        Udział_base,
+        ifelse(Udział_diff >= 0, "#d4edda", "#f8d7da"),
+        Udział_diff
+      )
+    )
+  
+  merged %>% select(Klasa, Liczebność, Udział) %>%
+    rename("Udział procentowy" = Udział)
+}
+
+roznica_stroke_heart_disease_odsetek <- porownaj_tabele(stroke_heart_disease_odsetek, zmienne_binarne_stroke_statystyki)
+roznica_stroke_work_type_odsetek <- porownaj_tabele(stroke_work_type_odsetek, zmienne_kategoryczne_stroke_statystyki)
+
+wynik_nienumeryczne_odsetek <- bind_rows(roznica_stroke_heart_disease_odsetek, roznica_stroke_work_type_odsetek)
+
+n5 <- nrow(wynik_nienumeryczne_odsetek)
+
+wynik_nienumeryczne_odsetek %>%
+  kable("html", escape = FALSE, align = "lcc",
+        caption = "<div style='text-align:center;'>Zmiany w rozkładach zmiennych nienumerycznych po uzupełnianiu braków z użyciem odsetka w zbiorze stroke</div>") %>%
+  kable_styling(full_width = TRUE, position = "center") %>%
+  row_spec(0, bold = TRUE, color = "white", background = "black") %>%
+  row_spec(1:n5, color = "var(--text-color)", background = "var(--background-color)") %>%
+  pack_rows("heart_disease", 1, 2,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("work_type", 3, 7,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);")
+
+stroke_nienumeryczne_knn <- uzupelnione_knn %>%
+  select(heart_disease, work_type)
+
+stroke_nienumeryczne_knn_statystyki <- zmienne_nienumeryczne(stroke_nienumeryczne_knn, c("heart_disease", "work_type"))
+
+wykres_nienumeryczne(stroke_nienumeryczne_knn_statystyki, 400, "nienumerycznych w zbiorze stroke po 
+                     uzupełnieniu za pomocą KNN", 90)
+
+stroke_heart_disease_knn <- stroke_nienumeryczne_knn_statystyki %>% filter(Zmienna == "heart_disease")
+stroke_work_type_knn <- stroke_nienumeryczne_knn_statystyki %>% filter(Zmienna == "work_type")
+
+roznica_stroke_heart_disease_knn <- porownaj_tabele(stroke_heart_disease_knn, zmienne_binarne_stroke_statystyki)
+roznica_stroke_work_type_knn <- porownaj_tabele(stroke_work_type_knn, zmienne_kategoryczne_stroke_statystyki)
+
+wynik_nienumeryczne_knn <- bind_rows(roznica_stroke_heart_disease_knn, roznica_stroke_work_type_knn)
+
+n6 <- nrow(wynik_nienumeryczne_knn)
+
+wynik_nienumeryczne_knn %>%
+  kable("html", escape = FALSE, align = "lcc",
+        caption = "<div style='text-align:center;'>Zmiany w rozkładach zmiennych nienumerycznych po uzupełnianiu braków z użyciem KNN w zbiorze stroke</div>") %>%
+  kable_styling(full_width = TRUE, position = "center") %>%
+  row_spec(0, bold = TRUE, color = "white", background = "black") %>%
+  row_spec(1:n6, color = "var(--text-color)", background = "var(--background-color)") %>%
+  pack_rows("heart_disease", 1, 2,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("work_type", 3, 7,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);")
+```
+
+Obie metody dla zmiennej zero jedynkowej *heart_disease* zwróciły te same wyniki. Różnice wystąpiły dla wielopoziomej zmiennej *work_type*. Największą różnicę można zauważyć w kategorii *Self-employed*, którą KNN niejako faworyzował. Pozostałe poziomy, też różniły się liczbą przyporządkowanych, nowych elementów.
+
+### Zbiór *heart*
+
+```{r, dev='png', bg='transparent'}
+heart_nienumeryczne_z_brakami <- heart %>%
+  select(ExerciseAngina, RestingECG)
+
+heart_nienumeryczne_odsetek <- heart_nienumeryczne_z_brakami
+
+heart_nienumeryczne_odsetek[] <- lapply(heart_nienumeryczne_odsetek, uzupelnianie_odsetek)
+
+
+heart_nienumeryczne_odsetek_statystyki <- zmienne_nienumeryczne(heart_nienumeryczne_odsetek, c("ExerciseAngina", "RestingECG"))
+
+wykres_nienumeryczne(heart_nienumeryczne_odsetek_statystyki, 600, "nienumerycznych w zbiorze heart po 
+                     uzupełnieniu za pomocą odsetka", 90)
+
+heart_ExerciseAngina_odsetek <- heart_nienumeryczne_odsetek_statystyki %>% filter(Zmienna == "ExerciseAngina")
+heart_RestingECG_odsetek <- heart_nienumeryczne_odsetek_statystyki %>% filter(Zmienna == "RestingECG")
+
+roznica_heart_ExerciseAngina_odsetek <- porownaj_tabele(heart_ExerciseAngina_odsetek, zmienne_binarne_heart_statystyki)
+roznica_heart_RestingECG_odsetek <- porownaj_tabele(heart_RestingECG_odsetek, zmienne_kategoryczne_heart_statystyki)
+
+wynik_nienumeryczne_odsetek_heart <- bind_rows(roznica_heart_ExerciseAngina_odsetek, roznica_heart_RestingECG_odsetek)
+
+n7 <- nrow(wynik_nienumeryczne_odsetek_heart)
+
+wynik_nienumeryczne_odsetek_heart %>%
+  kable("html", escape = FALSE, align = "lcc",
+        caption = "<div style='text-align:center;'>Zmiany w rozkładach zmiennych nienumerycznych po uzupełnianiu braków z użyciem odsetka w zbiorze heart</div>") %>%
+  kable_styling(full_width = TRUE, position = "center") %>%
+  row_spec(0, bold = TRUE, color = "white", background = "black") %>%
+  row_spec(1:n7, color = "var(--text-color)", background = "var(--background-color)") %>%
+  pack_rows("ExerciseAngina", 1, 2, label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("RestingECG", 3, 5, label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);")
+
+heart_nienumeryczne_knn <- heart_uzupelnione_knn %>%
+  select(ExerciseAngina, RestingECG)
+
+heart_nienumeryczne_knn_statystyki <- zmienne_nienumeryczne(heart_nienumeryczne_knn, c("ExerciseAngina", "RestingECG"))
+
+wykres_nienumeryczne(heart_nienumeryczne_knn_statystyki, 600, "nienumerycznych w zbiorze heart po 
+                     uzupełnieniu za pomocą KNN", 90)
+
+heart_ExerciseAngina_knn <- heart_nienumeryczne_knn_statystyki %>% filter(Zmienna == "ExerciseAngina")
+heart_RestingECG_knn <- heart_nienumeryczne_knn_statystyki %>% filter(Zmienna == "RestingECG")
+
+roznica_heart_ExerciseAngina_knn <- porownaj_tabele(heart_ExerciseAngina_knn, zmienne_binarne_heart_statystyki)
+roznica_heart_RestingECG_knn <- porownaj_tabele(heart_RestingECG_knn, zmienne_kategoryczne_heart_statystyki)
+
+heart_wynik_nienumeryczne_knn <- bind_rows(roznica_heart_ExerciseAngina_knn, roznica_heart_RestingECG_knn)
+
+n8 <- nrow(heart_wynik_nienumeryczne_knn)
+
+heart_wynik_nienumeryczne_knn %>%
+  kable("html", escape = FALSE, align = "lcc",
+        caption = "<div style='text-align:center;'>Zmiany w rozkładach zmiennych nienumerycznych po uzupełnianiu braków z użyciem KNN w zbiorze heart</div>") %>%
+  kable_styling(full_width = TRUE, position = "center") %>%
+  row_spec(0, bold = TRUE, color = "white", background = "black") %>%
+  row_spec(1:n8, color = "var(--text-color)", background = "var(--background-color)") %>%
+  pack_rows("ExerciseAngina", 1, 2, label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("RestingECG", 3, 5, label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);")
+```
+
+Podobnie jak w poprzednim zbiorze, dla zero jedynkowej zmiennej, *ExerciseAngina* rezultaty obu metod były niemal identyczne. Ponownie dla wielopoziomowej zmiennej *RestingECG* wyniki różniły się, tym razem znacząco. Metoda odsetkowa przypisała najwięcej elementów dla kategorii *Normal*, co jest zgodne z intuicją, natomiast metoda KNN – dla kategorii *ST*.  
+
+Można zauważyć ciekawą zależność płynącą z imputacji danych dla zmiennych kategorycznych. Gdy zmienna ma postać binarną, obie metody poradziły sobie niemal jednakowo, jednakże, gdy badana zmienna ma wiele poziomów, otrzymujemy znacząco różniące się rezultaty.
+
+
+# Modele
+
+Wpływ sposobów eliminacji braków danych na sktuczeność klasyfikacji modeli uczenia maszynowego zostanie sprawdzony za pomocą dwóch wybranych algorytmów - KNN oraz regresji logistycznej.
+
+## Zbiory danych
+
+Jednak zanim modele zostaną wytrenowane stworzone muszą zostać zbiory danych. 
+
+```{r}
+stroke_bez_brakow <- stroke %>%
+  select(-bmi, -avg_glucose_level, -heart_disease, -work_type)
+
+stroke_numeryczne_srednia_kategoryczne_odsetek <- cbind(stroke_bez_brakow, numeryczne_srednia, stroke_nienumeryczne_odsetek)
+
+stroke_numeryczne_mediana_kategoryczne_odsetek <- cbind(stroke_bez_brakow, numeryczne_mediana, stroke_nienumeryczne_odsetek)
+
+stroke_numeryczne_knn_kategoryczne_odsetek <- cbind(stroke_bez_brakow, numeryczne_knn, stroke_nienumeryczne_odsetek)
+
+stroke_numeryczne_srednia_kategoryczne_knn <- cbind(stroke_bez_brakow, numeryczne_srednia, stroke_nienumeryczne_knn)
+
+stroke_numeryczne_mediana_kategoryczne_knn <- cbind(stroke_bez_brakow, numeryczne_mediana, stroke_nienumeryczne_knn)
+
+stroke_numeryczne_knn_kategoryczne_knn <- cbind(stroke_bez_brakow, numeryczne_knn, stroke_nienumeryczne_knn)
+
+zbiory_stroke <- c("stroke_numeryczne_srednia_kategoryczne_odsetek", "stroke_numeryczne_mediana_kategoryczne_odsetek", "stroke_numeryczne_knn_kategoryczne_odsetek", "stroke_numeryczne_srednia_kategoryczne_knn", "stroke_numeryczne_mediana_kategoryczne_knn", "stroke_numeryczne_knn_kategoryczne_knn")
+
+heart_bez_brakow <- heart %>%
+  select(-Age, -Cholesterol, -ExerciseAngina, -Oldpeak, -RestingECG)
+
+heart_numeryczne_srednia_kategoryczne_odsetek <- cbind(heart_bez_brakow, heart_numeryczne_srednia, heart_nienumeryczne_odsetek)
+
+heart_numeryczne_mediana_kategoryczne_odsetek <- cbind(heart_bez_brakow, heart_numeryczne_mediana, heart_nienumeryczne_odsetek)
+
+heart_numeryczne_knn_kategoryczne_odsetek <- cbind(heart_bez_brakow, heart_numeryczne_knn, heart_nienumeryczne_odsetek)
+
+heart_numeryczne_srednia_kategoryczne_knn <- cbind(heart_bez_brakow, heart_numeryczne_srednia, heart_nienumeryczne_knn)
+
+heart_numeryczne_mediana_kategoryczne_knn <- cbind(heart_bez_brakow, heart_numeryczne_mediana, heart_nienumeryczne_knn)
+
+heart_numeryczne_knn_kategoryczne_knn <- cbind(heart_bez_brakow, heart_numeryczne_knn, heart_nienumeryczne_knn)
+
+zbiory_heart <- c("heart_numeryczne_srednia_kategoryczne_odsetek", "heart_numeryczne_mediana_kategoryczne_odsetek", "heart_numeryczne_knn_kategoryczne_odsetek", "heart_numeryczne_srednia_kategoryczne_knn", "heart_numeryczne_mediana_kategoryczne_knn", "heart_numeryczne_knn_kategoryczne_knn")
+
+one_hot_encoding <- function(zbior, zmienne_kategoryczne) {
+  zbior[zmienne_kategoryczne] <- lapply(zbior[zmienne_kategoryczne], as.factor)
+
+  sztuczne_zmienne <- dummyVars(~ ., data = zbior[zmienne_kategoryczne])
+  zakodowane_zmienne_kategoryczne <- predict(sztuczne_zmienne, newdata = zbior[zmienne_kategoryczne]) %>% as.data.frame()
+  zbior <- zbior %>%
+    select(-all_of(zmienne_kategoryczne))
+  zbior <- cbind(zbior, zakodowane_zmienne_kategoryczne)
+  return(zbior)
+}
+
+stroke_numeryczne_srednia_kategoryczne_odsetek <- one_hot_encoding(stroke_numeryczne_srednia_kategoryczne_odsetek, stroke_zmienne_kategoryczne) 
+stroke_numeryczne_mediana_kategoryczne_odsetek <- one_hot_encoding(stroke_numeryczne_mediana_kategoryczne_odsetek, stroke_zmienne_kategoryczne) 
+stroke_numeryczne_knn_kategoryczne_odsetek <- one_hot_encoding(stroke_numeryczne_knn_kategoryczne_odsetek, stroke_zmienne_kategoryczne) 
+stroke_numeryczne_srednia_kategoryczne_knn <- one_hot_encoding(stroke_numeryczne_srednia_kategoryczne_knn, stroke_zmienne_kategoryczne) 
+stroke_numeryczne_mediana_kategoryczne_knn <- one_hot_encoding(stroke_numeryczne_mediana_kategoryczne_knn, stroke_zmienne_kategoryczne) 
+stroke_numeryczne_knn_kategoryczne_knn <- one_hot_encoding(stroke_numeryczne_knn_kategoryczne_knn, stroke_zmienne_kategoryczne) 
+
+heart_numeryczne_srednia_kategoryczne_odsetek <- one_hot_encoding(heart_numeryczne_srednia_kategoryczne_odsetek, heart_zmienne_kategoryczne) 
+heart_numeryczne_mediana_kategoryczne_odsetek <- one_hot_encoding(heart_numeryczne_mediana_kategoryczne_odsetek, heart_zmienne_kategoryczne) 
+heart_numeryczne_knn_kategoryczne_odsetek <- one_hot_encoding(heart_numeryczne_knn_kategoryczne_odsetek, heart_zmienne_kategoryczne) 
+heart_numeryczne_srednia_kategoryczne_knn <- one_hot_encoding(heart_numeryczne_srednia_kategoryczne_knn, heart_zmienne_kategoryczne) 
+heart_numeryczne_mediana_kategoryczne_knn <- one_hot_encoding(heart_numeryczne_mediana_kategoryczne_knn, heart_zmienne_kategoryczne) 
+heart_numeryczne_knn_kategoryczne_knn <- one_hot_encoding(heart_numeryczne_knn_kategoryczne_knn, heart_zmienne_kategoryczne) 
+```
+
+W tym celu stworzonych łącznie zostało po sześć kombinacji dla obu zbiorów, czyli *stroke* i *heart*. Liczba ta jest efektem sprawdzania trzech metod uzupełniania zmiennych numerycznych oraz dwóch metod uzupełniania cech nienumerycznych.
+
+## KNN
+
+Pierwsze modele powstaną w oparciu o algorytm KNN. Owa metoda, jak wcześniej wspomniano polega na przewidzeniu do której z grup trafi nowy obiekt na podstawie podobieństwa z innymi istniejącymi już obiektami. Podobieństwo to liczy się np. jako odległość (np. euklidesowa).  
+
+W tabelach przedstawiono wszystkie kombinacje różnych metod wypełniania braków danych dla zmiennych numerycznych i nienumerycznych oraz dokładność, czułość i swoistość dla zbiorów treningowych i testowych, dla obu zestawów danych.
+
+```{r}
+oblicz_metryki <- function(predykcje, realne, model, metoda_numeryczne, metoda_nienumeryczne, zbior) {
+  predykcje <- factor(predykcje, levels = c(0, 1))
+  realne <- factor(realne, levels = c(0, 1))
+  
+  macierz <- confusionMatrix(as.factor(predykcje), as.factor(realne), positive = "1")
+  
+  data.frame(
+    "Model" = model,
+    "Zbiór" = zbior,
+    "Metoda numeryczne" = metoda_numeryczne,
+    "Metoda nienumeryczne" = metoda_nienumeryczne,
+    "Dokładność" = round(macierz$overall["Accuracy"], 3),
+    "Czułość" = round(macierz$byClass["Sensitivity"], 3),
+    "Swoistość" = round(macierz$byClass["Specificity"], 3)
+  )
+}
+
+wyniki_stroke_knn <- data.frame()
+
+for (nazwa_zbioru in zbiory_stroke) {
+  
+  zbior <- get(nazwa_zbioru)
+
+  zmienne_factor <- c("gender", "ever_married", "Residence_type", "hypertension", "heart_disease", "stroke")
+
+  zbior[zmienne_factor] <- lapply(zbior[zmienne_factor], as.factor)
+  
+  zbior <- zbior %>%
+    mutate(across(all_of(starts_with(c("work_type", "smoking_status"))), as.factor))
+  
+  indeksy <- createDataPartition(zbior$stroke, p = 0.8, list = FALSE)
+  zbior_treningowy <- zbior[indeksy, ]
+  zbior_testowy <- zbior[-indeksy, ]
+  
+  zbior_treningowy[stroke_zmienne_numeryczne] <- scale(zbior_treningowy[stroke_zmienne_numeryczne])
+  zbior_testowy[stroke_zmienne_numeryczne]    <- scale(zbior_testowy[stroke_zmienne_numeryczne])
+
+  x_treningowe <- zbior_treningowy[, !(names(zbior_treningowy) %in% "stroke")]
+  x_testowe  <- zbior_testowy[, !(names(zbior_testowy) %in% "stroke")]
+  y_treningowe <- zbior_treningowy$stroke
+  y_testowe  <- zbior_testowy$stroke
+  
+  x_treningowe <- as.matrix(sapply(x_treningowe, as.numeric))
+  x_testowe    <- as.matrix(sapply(x_testowe, as.numeric))
+  y_treningowe <- as.numeric(as.character(y_treningowe))
+  y_testowe    <- as.numeric(as.character(y_testowe))
+  
+  czesci <- unlist(strsplit(nazwa_zbioru, "_"))
+  metoda_numeryczne <- czesci[3]
+  metoda_nienumeryczne <- czesci[5]
+  
+  knn_predykcja_treningowy <- knn(train = x_treningowe, test = x_treningowe, cl = y_treningowe, k = 5)
+  knn_predykcja_testowy  <- knn(train = x_treningowe, test = x_testowe,  cl = y_treningowe, k = 5)
+    
+  wyniki_stroke_knn <- rbind(
+    wyniki_stroke_knn,
+    oblicz_metryki(knn_predykcja_treningowy, y_treningowe, "KNN", metoda_numeryczne, metoda_nienumeryczne, "Zbiór treningowy"),
+    oblicz_metryki(knn_predykcja_testowy,  y_testowe,  "KNN",  metoda_numeryczne, metoda_nienumeryczne, "Zbiór testowy")
+  )
+  
+  rownames(wyniki_stroke_knn) <- NULL
+  
+  wyniki_stroke_knn$"Metoda.numeryczne" <- gsub("srednia", "średnia", wyniki_stroke_knn$"Metoda.numeryczne")
+}
+
+colnames(wyniki_stroke_knn) <- c("Model", "Zbiór", "Metoda numeryczne", "Metoda nienumeryczne", "Dokładność", "Czułość", "Swoistość")
+
+kable(wyniki_stroke_knn, 
+      caption = "<div style='text-align:center;'>Oceny skuteczności KNN na zbiorze stroke</div>", 
+      digits = 4, 
+      align = 'c') %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE)
+```
+
+```{r}
+wyniki_heart_knn <- data.frame()
+
+for (nazwa_zbioru in zbiory_heart) {
+  
+  zbior <- get(nazwa_zbioru)
+
+  zmienne_factor_heart <- c("ExerciseAngina", "FastingBS", "Sex", "HeartDisease")
+
+  zbior[zmienne_factor_heart] <- lapply(zbior[zmienne_factor_heart], as.factor)
+  
+  zbior <- zbior %>%
+    mutate(across(all_of(starts_with(c("ChestPainType", "RestingECG", "ST_Slope"))), as.factor))
+  
+  indeksy <- createDataPartition(zbior$HeartDisease, p = 0.8, list = FALSE)
+  zbior_treningowy <- zbior[indeksy, ]
+  zbior_testowy <- zbior[-indeksy, ]
+  
+  zbior_treningowy[heart_zmienne_numeryczne] <- scale(zbior_treningowy[heart_zmienne_numeryczne])
+  zbior_testowy[heart_zmienne_numeryczne]    <- scale(zbior_testowy[heart_zmienne_numeryczne])
+
+  x_treningowe <- zbior_treningowy[, !(names(zbior_treningowy) %in% "HeartDisease")]
+  x_testowe  <- zbior_testowy[, !(names(zbior_testowy) %in% "HeartDisease")]
+  y_treningowe <- zbior_treningowy$HeartDisease
+  y_testowe  <- zbior_testowy$HeartDisease
+  
+  x_treningowe <- as.matrix(sapply(x_treningowe, as.numeric))
+  x_testowe    <- as.matrix(sapply(x_testowe, as.numeric))
+  y_treningowe <- as.numeric(as.character(y_treningowe))
+  y_testowe    <- as.numeric(as.character(y_testowe))
+  
+  czesci <- unlist(strsplit(nazwa_zbioru, "_"))
+  metoda_numeryczne <- czesci[3]
+  metoda_nienumeryczne <- czesci[5]
+  
+  knn_predykcja_treningowy <- knn(train = x_treningowe, test = x_treningowe, cl = y_treningowe, k = 5)
+  knn_predykcja_testowy  <- knn(train = x_treningowe, test = x_testowe,  cl = y_treningowe, k = 5)
+    
+  wyniki_heart_knn <- rbind(
+    wyniki_heart_knn,
+    oblicz_metryki(knn_predykcja_treningowy, y_treningowe, "KNN", metoda_numeryczne, metoda_nienumeryczne, "Zbiór treningowy"),
+    oblicz_metryki(knn_predykcja_testowy,  y_testowe,  "KNN",  metoda_numeryczne, metoda_nienumeryczne, "Zbiór testowy")
+  )
+  
+  rownames(wyniki_heart_knn) <- NULL
+  
+  wyniki_heart_knn$"Metoda.numeryczne" <- gsub("srednia", "średnia", wyniki_heart_knn$"Metoda.numeryczne")
+}
+
+colnames(wyniki_heart_knn) <- c("Model", "Zbiór", "Metoda numeryczne", "Metoda nienumeryczne", "Dokładność", "Czułość", "Swoistość")
+
+kable(wyniki_heart_knn, 
+      caption = "<div style='text-align:center;'>Oceny skuteczności KNN na zbiorze heart</div>", 
+      digits = 4, 
+      align = 'c') %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE)
+```
+
+## Regresja logistyczna
+
+Drugim badanym algorytmem będzie regresja logistyczna. Regresja logistyczna, oparta o szansę, czyli funkcję określającą prawdopodobieństwo wystąpienia danego zjawiska. Jest to iloraz prawdopodobieństwa sukcesu do prawdopodobieństwa porażki. Przed zastosowaniem tej metody dla każdej zmiennej kategorycznej, która przeszła *one hot encoding* należy usunąć po jednej klasie, w celu pozbycia się współliniowości.  
+
+W tabelach poniżej, podobnie jak dla metody KNN zestawiono wszystkie kombinacje dla obu zestawów danych wraz z miarami opisującymi jakość predykcji dla zbioru treningowego i testowego.
+
+```{r}
+wyniki_stroke_regresja <- data.frame()
+
+for (nazwa_zbioru in zbiory_stroke) {
+  
+  zbior <- get(nazwa_zbioru)
+
+  zmienne_factor <- c("gender", "ever_married", "Residence_type", "hypertension", "heart_disease", "stroke")
+
+  zbior[zmienne_factor] <- lapply(zbior[zmienne_factor], as.factor)
+  
+  zbior <- zbior %>%
+    mutate(across(all_of(starts_with(c("work_type", "smoking_status"))), as.factor))
+  
+  zbior <- zbior %>%
+    select(-work_type.children, -smoking_status.smokes)
+  
+  indeksy <- createDataPartition(zbior$stroke, p = 0.8, list = FALSE)
+  zbior_treningowy <- zbior[indeksy, ]
+  zbior_testowy <- zbior[-indeksy, ]
+  
+  zbior_treningowy[stroke_zmienne_numeryczne] <- scale(zbior_treningowy[stroke_zmienne_numeryczne])
+  zbior_testowy[stroke_zmienne_numeryczne]    <- scale(zbior_testowy[stroke_zmienne_numeryczne])
+  
+  czesci <- unlist(strsplit(nazwa_zbioru, "_"))
+  metoda_numeryczne <- czesci[3]
+  metoda_nienumeryczne <- czesci[5]
+
+  model_regresji <- glm(stroke ~ ., data = zbior_treningowy, family = binomial)
+  
+  predykcja_treningowy <- predict(model_regresji, newdata = zbior_treningowy, type = "response")
+  predykcja_testowy <- predict(model_regresji, newdata = zbior_testowy, type = "response")
+  
+  predykcja_treningowy_bin <- ifelse(predykcja_treningowy > 0.5, 1, 0)
+  predykcja_testowy_bin <- ifelse(predykcja_testowy > 0.5, 1, 0)
+  
+  y_treningowe <- as.numeric(as.character(zbior_treningowy$stroke))
+  y_testowe <- as.numeric(as.character(zbior_testowy$stroke))
+
+  wyniki_stroke_regresja <- rbind(
+    wyniki_stroke_regresja,
+    oblicz_metryki(predykcja_treningowy_bin, y_treningowe, "Regresja logistyczna", metoda_numeryczne, metoda_nienumeryczne, "Zbiór treningowy"),
+    oblicz_metryki(predykcja_testowy_bin,  y_testowe,  "Regresja logistyczna", metoda_numeryczne, metoda_nienumeryczne, "Zbiór testowy")
+  )
+  
+  rownames(wyniki_stroke_regresja) <- NULL
+  
+  wyniki_stroke_regresja$"Metoda.numeryczne" <- gsub("srednia", "średnia", wyniki_stroke_regresja$"Metoda.numeryczne")
+}
+
+colnames(wyniki_stroke_regresja) <- c("Model", "Zbiór", "Metoda numeryczne", "Metoda nienumeryczne", "Dokładność", "Czułość", "Swoistość")
+
+kable(wyniki_stroke_regresja,
+      caption = "<div style='text-align:center;'>Oceny skuteczności regresji logistycznej na zbiorze stroke</div>",
+      digits = 4,
+      align = 'c') %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE)
+```
+
+
+```{r}
+wyniki_heart_regresja <- data.frame()
+
+for (nazwa_zbioru in zbiory_heart) {
+  
+  zbior <- get(nazwa_zbioru)
+  
+  zmienne_factor_heart <- c("ExerciseAngina", "FastingBS", "Sex", "HeartDisease")
+  
+  zbior[zmienne_factor_heart] <- lapply(zbior[zmienne_factor_heart], as.factor)
+  
+  zbior <- zbior %>%
+    mutate(across(all_of(starts_with(c("ChestPainType", "RestingECG", "ST_Slope"))), as.factor))
+  
+  zbior <- zbior %>%
+    select(-ChestPainType.TA, -RestingECG.ST, -ST_Slope.Up)
+  
+  indeksy <- createDataPartition(zbior$HeartDisease, p = 0.8, list = FALSE)
+  zbior_treningowy <- zbior[indeksy, ]
+  zbior_testowy <- zbior[-indeksy, ]
+  
+  zbior_treningowy[heart_zmienne_numeryczne] <- scale(zbior_treningowy[heart_zmienne_numeryczne])
+  zbior_testowy[heart_zmienne_numeryczne]    <- scale(zbior_testowy[heart_zmienne_numeryczne])
+  
+  czesci <- unlist(strsplit(nazwa_zbioru, "_"))
+  metoda_numeryczne <- czesci[3]
+  metoda_nienumeryczne <- czesci[5]
+
+  model_regresji <- glm(HeartDisease ~ ., data = zbior_treningowy, family = binomial)
+  
+  predykcja_treningowy <- predict(model_regresji, newdata = zbior_treningowy, type = "response")
+  predykcja_testowy <- predict(model_regresji, newdata = zbior_testowy, type = "response")
+  
+  predykcja_treningowy_bin <- ifelse(predykcja_treningowy > 0.5, 1, 0)
+  predykcja_testowy_bin <- ifelse(predykcja_testowy > 0.5, 1, 0)
+  
+  y_treningowe <- as.numeric(as.character(zbior_treningowy$HeartDisease))
+  y_testowe <- as.numeric(as.character(zbior_testowy$HeartDisease))
+
+  wyniki_heart_regresja <- rbind(
+    wyniki_heart_regresja,
+    oblicz_metryki(predykcja_treningowy_bin, y_treningowe, "Regresja logistyczna", metoda_numeryczne, metoda_nienumeryczne, "Zbiór treningowy"),
+    oblicz_metryki(predykcja_testowy_bin,  y_testowe,  "Regresja logistyczna", metoda_numeryczne, metoda_nienumeryczne, "Zbiór testowy")
+  )
+  
+  rownames(wyniki_heart_regresja) <- NULL
+  
+  wyniki_heart_regresja$"Metoda.numeryczne" <- gsub("srednia", "średnia", wyniki_heart_regresja$"Metoda.numeryczne")
+}
+
+colnames(wyniki_heart_regresja) <- c("Model", "Zbiór", "Metoda numeryczne", "Metoda nienumeryczne", "Dokładność", "Czułość", "Swoistość")
+
+kable(wyniki_heart_regresja,
+      caption = "<div style='text-align:center;'>Oceny skuteczności regresji logistycznej na zbiorze heart</div>",
+      digits = 4,
+      align = 'c') %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE)
+```
+
+# Podsumowanie
+
+```{r}
+wyniki_stroke <- rbind(wyniki_stroke_knn, wyniki_stroke_regresja)
+
+wyniki_stroke <- wyniki_stroke %>%
+  filter(Zbiór == "Zbiór testowy")
+
+wyniki_stroke_wykres <- wyniki_stroke %>%
+  pivot_longer(
+    cols = c(Dokładność, Czułość, Swoistość),
+    names_to = "Metryka",
+    values_to = "Wartość"
+  )
+
+ggplot(
+  wyniki_stroke_wykres,
+  aes(
+    x = `Metoda numeryczne`,
+    y = Wartość,
+    color = `Metoda nienumeryczne`,
+    group = `Metoda nienumeryczne`
+  )
+) +
+  geom_line(size = 1) +
+  geom_point(size = 3) +
+  facet_grid(Metryka ~ Model, scales = "free_y") +
+  labs(
+    title = "Porównanie metryk modeli dla różnych metod uzupełniania danych 
+    na zbiorze stroke",
+    x = "Metoda numeryczna",
+    y = "Wartość metryki",
+    color = "Metoda nienumeryczna"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "top",
+    strip.text = element_text(face = "bold"),
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+```
+
+**Model KNN – zbiór danych stroke** 
+
+Najlepsze wyniki uzyskano z imputacji danych numerycznych średnią, a nienumerycznych KNN. Wartości czułości ($>0.9$), dokładności ($>0.8$) i swoistości ($>0.7$) są najwyższe dla tej kombinacji. Dla metody uczenia maszynowego KNN, wypełnianie odsetkiem danych kategorycznych nie przyniosło dobrych rezultatów, w każdym z przypadków były one gorszy od metody KNN. Z kolei dla zmiennych numerycznych, najlepsze okazało się uzupełnianie średnią. Najgorsze wyniki przyniosło połączenie wypełniania średnią zmiennych numerycznych i odsetek dla zmiennych kategorycznych. Użycie do wypełnienia brakujących danych mediany i KNN przyniosło lepsze rezultaty od kombinacji średnia x odsetek jednak znacznie gorsze od najlepszej kombinacji średniej i KNN.  
+  
+**Regresja logistyczna – zbiór danych stroke** 
+
+Najlepsze wyniki ponownie przyniosła kombinacja średniej i KNN, jednak bardzo podobne rezultaty przyniosła także kombinacja mediany i odsetka. Wartości metryk są co prawda niższa niż dla modelu KNN, jednak wciąż wysokie  - czułość ($> 0.75$), dokładność ($> 0.8$) i swoistość ($> 0.8$). Ogólne wyniki dla pozostałych kombinacji są wyraźnie lepsze niż w przypadku metody KNN.
+
+```{r}
+wyniki_heart <- rbind(wyniki_heart_knn, wyniki_heart_regresja)
+
+wyniki_heart <- wyniki_heart %>%
+  filter(Zbiór == "Zbiór testowy")
+
+wyniki_heart_wykres <- wyniki_heart %>%
+  pivot_longer(
+    cols = c(Dokładność, Czułość, Swoistość),
+    names_to = "Metryka",
+    values_to = "Wartość"
+  )
+
+ggplot(
+  wyniki_heart_wykres,
+  aes(
+    x = `Metoda numeryczne`,
+    y = Wartość,
+    color = `Metoda nienumeryczne`,
+    group = `Metoda nienumeryczne`
+  )
+) +
+  geom_line(size = 1) +
+  geom_point(size = 3) +
+  facet_grid(Metryka ~ Model, scales = "free_y") +
+  labs(
+    title = "Porównanie metryk modeli dla różnych metod uzupełniania danych 
+    na zbiorze heart",
+    x = "Metoda numeryczna",
+    y = "Wartość metryki",
+    color = "Metoda nienumeryczna"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "top",
+    strip.text = element_text(face = "bold"),
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+```
+
+**Model KNN – zbiór danych heart** 
+
+Dla metody najbliższych sąsiadów, wykorzystywanie odsetka czy KNN dla zmiennych kategorycznych nie różniło się tak znacząco jak w zestawie danych *stroke*. Wszystkie kombinacje przyniosły relatywnie wysokie wartości metryk, widać zdecydowany wzrost w porównaniu do zbioru *stroke*. Najlepszymi były kombinacje mediany i KNN oraz KNN i odsetka, dla obu kombinacji wartości metryk były wysokie - czułość ($> 0.85$), dokładność ($> 0.86$) i swoistość ($> 0.8$).  
+  
+**Regresja logistyczna – zbiór danych heart** 
+
+Najlepsze wartości metryk opisujących jakoś predykcji dla regresji logistycznej uzyskano bezwzględnie dla kombinacji KNN i odsetka, wartość niemal każdej z miar przekroczyła $0.9$. Kombinacja mediany i odsetka również dała bardzo wysokie wartości czułości, dokładności i swoistości. Zdecydowanie najgorzej wypadło wypełnianie brakujących danych numerycznych średnią, a imputacja brakujących danych kategorycznych metodą najbliższych sąsiadów okazała się gorsza niż metoda odsetkowa.

@@ -1,0 +1,738 @@
+---
+title: "Modele drzewiaste"
+author: "Wiktor Wójcik"
+date: "2025-11-13"
+output: 
+  rmdformats::downcute:
+    toc_depth: 3
+    df_print: paged
+    code_folding: hide
+    dev: "svglite"
+    version: 5
+    bootswatch: flatly
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+knitr::opts_chunk$set(dev = 'svglite', dev.args = list(bg = "transparent"))
+```
+```{css, echo=FALSE}
+h1 {
+  text-align: center;
+}
+
+h4 {
+  text-align: right;
+}
+
+:root, body, * {
+  scrollbar-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent)
+    var(--page-background) !important;
+
+  scrollbar-width: thin !important;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--page-background);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent);
+
+  border-radius: 5px;
+  border: 2px solid var(--page-background);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--page-background);
+}
+```
+```{r, echo=FALSE}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(naniar)
+library(VIM)
+library(caret)
+library(randomForest)
+library(gbm)
+library(knitr)
+library(kableExtra)
+
+theme_dynamic <- function() {
+  theme_minimal(base_size = 12) +
+    theme(
+      plot.title = element_text(color = "gray50"),
+      axis.title = element_text(color = "gray50"),
+      axis.text = element_text(color = "gray50"),
+      axis.text.x = element_text(color = "gray50"),
+      strip.text = element_text(color = "gray50"),
+      plot.background = element_rect(fill = "transparent", color = NA),
+      panel.background = element_rect(fill = "transparent", color = NA),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_line(color = "gray50")
+    )
+}
+
+set.seed(123)
+
+stroke <- read.csv2("zaj3_Stroke.csv")
+
+zmienne_numeryczne <- c("age", "bmi", "avg_glucose_level")
+zmienne_binarne <- c("ever_married", "gender", "heart_disease", "hypertension", "Residence_type")
+zmienne_kategoryczne <- c("work_type", "smoking_status")
+zmienna_predykowana <- c("stroke")
+
+stroke <- stroke %>%
+  mutate(across(all_of(zmienne_numeryczne),
+                ~ as.numeric(gsub(",", ".", .))))
+```
+
+# Braki danych
+
+Ponownie w zbiorze zaobserwowano braki danych dla zmiennych: *avg_glucose_level*, *bmi*, *heart_disease* oraz work_type. Poniżej zaprezentowano liczbę brakujących wartości dla każdej z wcześniej wymienionych zmiennych.
+
+```{r, dev='png', bg='transparent'}
+wartosci_brakujace_stroke <- miss_var_summary(stroke)
+
+ggplot(wartosci_brakujace_stroke, aes(x = variable, y = n_miss)) +
+  geom_col(fill = "lightblue") +
+  scale_y_continuous(limits = c(0, 100)) +
+  geom_text(aes(label = n_miss), color = "gray50", vjust = -0.5) +
+  labs(
+    x = "Zmienna",
+    y = "Liczba brakujących wartości",
+    title = "Brakujące wartości w zbiorze stroke"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+Podobnie jak w poprzednich opracowaniach, do uzupełniania braków w danych wykorzystano algorytm KNN – najbliższego sąsiada. W ten sposób uzupełniono wszystkie braki.
+
+```{r}
+zmienna_predykowana <- stroke$stroke
+
+stroke_uzupelnianie_knn <- stroke %>%
+  select(-stroke)
+
+uzupelnianie_knn <- function(x, zmienne_numeryczne, zmienne_binarne, zmienne_kategoryczne) {
+  x[zmienne_kategoryczne] <- lapply(x[zmienne_kategoryczne], as.factor)
+  x[zmienne_binarne] <- lapply(x[zmienne_binarne], as.factor)
+
+  sztuczne_zmienne <- dummyVars(~ ., data = x[zmienne_kategoryczne])
+  zakodowane_zmienne_kategoryczne <- predict(sztuczne_zmienne, newdata = x[zmienne_kategoryczne]) %>% as.data.frame()
+  
+  zakodowane_nazwy <- colnames(zakodowane_zmienne_kategoryczne)
+
+  standaryzacja_zmiennych_numerycznych <- scale(x[zmienne_numeryczne])
+  parametry_standaryzacji <- list(
+    center = attr(standaryzacja_zmiennych_numerycznych, "scaled:center"),
+    scale = attr(standaryzacja_zmiennych_numerycznych, "scaled:scale")
+  )
+
+  zestandaryzowany <- bind_cols(standaryzacja_zmiennych_numerycznych, x[zmienne_binarne], zakodowane_zmienne_kategoryczne)
+
+  uzupelniony_zestandaryzowany <- kNN(zestandaryzowany, k = 5)
+
+  uzupelniony <- uzupelniony_zestandaryzowany %>% select(!ends_with("_imp"))
+  
+  uzupelniony[zmienne_numeryczne] <- sweep(uzupelniony_zestandaryzowany[zmienne_numeryczne], 2, parametry_standaryzacji$scale, `*`)
+  uzupelniony[zmienne_numeryczne] <- sweep(uzupelniony[zmienne_numeryczne], 2, parametry_standaryzacji$center, `+`)
+  
+   zakodowane_po_knn <- uzupelniony[, zakodowane_nazwy, drop = FALSE]
+
+  for (zm in zmienne_kategoryczne) {
+    kolumny_zm <- grep(paste0("^", zm, "\\."), names(zakodowane_po_knn), value = TRUE)
+    max_idx <- max.col(zakodowane_po_knn[, kolumny_zm, drop = FALSE], ties.method = "first")
+  uzupelniony[[zm]] <- sub(paste0("^", zm, "\\."), "", kolumny_zm[max_idx])
+  }
+
+  uzupelniony <- uzupelniony %>% select(-all_of(zakodowane_nazwy))
+  
+  return(uzupelniony)
+}
+
+stroke <- uzupelnianie_knn(stroke_uzupelnianie_knn, zmienne_numeryczne, zmienne_binarne, zmienne_kategoryczne)
+stroke <- cbind(stroke, "stroke" = zmienna_predykowana)
+```
+
+```{r, dev='png', bg='transparent'}
+wartosci_brakujace_stroke_uzupelniony <- miss_var_summary(stroke)
+
+ggplot(wartosci_brakujace_stroke_uzupelniony, aes(x = variable, y = n_miss)) +
+  geom_col(fill = "lightblue") +
+  scale_y_continuous(limits = c(0, 100)) +
+  geom_text(aes(label = n_miss), color = "gray50", vjust = -0.5) +
+  labs(
+    x = "Zmienna",
+    y = "Liczba brakujących wartości",
+    title = "Brakujące wartości w zbiorze stroke"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+# Las losowy
+
+Mechanizm uczenia maszynowego będący rozwinięciem baggingu. Nie powtarza wad baggingu, w którym drzewa w lesie były ze sobą skorelowane, wprowadzając losowość. Na każdym etapie losowane są podzbiory zmiennych objaśniających. Lasy losowe w najmniejszym stopniu zależą od wybranych wartości parametrów. Cechują się dużą dokładnością, stabilnością, mniejszą korelacją między drzewami. Dodatkową zaletą algorytmy jest szybkość, są szybsze od baggingu. 
+
+W niniejszym opracowaniu sprawdzono wartości miar jakości klasyfikacji w kontekście kombinacji parametrów: liczby drzew (50,100,150,200), liczby zmiennych w podziale (3,4,5,6) i poziomu przycięcia (2,5,7,9).
+
+Wyniki uzyskane ze zbiorów treningowego i testowego zaprezentowano w poniższej tabeli.
+
+```{r}
+oblicz_metryki_las <- function(predykcje, realne, model, liczba_drzew, liczba_zmiennych, poziom_przyciecia, zbior) {
+  predykcje <- factor(predykcje, levels = c(0, 1))
+  realne <- factor(realne, levels = c(0, 1))
+  
+  macierz <- confusionMatrix(predykcje, realne, positive = "1")
+  
+  data.frame(
+    "Model" = model,
+    "Zbiór" = zbior,
+    "Liczba drzew" = liczba_drzew,
+    "Liczba zmiennych w podziale" = liczba_zmiennych,
+    "Poziom przycięcia" = poziom_przyciecia,
+    "Dokładność" = round(macierz$overall["Accuracy"], 3),
+    "Czułość" = round(macierz$byClass["Sensitivity"], 3),
+    "Swoistość" = round(macierz$byClass["Specificity"], 3)
+  )
+}
+
+stroke$stroke <- factor(stroke$stroke, levels = c(0, 1))
+
+indeksy <- createDataPartition(stroke$stroke, p = 0.8, list = FALSE)
+zbior_treningowy <- stroke[indeksy, ]
+zbior_testowy <- stroke[-indeksy, ]
+
+x_treningowe <- zbior_treningowy[, !(names(zbior_treningowy) %in% "stroke")]
+x_testowe  <- zbior_testowy[, !(names(zbior_testowy) %in% "stroke")]
+y_treningowe <- zbior_treningowy$stroke
+y_testowe  <- zbior_testowy$stroke
+
+liczby_drzew <- c(50, 100, 150, 200)
+liczby_zmiennych <- c(3, 4, 5, 6)
+poziomy_przyciecia <- c(2, 5, 7, 9)
+
+wyniki_las <- data.frame()
+
+for (liczba_drzew in liczby_drzew) {
+  for (liczba_zmiennych in liczby_zmiennych) {
+    for (poziom_przyciecia in poziomy_przyciecia) {
+      model_bagging <- randomForest(
+      stroke ~ .,
+      data = zbior_treningowy,
+      ntree = liczba_drzew,
+      maxnodes = poziom_przyciecia,
+      sampsize = floor(0.6 * nrow(zbior_treningowy)),
+      replace = TRUE,
+      mtry = liczba_zmiennych
+      )
+    
+      pred_train <- predict(model_bagging, newdata = zbior_treningowy, type = "class")
+      pred_test  <- predict(model_bagging, newdata = zbior_testowy, type = "class")
+    
+      wyniki_las <- rbind(
+        wyniki_las,
+        oblicz_metryki_las(pred_train, y_treningowe, "Las losowy", liczba_drzew, liczba_zmiennych, poziom_przyciecia, "Zbiór treningowy"),
+        oblicz_metryki_las(pred_test,  y_testowe,  "Las losowy", liczba_drzew, liczba_zmiennych, poziom_przyciecia, "Zbiór testowy")
+      )
+      
+    }
+  }
+}
+
+rownames(wyniki_las) <- NULL
+
+colnames(wyniki_las) <- c("Model", "Zbiór", "Liczba drzew", "Liczba zmiennych w podziale", "Poziom przycięcia", "Dokładność", "Czułość", "Swoistość")
+
+kable(wyniki_las,
+      caption = "<div style='text-align:center;'>Oceny skuteczności lasu losowego w zależności od wartości hiperparametrów</div>",
+      digits = 4,
+      align = 'c') %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE) 
+```
+
+# Boosting
+
+Jest to procedura podobna do baggingu, różniąca się faktem, iż model uczy się na błędach. Na losowej próbce ze zbioru budowany jest model, następnie na cały zbiorze uczącym testowana jest jakość klasyfikatora. Potem na podstawie trafności prognozy oznaczane są błędnie przewidziane obiekty. Ponownie losowane są dane do próby i budowany jest na nich klasyfikator. Kroki te są powtarzane wielokrotnie. Na końcu procedury dochodzi do głosowania. Algorytm uczy się dostosowywać do wielu różnych przypadków i z reguły osiąga lepsze wyniki.
+
+W tejże pracy, zbadano wartości miar opisujących jakość klasyfikacji przy zmianie wartości parametrów: liczby iteracji (50,100,150), parametrów złożoności (0.001,0.01,0.1) i poziomu przycięcia (2,5,7,9).
+
+Rezultaty pochodzące ze zbiorów treningowego i testowego przedstawiono w tabeli poniżej.
+
+```{r}
+oblicz_metryki_boosting <- function(predykcje, realne, model, liczba_iteracji, poziom_przyciecia, parametr_zlozonosci, zbior) {
+  predykcje <- factor(predykcje, levels = c(0, 1))
+  realne <- factor(realne, levels = c(0, 1))
+  
+  macierz <- confusionMatrix(as.factor(predykcje), as.factor(realne), positive = "1")
+  
+  data.frame(
+    "Model" = model,
+    "Zbiór" = zbior,
+    "Liczba iteracji" = liczba_iteracji,
+    "Poziom przycięcia" = poziom_przyciecia,
+    "Parametr złożoności" = parametr_zlozonosci,
+    "Dokładność" = round(macierz$overall["Accuracy"], 3),
+    "Czułość" = round(macierz$byClass["Sensitivity"], 3),
+    "Swoistość" = round(macierz$byClass["Specificity"], 3)
+  )
+}
+
+liczby_iteracji <- c(50, 100, 150)
+parametry_zlozonosci <- c(0.001, 0.01, 0.1)
+
+zbior_treningowy <- zbior_treningowy %>%
+  mutate(across(all_of(c(zmienne_binarne, zmienne_kategoryczne)), as.factor))
+
+zbior_testowy <- zbior_testowy %>%
+  mutate(across(all_of(c(zmienne_binarne, zmienne_kategoryczne)), as.factor))
+
+zbior_treningowy$stroke <- as.numeric(as.character(zbior_treningowy$stroke))
+zbior_testowy$stroke    <- as.numeric(as.character(zbior_testowy$stroke))
+
+wyniki_boosting <- data.frame()
+
+for (liczba_iteracji in liczby_iteracji) {
+  for (parametr_zlozonosci in parametry_zlozonosci) {
+    for (poziom_przyciecia in poziomy_przyciecia) {
+
+      model_boosting <- gbm(
+          formula = stroke ~ ., 
+          data = zbior_treningowy,
+          distribution = "bernoulli",
+          n.trees = liczba_iteracji,
+          interaction.depth = poziom_przyciecia,
+          shrinkage = parametr_zlozonosci,
+          verbose = FALSE
+        )
+      
+      pred_train <- predict(model_boosting, newdata = x_treningowe, n.trees = liczba_iteracji, type = "response")
+      pred_test  <- predict(model_boosting, newdata = x_testowe, n.trees = liczba_iteracji, type = "response")
+
+      pred_train <- ifelse(pred_train > 0.5, 1, 0)
+      pred_test  <- ifelse(pred_test > 0.5, 1, 0)
+      
+      
+      wyniki_boosting <- rbind(
+        wyniki_boosting,
+        oblicz_metryki_boosting(pred_train, y_treningowe, "Boosting", liczba_iteracji, poziom_przyciecia, parametr_zlozonosci, "Zbiór treningowy"),
+        oblicz_metryki_boosting(pred_test,  y_testowe,  "Boosting", liczba_iteracji, poziom_przyciecia, parametr_zlozonosci, "Zbiór testowy")
+      )
+    }
+  }
+}
+
+rownames(wyniki_boosting) <- NULL
+
+colnames(wyniki_boosting) <- c(
+  "Model", "Zbiór", "Liczba iteracji", "Poziom przycięcia", 
+  "Parametr złożoności", "Dokładność", "Czułość", "Swoistość"
+)
+
+kable(
+  wyniki_boosting,
+  caption = "<div style='text-align:center;'>Oceny skuteczności boostingu w zależności od wartości hiperparametrów</div>",
+  digits = 4,
+  align = 'c'
+) %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE) 
+```
+
+
+# Podsumowanie
+
+## Las losowy
+
+Za najlepszy model uznano ten, dla którego wartość czułości była najwyższa, z powodu pracy na danych medycznych, których celem jest wykrycie potencjalnej choroby, w tym przypadku udaru. Wartość wskaźnika wyniosła 0.95, przy czym relatywnie niską wartość przyjęła wartość swoistości (0.55). 
+
+Model wraz z parametrami przedstawiono poniżej.
+
+```{r}
+zbior_treningowy$stroke <- as.factor(ifelse(zbior_treningowy$stroke == 1, "Yes", "No"))
+zbior_testowy$stroke    <- as.factor(ifelse(zbior_testowy$stroke == 1, "Yes", "No"))
+
+najlepszy_las <- wyniki_las %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  arrange(desc(Czułość)) %>%
+  mutate(across(c("Dokładność", "Czułość", "Swoistość"), ~ sprintf("%.3f", .))) %>%
+  slice(1)
+
+najlepsza_liczba_drzew <- as.numeric(najlepszy_las$`Liczba drzew`)
+najlepsza_liczba_zmiennych  <- as.numeric(najlepszy_las$`Liczba zmiennych w podziale`)
+najlepszy_poziom_przyciecia <- as.numeric(najlepszy_las$`Poziom przycięcia`)
+
+najlepszy_model_lasu <- randomForest(
+      stroke ~ .,
+      data = zbior_treningowy,
+      ntree = najlepsza_liczba_drzew,
+      maxnodes = najlepszy_poziom_przyciecia,
+      sampsize = floor(0.6 * nrow(zbior_treningowy)),
+      replace = TRUE,
+      mtry = najlepsza_liczba_zmiennych
+      )
+
+kable(najlepszy_las,
+      caption = "<div style='text-align:center;'>Najlepszy model lasu losowego pod względem czułości na zbiorze testowym</div>",
+      digits = 4,
+      align = 'c',
+      format = "html")
+```
+
+Na poniższym wykresie ukazano ważność zmiennych w powyższym, najlepszym modelu, z użyciem indeksu Giniego.
+
+```{r}
+waznosc_zmiennych <- data.frame(
+  Zmienna = rownames(importance(najlepszy_model_lasu)),
+  importance(najlepszy_model_lasu)
+) %>%
+  arrange(desc(MeanDecreaseGini))
+
+ggplot(waznosc_zmiennych, aes(x = reorder(Zmienna, MeanDecreaseGini), y = MeanDecreaseGini)) +
+  geom_bar(stat = "identity", fill = "lightblue") +
+  coord_flip() +
+  labs(
+    title = "Ważność zmiennych w najlepszym modelu lasu losowego",
+    x = "Zmienna",
+    y = "Średni spadek indeksu Giniego"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5),
+  )
+```
+
+Najważniejszą zmienną była opisująca wiek, co koresponduje niejako z poprzednim projektem, w którym decydującą zmienną dla prostych drzew decyzyjnych był właśnie wiek. Dalej istotnymi zmiennymi były te informujące o tym czy osoba była w związku małżeńskim, stosunek do palenia (zmienne kategoryczne) oraz zmienne liczbowe wskaźnik BMI i średni poziom glukozy. Najmniej ważną zmienną była ta opisujące płeć jak i miejsce zamieszkania.
+
+Na wykresach poniżej zbadano zmiany parametrów na wartości miar jakości klasyfikacji.
+
+```{r}
+wyniki_long <- wyniki_las %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  pivot_longer(
+    cols = c(Dokładność, Czułość, Swoistość),
+    names_to = "Metryka",
+    values_to = "Wartość"
+  ) %>%
+  mutate(Metryka = factor(Metryka, levels = c("Dokładność", "Czułość", "Swoistość")))
+
+wyniki_long %>%
+  group_by(`Liczba drzew`, Metryka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Liczba drzew`,
+    y = Wartość,
+    color = factor(Metryka)
+  )) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Metryka), linewidth = 1) +
+  labs(
+    title = "Wpływ liczby drzew na miary oceny klasyfikacji lasu losowego",
+    x = "Liczba drzew",
+    y = "Średnia wartość",
+    color = "Miara oceny"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+
+wyniki_long %>%
+  group_by(`Liczba zmiennych w podziale`, Metryka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Liczba zmiennych w podziale`,
+    y = Wartość,
+    color = factor(Metryka)
+  )) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Metryka), linewidth = 1) +
+  labs(
+    title = "Wpływ liczby zmiennych w podziale na miary oceny klasyfikacji lasu losowego",
+    x = "Liczba zmiennych w podziale",
+    y = "Średnia wartość",
+    color = "Miara oceny"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+
+wyniki_long %>%
+  group_by(`Poziom przycięcia`, Metryka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Poziom przycięcia`,
+    y = Wartość,
+    color = factor(Metryka)
+  )) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Metryka), linewidth = 1) +
+  labs(
+    title = "Wpływ poziomu przycięcia na miary oceny klasyfikacji lasu losowego",
+    x = "Poziom przycięcia",
+    y = "Średnia wartość",
+    color = "Miara oceny"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+
+```
+
+W przypadku zwiększania liczby drzew w lesie, dla każdego badanego wskaźnika nie zaobserwowano wyraźnej poprawy ani pogorszenia, zaobserwowano niemalże stałe wartości miar niezależnie od gęstości lasu.
+
+Podobnie sytuacja miała się w przypadku wyboru liczby zmiennych dla modelu, trudno mówić o trendzie wzrostowym lub malejącym. Ponownie wartości są niemal stałe.
+
+Dla najkrótszych drzew, swoistość przyjmowała najniższą wartość, a czułość najwyższą. Wraz ze zwiększaniem poziomu przycięcia, wartość tej pierwszej rosła, a drugiej malała. Dokładność pozostała niezmienna, niejako niezależna od tego parametru.
+
+## Boosting
+
+Podobnie jak dla lasu losowego, za najlepszy model potraktowano ten, dla którego wartość czułości była najwyższa, z powodu kontekstu danych. Jej wartość wyniosła 0.875, a swoistość przyjęła wartość 0.625.
+
+Model wraz z parametrami przedstawiono poniżej.
+
+```{r}
+zbior_treningowy$stroke <- as.numeric(ifelse(zbior_treningowy$stroke == "Yes", 1, 0))
+zbior_testowy$stroke <- as.numeric(ifelse(zbior_testowy$stroke == "Yes", 1, 0))
+
+najlepszy_boosting <- wyniki_boosting %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  arrange(desc(Czułość)) %>%
+  mutate(across(c("Dokładność", "Czułość", "Swoistość"), ~ sprintf("%.3f", .))) %>%
+  slice(1)
+
+kable(
+  najlepszy_boosting,
+  caption = "<div style='text-align:center;'>Najlepszy model boostingu pod względem czułości na zbiorze testowym</div>",
+  digits = 4,
+  align = 'c',
+  format = "html"
+)
+
+najlepsza_liczba_iteracji_boost <- as.numeric(najlepszy_boosting$`Liczba iteracji`)
+najlepszy_poziom_przyciecia_boost <- as.numeric(najlepszy_boosting$`Poziom przycięcia`)
+najlepszy_parametr_zlozonosci_boost <- as.numeric(najlepszy_boosting$`Parametr złożoności`)
+
+zbior_treningowy$stroke <- as.numeric(as.character(zbior_treningowy$stroke))
+zbior_testowy$stroke    <- as.numeric(as.character(zbior_testowy$stroke))
+
+najlepszy_model_boosting <- gbm(
+          formula = stroke ~ ., 
+          data = zbior_treningowy,
+          distribution = "bernoulli",
+          n.trees = najlepsza_liczba_iteracji_boost,
+          interaction.depth = najlepszy_poziom_przyciecia_boost,
+          shrinkage = najlepszy_parametr_zlozonosci_boost,
+          verbose = FALSE
+        )
+
+importance_df <- summary(
+  najlepszy_model_boosting,
+  plotit = FALSE
+) %>%
+  as.data.frame() %>%
+  rename(
+    Zmienna = var,
+    Waznosc = rel.inf
+  )
+```
+
+Na poniższym wykresie ukazano ważność zmiennych w powyższym, najlepszym modelu, z użyciem indeksu Giniego.
+
+```{r}
+ggplot(importance_df, aes(x = reorder(Zmienna, Waznosc), y = Waznosc)) +
+  geom_col(fill = "lightblue") +
+  coord_flip() +
+  labs(
+    title = "Ważność zmiennych w najlepszym modelu GBM",
+    x = "Zmienna",
+    y = "Względna ważność (%)"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10)
+  )
+```
+
+Ponownie najważniejszą zmienną okazała się ta opsiująca wiek, a jej wartośc stanowiła conajmniej stukrotność każdej innej zmiennej z osobna. Można powiedzieć, że była praktycznie jedynym determinantem tego czy osoba dostanie udaru.
+
+Na poniższych wykresach przedstawiono wpływ zmiany parametrów na wartości miar jakości klasyfikacji.
+
+```{r}
+wyniki_boosting_long <- wyniki_boosting %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  pivot_longer(
+    cols = c(Dokładność, Czułość, Swoistość),
+    names_to = "Metryka",
+    values_to = "Wartość"
+  ) %>%
+  mutate(Metryka = factor(Metryka, levels = c("Dokładność", "Czułość", "Swoistość")))
+
+wyniki_boosting_long %>%
+  group_by(`Liczba iteracji`, Metryka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(x = `Liczba iteracji`, y = Wartość, color = Metryka)) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Metryka), linewidth = 1) +
+  labs(
+    title = "Wpływ liczby iteracji na miary oceny klasyfikacji boostingu",
+    x = "Liczba iteracji",
+    y = "Średnia wartość",
+    color = "Miara oceny"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+
+wyniki_boosting_long %>%
+  group_by(`Poziom przycięcia`, Metryka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(x = `Poziom przycięcia`, y = Wartość, color = Metryka)) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Metryka), linewidth = 1) +
+  labs(
+    title = "Wpływ poziomu przycięcia na miary oceny klasyfikacji boostingu",
+    x = "Poziom przycięcia",
+    y = "Średnia wartość",
+    color = "Miara oceny"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+
+wyniki_boosting_long %>%
+  group_by(`Parametr złożoności`, Metryka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(x = `Parametr złożoności`, y = Wartość, color = Metryka)) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Metryka), linewidth = 1) +
+  labs(
+    title = "Wpływ parametru złożoności na miary oceny klasyfikacji boostingu",
+    x = "Parametr złożoności",
+    y = "Średnia wartość",
+    color = "Miara oceny"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+```
+
+Liczba iteracji analogicznie do liczby drzew w lesie nie wpływa znacząco żadną z miar klasyfikacji. Można zauważyć nieznaczny spadek wartości dokładności i czułości, podczas gdy swoistość pozostaje niezmienna.
+
+Podobnie jak dla lasu losowego, najwyższe wartości miar klasyfikacji zaobserwowano dla najkrótszych drzew. Im drzewo wyższe tym wartości owych miar nieznacznie spadały
+
+W miarę zwiększania wartości parametru zlożoności, dla wartości niemal każdej z miar zanotowno spadek. Dla wartości parametru wynoszącej 0.001 zaobserwowno najwyższe wartości miar jakości klasyfikacji.
+
+## Porównanie
+
+Na koniec, dokonano porównania skuteczności modeli związanych z tworzeniem lasu. Zestawiono średnie miary jakości klasyfikacji dla prostych drzew decyzyjnych, baggingu, boostingu i lasu losowego, dla zbiorów trenginowego i uczącego.
+
+
+```{r}
+porownanie <- bind_rows(wyniki_las, wyniki_boosting)
+
+srednie_metryki <- porownanie %>%
+  group_by(Model, Zbiór) %>%
+  summarise(
+    "Średnia dokładność" = round(mean(Dokładność, na.rm = TRUE), 3),
+    "Średnia czułość" = round(mean(Czułość, na.rm = TRUE), 3),
+    "Średnia swoistość" = round(mean(Swoistość, na.rm = TRUE), 3)
+  ) %>%
+  ungroup()
+
+drzewo_treningowy <- data.frame(
+  Model = "Drzewo decyzyjne",
+  Zbiór = "Zbiór treningowy",
+  `Średnia dokładność` = 0.810,
+  `Średnia czułość` = 0.879,
+  `Średnia swoistość` = 0.740
+)
+
+bagging_treningowy <- data.frame(
+  Model = "Bagging",
+  Zbiór = "Zbiór treningowy",
+  `Średnia dokładność` = 0.975,
+  `Średnia czułość` = 0.979,
+  `Średnia swoistość` = 0.971
+)
+
+drzewo_testowy <- data.frame(
+  Model = "Drzewo decyzyjne",
+  Zbiór = "Zbiór testowy",
+  `Średnia dokładność` = 0.754,
+  `Średnia czułość` = 0.867,
+  `Średnia swoistość` = 0.640
+)
+
+bagging_testowy <- data.frame(
+  Model = "Bagging",
+  Zbiór = "Zbiór testowy",
+  `Średnia dokładność` = 0.749,
+  `Średnia czułość` = 0.839,
+  `Średnia swoistość` = 0.659
+)
+
+names(bagging_treningowy) <- names(srednie_metryki)
+names(drzewo_treningowy)  <- names(srednie_metryki)
+names(bagging_testowy) <- names(srednie_metryki)
+names(drzewo_testowy)  <- names(srednie_metryki)
+
+
+srednie_treningowy <- bind_rows(drzewo_treningowy, bagging_treningowy, srednie_metryki %>% filter(Zbiór == "Zbiór treningowy")) 
+srednie_testowy <- bind_rows(drzewo_testowy, bagging_testowy, srednie_metryki %>% filter(Zbiór == "Zbiór testowy")) 
+
+kable( srednie_treningowy %>% select(-Zbiór), caption = "<div style='text-align:center;'>Porównanie skuteczności modeli dla zbioru treningowego</div>", digits = 3, align = "lccc", format = "html") 
+
+kable( srednie_testowy %>% select(-Zbiór), caption = "<div style='text-align:center;'>Porównanie skuteczności modeli dla zbioru testowego</div>", digits = 3, align = "lccc", format = "html")
+
+```
+
+Dla zbioru treningowego najlepsza okazała się metoda baggingu, tam właśnie zaobserwowano najwyższe wartości wskaźników. Jednakże tak wysokie wartości mogą wskazywać na przeuczenie modelu, czyli zbytnie dopasowanie do danych. Drugą najlepszą skuteczność otrzymano po zastosowaniu boostingu i lasu losowego (jednakże to dla boostingu wartość czułości była nieznacznie wyższa).
+
+Na zbiorze testowym, wartości wskaźników były co jasne niższe niż na zbiorze treningowym. Najwyższą wartość czułości otrzymano z metody lasu losowego, wynoszącą 0.89, a także najwyższą dokładność wynoszącą 0.754. Mimo to wartość swoistości była najniższa ze wszystkich zastosowanych metod. Pozostałe techniki wypadły bardzo podobnie względem siebie, a różnice pomiędzy nimi były niemal marginalne.
