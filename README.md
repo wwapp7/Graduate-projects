@@ -7,6 +7,7 @@ The repository collects course projects from the Master's programme and will be 
 ## Contents
 
 - [🤖 Machine Learning](#-machine-learning)
+- [🐍 Python Programming](#-python-programming)
 
 ## 🤖 Machine Learning
 
@@ -23,19 +24,29 @@ Course: [Machine learning](./Machine%20learning/) (*Uczenie maszynowe*), October
 | [Class imbalance and sampling methods](./Machine%20learning/Projekt%207%20-%20Por%C3%B3wnanie%20metod%20resamplingu/) | KNN, undersampling, oversampling | R, R Markdown | [HTML](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%207%20-%20Por%C3%B3wnanie%20metod%20resamplingu/Projekt-7-Porownanie-metod-resamplingu.html) |
 | [Predicting home wins in La Liga](./Machine%20learning/Projekt%20zaliczeniowy%20-%20Predykcja%20wygranej%20gospodarzy%20w%20La%20Liga/) | decision tree, random forest, logistic regression, KNN, PDP, ceteris paribus, SHAP | R, R Markdown | [HTML](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%20zaliczeniowy%20-%20Predykcja%20wygranej%20gospodarzy%20w%20La%20Liga/Projekt-zaliczeniowy-Predykcja-wygranych-gospodarzy-w-La-Liga.html) |
 
+## 🐍 Python Programming
+
+Course: [Advanced Python programming](./Advanced%20Python%20programming/) (*Zaawansowane programowanie w języku Python*), January 2026
+
+| Project | Description | Tech | Authors |
+|---|---|---|---|
+| [Football data analysis app](./Advanced%20Python%20programming/Projekt%20zaliczeniowy/) | Object-oriented Streamlit dashboard for the top five European leagues (seasons 2005/06 – 2025/26): league and team results, match statistics and simulation of betting strategies on Bet365 odds, with data downloaded live from Football-Data and 16 unit tests | Python, pandas, Streamlit, Altair, pytest | W. Kantor, W. Wójcik |
+
 ## Tech stack
 
 | Area | Tools |
 |---|---|
-| Languages | R |
+| Languages | R, Python |
 | Reports | R Markdown (HTML with `rmdformats`), ggplot2, kableExtra |
 | Machine learning | caret, class, kknn, e1071, rpart, randomForest, gbm, pROC |
 | Model interpretation | DALEX, ingredients |
+| Python | pandas, Streamlit, Altair, pytest |
 
 ## Notes
 
 - Reports are written in **Polish**. READMEs are in English.
 - **HTML** reports open directly in the browser through GitHub Pages.
+- The app interfaces are in **Polish**.
 
 ## Licensing and Data Sources
 
