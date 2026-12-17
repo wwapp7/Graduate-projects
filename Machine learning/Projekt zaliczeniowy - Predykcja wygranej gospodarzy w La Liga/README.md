@@ -1,6 +1,6 @@
 # Machine Learning – final project: predicting home wins in La Liga
 
-[View the full interactive HTML report](https://wwapp7.github.io/Machine-learning/Projekt%20zaliczeniowy%20-%20Predykcja%20wygranej%20gospodarzy%20w%20La%20Liga/Projekt-zaliczeniowy-Predykcja-wygranych-gospodarzy-w-La-Liga.html)
+[View the full interactive HTML report](Projekt-zaliczeniowy-Predykcja-wygranych-gospodarzy-w-La-Liga.html)
 
 The final project for the *Machine Learning* course. It checks whether machine learning can predict if the **home team wins** a football match in the Spanish **Primera División**, a question relevant to sports betting. Four classifiers are compared, and the best one is explained with model interpretation methods.
 
