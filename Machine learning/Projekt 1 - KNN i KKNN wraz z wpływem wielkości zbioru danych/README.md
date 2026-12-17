@@ -1,12 +1,17 @@
-# Project 1: Machine Learning – k-nearest neighbors (KNN and weighted KKNN) and the impact of dataset size
+# Project 1: k-nearest neighbors (KNN and weighted KKNN) and the impact of dataset size
 
-[View the full interactive HTML report](https://wwapp7.github.io/Machine-learning/Projekt%201%20-%20KNN%20i%20KKNN%20wraz%20z%20wp%C5%82ywem%20wielkos%CC%81ci%20zbioru%20danych/Projekt-1-KNN-i-KKNN-wraz-z-wplywem-wielkosci-zbioru-danych.html)
+[View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%201%20-%20KNN%20i%20KKNN%20wraz%20z%20wp%C5%82ywem%20wielkos%CC%81ci%20zbioru%20danych/Projekt-1-KNN-i-KKNN-wraz-z-wplywem-wielkosci-zbioru-danych.html)
 
-A project for the *Machine Learning* course. It builds **k-nearest neighbors (KNN)** classifiers and their weighted variant, **KKNN**. It examines how the number of neighbors `k` and the **size of the dataset** affect classification quality.
+A machine learning project in R Markdown. It builds **k-nearest neighbors (KNN)** classifiers and their weighted variant, **KKNN**. It examines how the number of neighbors `k` and the **size of the dataset** affect classification quality.
 
-## Data
+The report is written in Polish.
 
-The project uses the **stroke** dataset (Stroke Prediction Dataset). It contains information about patients' health factors, such as age, BMI, average glucose level, hypertension, heart disease and smoking status. The target variable `stroke` indicates whether the person has had a stroke. The positive class makes up only about 5% of the observations, so the dataset is highly imbalanced.
+## Key findings
+
+- Because of the strong class imbalance, both methods reached high accuracy and specificity, but very low sensitivity. They rarely detected strokes.
+- The highest test-set sensitivity came from KKNN with `k = 1` on the full dataset, but it was still unacceptably low.
+- Dataset size had no clear effect on the results. For larger `k`, there was a slight upward trend with more data, but it was not consistent.
+- Means and standard deviations of the training and test sets were very similar, so standardizing them separately was justified.
 
 ## Project scope
 
@@ -31,17 +36,53 @@ The project uses the **stroke** dataset (Stroke Prediction Dataset). It contains
    - plots showing how dataset size affects each measure for every `k`,
    - answers to theoretical questions about data splitting, quality measures, KNN and KKNN.
 
-## Key findings
+## Data Sources and Licensing
 
-- Because of the strong class imbalance, both methods reached high accuracy and specificity, but very low sensitivity. They rarely detected strokes.
-- The highest test-set sensitivity came from KKNN with `k = 1` on the full dataset, but it was still unacceptably low.
-- Dataset size had no clear effect on the results. For larger `k`, there was a slight upward trend with more data, but it was not consistent.
-- Means and standard deviations of the training and test sets were very similar, so standardizing them separately was justified.
+The project uses the [Stroke Prediction Dataset](https://www.kaggle.com/datasets/fedesoriano/stroke-prediction-dataset), published on Kaggle by fedesoriano.
 
-## Technologies
+- **Observations:** 5,110 patients
+- **Target variable:** `stroke` (1 – the patient has had a stroke)
+- **Data file expected by the report:** `stroke.csv`
 
-R, R Markdown and the packages: `dplyr`, `tidyr`, `ggplot2`, `patchwork`, `caret`, `class`, `kknn`, `VIM`, `naniar`, `e1071`, `knitr`, `kableExtra`, `rmdformats`, `svglite`.
+The dataset contains information about patients' health factors, such as age, BMI, average glucose level, hypertension, heart disease and smoking status. The positive class makes up only about 5% of the observations, so the dataset is highly imbalanced.
 
-## Authors
+The dataset is not redistributed within this repository due to unconfirmed redistribution rights.
+
+To reproduce the report, download `healthcare-dataset-stroke-data.csv` from Kaggle and convert it to the format used in the report (semicolon-separated, without the `id` column, missing BMI values as `NA`):
+
+```r
+d <- read.csv("healthcare-dataset-stroke-data.csv", na.strings = "N/A")
+d$id <- NULL
+write.table(d, "stroke.csv", sep = ";", row.names = FALSE, quote = FALSE)
+```
+
+Place `stroke.csv` next to the `.Rmd` file.
+
+**Attribution:** fedesoriano, Stroke Prediction Dataset, Kaggle.
+Own calculations and visualisations based on these data.
+
+## Running the report
+
+Install the required packages:
+
+```r
+install.packages(c("caret", "class", "dplyr", "e1071", "ggplot2", "kableExtra",
+                   "kknn", "knitr", "naniar", "patchwork", "rmarkdown",
+                   "rmdformats", "svglite", "tidyr", "VIM"))
+```
+
+Prepare the data file as described in [Data Sources and Licensing](#data-sources-and-licensing) and place it next to `Projekt-1-KNN-i-KKNN-wraz-z-wplywem-wielkosci-zbioru-danych.Rmd`. Then open the file in RStudio and click **Knit**, or run:
+
+```r
+rmarkdown::render("Projekt-1-KNN-i-KKNN-wraz-z-wplywem-wielkosci-zbioru-danych.Rmd")
+```
+
+The rendered report is an HTML page with a light and dark mode, collapsible code and a table of contents.
+
+## Course
+
+Machine learning (Uczenie maszynowe), AGH University of Krakow, Faculty of Management, October 2025
+
+## Author
 
 Wiktor Wójcik

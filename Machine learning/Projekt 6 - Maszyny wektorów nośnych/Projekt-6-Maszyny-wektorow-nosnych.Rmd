@@ -1,0 +1,849 @@
+---
+title: "Maszyny wektorów nośnych"
+author: "Wiktor Wójcik"
+date: "2025-11-27"
+output: 
+  rmdformats::downcute:
+    toc_depth: 3
+    df_print: paged
+    code_folding: hide
+    dev: "svglite"
+    version: 5
+    bootswatch: flatly
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+knitr::opts_chunk$set(dev = 'svglite', dev.args = list(bg = "transparent"))
+```
+```{css, echo=FALSE}
+h1 {
+  text-align: center;
+}
+
+h4 {
+  text-align: right;
+}
+
+:root, body, * {
+  scrollbar-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent)
+    var(--page-background) !important;
+
+  scrollbar-width: thin !important;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--page-background);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent);
+
+  border-radius: 5px;
+  border: 2px solid var(--page-background);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--page-background);
+}
+```
+```{r, echo=FALSE}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(naniar)
+library(VIM)
+library(e1071)
+library(caret)
+library(class)
+library(knitr)
+library(kableExtra)
+
+theme_dynamic <- function() {
+  theme_minimal(base_size = 12) +
+    theme(
+      plot.title = element_text(color = "gray50"),
+      axis.title = element_text(color = "gray50"),
+      axis.text = element_text(color = "gray50"),
+      axis.text.x = element_text(color = "gray50"),
+      strip.text = element_text(color = "gray50"),
+      plot.background = element_rect(fill = "transparent", color = NA),
+      panel.background = element_rect(fill = "transparent", color = NA),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_line(color = "gray50")
+    )
+}
+
+set.seed(123)
+
+stroke <- read.csv2("zaj3_Stroke.csv")
+
+zmienne_numeryczne <- c("age", "bmi", "avg_glucose_level")
+zmienne_binarne <- c("ever_married", "gender", "heart_disease", "hypertension", "Residence_type")
+zmienne_kategoryczne <- c("work_type", "smoking_status")
+zmienna_predykowana <- c("stroke")
+
+stroke <- stroke %>%
+  mutate(across(all_of(zmienne_numeryczne),
+                ~ as.numeric(gsub(",", ".", .))))
+```
+
+# Braki danych
+
+Ponownie w zbiorze zaobserwowano braki danych dla zmiennych: *avg_glucose_level*, *bmi*, *heart_disease* oraz work_type. Poniżej zaprezentowano liczbę brakujących wartości dla każdej z wcześniej wymienionych zmiennych.
+
+```{r, dev='png', bg='transparent'}
+wartosci_brakujace_stroke <- miss_var_summary(stroke)
+
+ggplot(wartosci_brakujace_stroke, aes(x = variable, y = n_miss)) +
+  geom_col(fill = "lightblue") +
+  scale_y_continuous(limits = c(0, 100)) +
+  geom_text(aes(label = n_miss), color = "gray50", vjust = -0.5) +
+  labs(
+    x = "Zmienna",
+    y = "Liczba brakujących wartości",
+    title = "Brakujące wartości w zbiorze stroke"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+Podobnie jak w poprzednich opracowaniach, do uzupełniania braków w danych wykorzystano algorytm KNN – najbliższego sąsiada. W ten sposób uzupełniono wszystkie braki.
+
+```{r}
+zmienna_predykowana <- stroke$stroke
+
+stroke_uzupelnianie_knn <- stroke %>%
+  select(-stroke)
+
+uzupelnianie_knn <- function(x, zmienne_numeryczne, zmienne_binarne, zmienne_kategoryczne) {
+  x[zmienne_kategoryczne] <- lapply(x[zmienne_kategoryczne], as.factor)
+  x[zmienne_binarne] <- lapply(x[zmienne_binarne], as.factor)
+
+  sztuczne_zmienne <- dummyVars(~ ., data = x[zmienne_kategoryczne])
+  zakodowane_zmienne_kategoryczne <- predict(sztuczne_zmienne, newdata = x[zmienne_kategoryczne]) %>% as.data.frame()
+  
+  zakodowane_nazwy <- colnames(zakodowane_zmienne_kategoryczne)
+
+  standaryzacja_zmiennych_numerycznych <- scale(x[zmienne_numeryczne])
+  parametry_standaryzacji <- list(
+    center = attr(standaryzacja_zmiennych_numerycznych, "scaled:center"),
+    scale = attr(standaryzacja_zmiennych_numerycznych, "scaled:scale")
+  )
+
+  zestandaryzowany <- bind_cols(standaryzacja_zmiennych_numerycznych, x[zmienne_binarne], zakodowane_zmienne_kategoryczne)
+
+  uzupelniony_zestandaryzowany <- kNN(zestandaryzowany, k = 5)
+
+  uzupelniony <- uzupelniony_zestandaryzowany %>% select(!ends_with("_imp"))
+  
+  uzupelniony[zmienne_numeryczne] <- sweep(uzupelniony_zestandaryzowany[zmienne_numeryczne], 2, parametry_standaryzacji$scale, `*`)
+  uzupelniony[zmienne_numeryczne] <- sweep(uzupelniony[zmienne_numeryczne], 2, parametry_standaryzacji$center, `+`)
+  
+   zakodowane_po_knn <- uzupelniony[, zakodowane_nazwy, drop = FALSE]
+
+  for (zm in zmienne_kategoryczne) {
+    kolumny_zm <- grep(paste0("^", zm, "\\."), names(zakodowane_po_knn), value = TRUE)
+    max_idx <- max.col(zakodowane_po_knn[, kolumny_zm, drop = FALSE], ties.method = "first")
+  uzupelniony[[zm]] <- sub(paste0("^", zm, "\\."), "", kolumny_zm[max_idx])
+  }
+
+  uzupelniony <- uzupelniony %>% select(-all_of(zakodowane_nazwy))
+  
+  return(uzupelniony)
+}
+
+stroke <- uzupelnianie_knn(stroke_uzupelnianie_knn, zmienne_numeryczne, zmienne_binarne, zmienne_kategoryczne)
+stroke <- cbind(stroke, "stroke" = zmienna_predykowana)
+```
+
+```{r, dev='png', bg='transparent'}
+wartosci_brakujace_stroke_uzupelniony <- miss_var_summary(stroke)
+
+ggplot(wartosci_brakujace_stroke_uzupelniony, aes(x = variable, y = n_miss)) +
+  geom_col(fill = "lightblue") +
+  scale_y_continuous(limits = c(0, 100)) +
+  geom_text(aes(label = n_miss), color = "gray50", vjust = -0.5) +
+  labs(
+    x = "Zmienna",
+    y = "Liczba brakujących wartości",
+    title = "Brakujące wartości w zbiorze stroke"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+# Maszyna wektorów nośnych
+
+Maszyna wektorów nośnych (SVM) to metoda klasyfikacji mająca na celu wyznaczyć najszerszą granicę dyskryminacji spośród nieskończenie wielu możliwych. Algorytm dzieli przestrzeń decyzyjną poprzez tworzenie granic oddzielających obiekty o różnej przynależności klasowej. Celem działania jest znalezienie takiej granicy (hiperpłaszczyzny) pozwalającej na maksymalizację odległości pomiędzy najbliższymi obiektami obu klas, a samą granicą. Wektory nośne, to obiekty, znajdujące się najbliżej granicy klasyfikacji, wpływające w największym stopniu na jej położenie. Tylko owe obiekty mają wpływ na pozycję linii granicznej, pozostałe nie mają na jej pozycję żadnego wpływu. 
+W przypadku gdy danych nie da się podzielić liniowo, czyli zazwyczaj, wprowadza się funkcję jądra umożliwiającą przekształcanie oryginalnej przestrzeni do wyższych wymiarów, gdzie dane będą mogły stać się podzielne liniowo. 
+Najpopularniejsze funkcje jądra to:  
+
+- liniowe,  
+
+- wielomianowe,  
+
+- radialne.  
+
+W niniejszej pracy zostaną omówione wszystkie wymienione. Dla każdego jądra wartości parametru regularyzacji wyniosły (0.1,1,10,100). Zadaniem parametru jest kontrola równowagi pomiędzy marginesem i liczbą błędnie klasyfikowanych obiektów. Wyższa wartość skutkuje bardziej surową klasyfikacją i mniejszym marginesem. Niższa wartość pozwala na większy margines przy jednoczesnym dopuszczaniu większej ilości błędnych klasyfikacji.  
+
+Wyżej wymienione typy jąder użyto do predykcji zmiennej objaśnianej a zbiorach treningowym i testowym, a następnie obliczono wartości miar jakości dopasowania modelu. 
+
+## One hot encoding
+
+Przed treningiem modeli maszyny wektorów nośnych potrzebna jest transormacja zmiennych kategorycznych za pomocą *one hot encodingu*, który polega na zmianie zmiennej kategoryczna zawierającej N poziomów na N zmiennych binarnych, przyjmujących wartość 1, jeśli zmienna należy do danej kategorii i 0, jeśli do niej nie należy.
+
+```{r}
+stroke[zmienne_kategoryczne] <- lapply(stroke[zmienne_kategoryczne], as.factor)
+stroke[zmienne_binarne] <- lapply(stroke[zmienne_binarne], as.factor)
+
+sztuczne_zmienne_kategoryczne <- dummyVars(~ ., data = stroke[zmienne_kategoryczne])
+zakodowane_zmienne_kategoryczne <- predict(sztuczne_zmienne_kategoryczne, newdata = stroke[zmienne_kategoryczne]) %>% as.data.frame()
+
+stroke <- stroke %>%
+  select(-all_of(zmienne_kategoryczne))
+
+stroke <- cbind(stroke, zakodowane_zmienne_kategoryczne)
+```
+
+## Jądro liniowe
+
+Jest to funkcja jądra postaci:
+
+$$K(x_i,x)=x^T x_t$$
+Mierzy podobieństwo za pomocą iloczynu skalarnego. Dobre dla liniowo separowalnych danych. Z racji prostoty, uczy się szybciej niż bardziej zaawansowane jądra. Granice, które tworzy, są wyraźne i łatwe w interpretacji.  
+
+Nie zawiera dodatkowych parametrów oprócz parametru regularyzacji, który występuje w każdym z wariantów jąder.  
+
+Wartości parametry regularcyzacji badane w pracy to:  
+
+$C$ - (0.1, 1, 10, 100). 
+
+
+```{r}
+oblicz_metryki_svm <- function(predykcje, realne, model, regularyzacja, zbior) {
+  predykcje <- factor(predykcje, levels = c(0, 1))
+  realne <- factor(realne, levels = c(0, 1))
+  
+  macierz <- confusionMatrix(predykcje, realne, positive = "1")
+  
+  data.frame(
+    "Model" = model,
+    "Zbiór" = zbior,
+    "Parametr regularyzacji" = regularyzacja,
+    "Dokładność" = round(macierz$overall["Accuracy"], 3),
+    "Czułość" = round(macierz$byClass["Sensitivity"], 3),
+    "Swoistość" = round(macierz$byClass["Specificity"], 3)
+  )
+}
+
+stroke$stroke <- factor(stroke$stroke, levels = c(0, 1))
+
+indeksy <- createDataPartition(stroke$stroke, p = 0.8, list = FALSE)
+zbior_treningowy <- stroke[indeksy, ]
+zbior_testowy    <- stroke[-indeksy, ]
+
+wyniki_svm_liniowe <- data.frame()
+regularyzacje <- c(0.1, 1, 10, 100)
+
+for (C in regularyzacje) {
+
+  model_liniowy <- svm(
+    stroke ~ .,
+    data = zbior_treningowy,
+    kernel = "linear",
+    cost = C,
+    probability = FALSE,
+    scale = TRUE
+  )
+  
+  pred_train <- predict(model_liniowy, zbior_treningowy)
+  pred_test  <- predict(model_liniowy, zbior_testowy)
+  
+  wyniki_svm_liniowe <- rbind(
+    wyniki_svm_liniowe,
+    oblicz_metryki_svm(pred_train, zbior_treningowy$stroke,
+                       "SVM (jądro liniowe)", C, "Zbiór treningowy"),
+    oblicz_metryki_svm(pred_test, zbior_testowy$stroke,    
+                       "SVM (jądro liniowe)", C, "Zbiór testowy")
+  )
+}
+
+rownames(wyniki_svm_liniowe) <- NULL
+
+colnames(wyniki_svm_liniowe) <- c("Model", "Zbiór", "Parametr regularyzacji", "Dokładność", "Czułość", "Swoistość")
+
+kable(
+  wyniki_svm_liniowe,
+  caption = "<div style='text-align:center;'>Oceny skuteczności SVM (jądro liniowe) dla różnych wartości parametru regularyzacji</div>",
+  digits = 4,
+  align = "c"
+) %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE)
+```
+
+## Jądro wielomianowe
+
+Ma ono postać:
+
+$$K(x_i,x)=(γx^T x_t+r )^p$$
+W której, uwzględnione są dodatkowo - parametr gamma określający wagę pojedynczych cech (wyższa wartość zwiększa czułość granicy decyzyjnej), stała w modelu, opisująca przesunięcie w przestrzeni i stopień wielomianu (im większy tym bardziej skomplikowane granice decyzyjne).   
+
+Wartości parametrów w niniejszym opracowaniu:  
+
+$γ$ – (0.01,0.05,0.1). 
+
+$r$ – (1,1.2,1.5). 
+
+$p$ – (3,4,5). 
+
+Jądro wielomianowe pozwala na wychwycenie złożonych relacji podnosząc je do potęgi, dzięki czemu możliwe jest kreślenie złożonych granic.
+
+
+```{r}
+oblicz_metryki_svm_wielomianowe <- function(predykcje, realne, model, regularyzacja, wartosc_gamma, stopien_wielomianu, wartosc_stalej, zbior) {
+  predykcje <- factor(predykcje, levels = c(0, 1))
+  realne <- factor(realne, levels = c(0, 1))
+  
+  macierz <- confusionMatrix(predykcje, realne, positive = "1")
+  
+  data.frame(
+    "Model" = model,
+    "Zbiór" = zbior,
+    "Parametr regularyzacji" = regularyzacja,
+    "Parametr gamma" = wartosc_gamma,
+    "Stopień wielomianu" = stopien_wielomianu,
+    "Wartość stałej" = wartosc_stalej,
+    "Dokładność" = round(macierz$overall["Accuracy"], 3),
+    "Czułość" = round(macierz$byClass["Sensitivity"], 3),
+    "Swoistość" = round(macierz$byClass["Specificity"], 3)
+  )
+}
+
+wyniki_svm_wielomianowe <- c()
+
+wartosci_gamma <- c(0.01, 0.05, 0.1)
+stopnie_wielomianu <- c(3, 4, 5)
+wartosci_stalej <- c(1, 1.2, 1.5)
+
+for (C in regularyzacje) {
+  for (g in wartosci_gamma) {
+    for (d in stopnie_wielomianu) {
+      for (c0 in wartosci_stalej) {
+        
+        model_wielomianowy <- svm(
+          stroke ~ ., 
+          data = zbior_treningowy,
+          kernel = "polynomial",
+          cost = C,
+          gamma = g,
+          degree = d,
+          coef0 = c0,
+          scale = TRUE
+        )
+        
+        pred_train <- predict(model_wielomianowy, zbior_treningowy)
+        pred_test  <- predict(model_wielomianowy, zbior_testowy)
+  
+        wyniki_svm_wielomianowe <- rbind(
+          wyniki_svm_wielomianowe,
+          oblicz_metryki_svm_wielomianowe(pred_train, zbior_treningowy$stroke,
+                       "SVM (jądro wielomianowe)", C, g, d, c0, "Zbiór treningowy"),
+          oblicz_metryki_svm_wielomianowe(pred_test, zbior_testowy$stroke,    
+                       "SVM (jądro wielomianowe)", C, g, d, c0, "Zbiór testowy")
+        )
+      }
+    }
+  }
+}
+
+rownames(wyniki_svm_wielomianowe) <- NULL
+
+colnames(wyniki_svm_wielomianowe) <- c("Model", "Zbiór", "Parametr regularyzacji", "Parametr gamma", "Stopień wielomianu", "Wartość stałej","Dokładność", "Czułość", "Swoistość")
+
+kable(
+  wyniki_svm_wielomianowe,
+  caption = "<div style='text-align:center;'>Oceny skuteczności SVM (jądro wielomianowe) dla różnych wartości parametrów</div>",
+  digits = 4,
+  align = "c"
+) %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE)
+```
+
+## Jądro radialne
+
+Postać jądra prezentuje się następująco:  
+$$K(x_i,x)=exp(-γ∥x-x'∥2)$$
+Dodatkowym parametrem jest γ określający jak w przypadku jądra wielomianowego wagę pojedynczych cech.
+Jądro radialne odpowiada za przekształcenie danych do nieskończonej ilości wymiarów, sprawdza się znakomicie, jeśli granice pomiędzy klasami są nieliniowe i złożone.  
+
+Wartości parametru:  
+
+$γ$ – (0.01,0.05,0.1). 
+
+Punkty znajdujące się bliżej siebie traktowane są jako bardziej podobne tworząc ciasne grupy. Wyższa wartość gamma wpływa na zwiększenie czułości granicy decyzyjnej.
+
+```{r}
+oblicz_metryki_svm_radialne <- function(predykcje, realne, model, regularyzacja, wartosc_gamma, zbior) {
+  predykcje <- factor(predykcje, levels = c(0, 1))
+  realne <- factor(realne, levels = c(0, 1))
+  
+  macierz <- confusionMatrix(predykcje, realne, positive = "1")
+  
+  data.frame(
+    "Model" = model,
+    "Zbiór" = zbior,
+    "Parametr regularyzacji" = regularyzacja,
+    "Parametr gamma" = wartosc_gamma,
+    "Dokładność" = round(macierz$overall["Accuracy"], 3),
+    "Czułość" = round(macierz$byClass["Sensitivity"], 3),
+    "Swoistość" = round(macierz$byClass["Specificity"], 3)
+  )
+}
+
+wyniki_svm_radialne <- c()
+
+for (C in regularyzacje) {
+  for (g in wartosci_gamma) {
+    model_radialny <- svm(
+      stroke ~ ., 
+      data = zbior_treningowy,
+      kernel = "radial",
+      cost = C,
+      gamma = g,
+      scale = TRUE
+    )
+        
+    pred_train <- predict(model_radialny, zbior_treningowy)
+    pred_test  <- predict(model_radialny, zbior_testowy)
+  
+    wyniki_svm_radialne <- rbind(
+      wyniki_svm_radialne,
+      oblicz_metryki_svm_radialne(pred_train, zbior_treningowy$stroke,
+                       "SVM (jądro radialne)", C, g, "Zbiór treningowy"),
+      oblicz_metryki_svm_radialne(pred_test, zbior_testowy$stroke,    
+                       "SVM (jądro radialne)", C, g, "Zbiór testowy")
+    )
+  }
+}
+
+rownames(wyniki_svm_radialne) <- NULL
+
+colnames(wyniki_svm_radialne) <- c("Model", "Zbiór", "Parametr regularyzacji", "Parametr gamma","Dokładność", "Czułość", "Swoistość")
+
+kable(
+  wyniki_svm_radialne,
+  caption = "<div style='text-align:center;'>Oceny skuteczności SVM (jądro radialne) dla różnych wartości parametrów</div>",
+  digits = 4,
+  align = "c"
+) %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE)
+```
+
+# Podsumowanie
+
+## Jądro liniowe
+
+W tabeli poniżej zaprezentowano najlepsze wartości miar jakości klasyfikacji, z naciskiem na czułość, z uwagi na kontekst danych, uzyskane za pomocą jądra liniowego. Był to model, w którym wartość parametru regularyzacji wyniosła 0.1. Model ten osiągnął czułość na poziomie 90%, przy swoistości wynoszącej 72.5% i dokładności 82.1%.  
+
+```{r}
+najlepszy_svm_liniowy <- wyniki_svm_liniowe %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  arrange(desc(Czułość)) %>%
+  mutate(across(c("Dokładność", "Czułość", "Swoistość"), ~ sprintf("%.3f", .))) %>%
+  slice(1)
+
+kable(najlepszy_svm_liniowy,
+      caption = "<div style='text-align:center;'>Najlepszy model maszyny wektorów nośnych z jądrem liniowym pod względem czułości na zbiorze testowym</div>",
+      digits = 4,
+      align = 'c',
+      format = "html")
+```
+
+Pod tabelą zaprezentowano wykres pokazujący zmiany wartości miar w zależności od zmiany wartości parametru regularyzacji.  
+
+```{r}
+wyniki_long_liniowe <- wyniki_svm_liniowe %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  pivot_longer(
+    cols = c(Dokładność, Czułość, Swoistość),
+    names_to = "Metryka",
+    values_to = "Wartość"
+  ) %>%
+  mutate(Metryka = factor(Metryka, levels = c("Dokładność", "Czułość", "Swoistość")))
+
+wyniki_long_liniowe %>%
+  group_by(`Parametr regularyzacji`, Metryka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Parametr regularyzacji`,
+    y = Wartość,
+    color = factor(Metryka)
+  )) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Metryka), linewidth = 1) +
+  labs(
+    title = "Wpływ parametru regularyzacji na miary oceny klasyfikacji 
+    maszyny wektorów nośnych z jądrem liniowym",
+    x = "Parametr regularyzacji",
+    y = "Średnia wartość",
+    color = "Miara oceny"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+
+```
+
+Wszystkie miary dla wysokich wartości parametru, osiągały najwyższe wartości. Dla dokładności i swoistości zaobserwowano wzrost przy zmianie wartości parametru z 0.1 na 1, przy jednoczesnym spadku wartości czułości. Po kolejnej zmianie, wartości wszystkich miar zwiększyły się nie zmieniając się po ostatniej zmianie.
+
+## Jądro wielomianowe
+
+Podobnie jak poprzednio, w tabeli poniżej zaprezentowano najlepsze wartości miar jakości klasyfikacji, z naciskiem na czułość, z uwagi na kontekst danych, uzyskane za pomocą jądra wielomianowego. W tym przypadku był to model, w którym wartość parametru regularyzacji wyniosła 0.1, parametru gamma – 0.01, wartość stałej – 1, a stopień wielomianu wyniósł 3. Model ten osiągnął czułość na poziomie 95%, przy niskiej wartości swoistości wynoszącej tylko 40% i dokładności 67.5%.  
+
+
+```{r}
+najlepszy_svm_wielomianowy <- wyniki_svm_wielomianowe %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  arrange(desc(Czułość)) %>%
+  mutate(across(c("Dokładność", "Czułość", "Swoistość"), ~ sprintf("%.3f", .))) %>%
+  slice(1)
+
+kable(najlepszy_svm_wielomianowy,
+      caption = "<div style='text-align:center;'>Najlepszy model maszyny wektorów nośnych z jądrem wielomianowym pod względem czułości na zbiorze testowym</div>",
+      digits = 4,
+      align = 'c',
+      format = "html")
+```
+
+Pod tabelą zaprezentowano wykresy pokazujące zmiany wartości miar w zależności od zmiany wartości parametrów.
+
+```{r}
+wyniki_long_wielomianowe <- wyniki_svm_wielomianowe %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  pivot_longer(
+    cols = c(Dokładność, Czułość, Swoistość),
+    names_to = "Metryka",
+    values_to = "Wartość"
+  ) %>%
+  mutate(Metryka = factor(Metryka, levels = c("Dokładność", "Czułość", "Swoistość")))
+
+wyniki_long_wielomianowe %>%
+  group_by(`Parametr regularyzacji`, Metryka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Parametr regularyzacji`,
+    y = Wartość,
+    color = factor(Metryka)
+  )) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Metryka), linewidth = 1) +
+  labs(
+    title = "Wpływ parametru regularyzacji na miary oceny klasyfikacji 
+    maszyny wektorów nośnych z jądrem wielomianowym",
+    x = "Parametr regularyzacji",
+    y = "Średnia wartość",
+    color = "Miara oceny"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+
+wyniki_long_wielomianowe %>%
+  group_by(`Parametr gamma`, Metryka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Parametr gamma`,
+    y = Wartość,
+    color = factor(Metryka)
+  )) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Metryka), linewidth = 1) +
+  labs(
+    title = "Wpływ parametru gamma na miary oceny klasyfikacji 
+    maszyny wektorów nośnych z jądrem wielomianowym",
+    x = "Parametr gamma",
+    y = "Średnia wartość",
+    color = "Miara oceny"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+
+wyniki_long_wielomianowe %>%
+  group_by(`Stopień wielomianu`, Metryka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Stopień wielomianu`,
+    y = Wartość,
+    color = factor(Metryka)
+  )) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Metryka), linewidth = 1) +
+  labs(
+    title = "Wpływ stopnia wielomianu na miary oceny klasyfikacji 
+    maszyny wektorów nośnych z jądrem wielomianowym",
+    x = "Stopień wielomianu",
+    y = "Średnia wartość",
+    color = "Miara oceny"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+
+wyniki_long_wielomianowe %>%
+  group_by(`Wartość stałej`, Metryka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Wartość stałej`,
+    y = Wartość,
+    color = factor(Metryka)
+  )) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Metryka), linewidth = 1) +
+  labs(
+    title = "Wpływ wartości stałej na miary oceny klasyfikacji 
+    maszyny wektorów nośnych z jądrem wielomianowym",
+    x = "Wartość stałej",
+    y = "Średnia wartość",
+    color = "Miara oceny"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+```
+
+Wartości dokładności oraz czułości w miarę wzrostu parametru regularyzacji zmniejszały się znacznie. Czułość startując na poziomie 90% dla parametru wynoszącego 0.1, średnio kończyła na poziomie 70% dla ostatniej wartości parametru. Podobny, choć nie tak wyraźny spadek zanotowała dokładność. Swoistość jako jedyna miara, wraz ze wzrostem wartości parametru regularyzacji, osiągała wyższe wartości.  
+
+Podobnie jak w powyższym przypadku, wraz ze wzrostem gamma, ponownie malały zarówno czułość jak i dokładność, jednak nie tak znacząco. Ponownie jedyną miarą notującą wzrost była swoistość.  
+
+Identycznie sytuacji przedstawiała się dla wartości stopnia wielomianu. Wraz z jego zwiększaniem, dokładność i czułość malały, w mniejszym stopniu niż poprzednio, jednak swoistość wzrastała, nie tak wyraźnie jak poprzednio.  
+
+Analogicznie, wraz ze zwiększaniem wartości stałej, wartości dokładności i czułości zmniejszały się jednak w bardzo niewielkim stopniu, a swoistość nieznacznie wzrastała.  
+
+Swoistość osiągała najlepsze wyniki dla najwyższych wartości badanych parametrów, jednakże kosztem pozostałych miar. W niektórych przypadkach skutkowało to znacznym spadkiem dokładności i czułości na rzecz wzrostu swoistości.
+
+
+## Jądro radialne
+
+W poniższej tabeli przedstawiono najlepsze uzyskane wartości miar jakości klasyfikacji, z naciskiem na czułość, z uwagi na kontekst danych, uzyskane za pomocą jądra radialnego. Był to model, w którym wartość parametru regularyzacji wyniosła 0.1, a parametru gamma – 0.01. Model ten osiągnął czułość na poziomie 97.5%, przy swoistości wynoszącej tylko 42.5% i dokładności 70%.  
+
+
+```{r}
+najlepszy_svm_radialny <- wyniki_svm_radialne %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  arrange(desc(Czułość)) %>%
+  mutate(across(c("Dokładność", "Czułość", "Swoistość"), ~ sprintf("%.3f", .))) %>%
+  slice(1)
+
+kable(najlepszy_svm_radialny,
+      caption = "<div style='text-align:center;'>Najlepszy model maszyny wektorów nośnych z jądrem radialnym pod względem czułości na zbiorze testowym</div>",
+      digits = 4,
+      align = 'c',
+      format = "html")
+```
+
+Pod tabelą zaprezentowano wykresy pokazujące zmiany wartości miar w zależności od zmiany wartości parametrów.
+
+```{r}
+wyniki_long_radialne <- wyniki_svm_radialne %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  pivot_longer(
+    cols = c(Dokładność, Czułość, Swoistość),
+    names_to = "Metryka",
+    values_to = "Wartość"
+  ) %>%
+  mutate(Metryka = factor(Metryka, levels = c("Dokładność", "Czułość", "Swoistość")))
+
+wyniki_long_radialne %>%
+  group_by(`Parametr regularyzacji`, Metryka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Parametr regularyzacji`,
+    y = Wartość,
+    color = factor(Metryka)
+  )) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Metryka), linewidth = 1) +
+  labs(
+    title = "Wpływ parametru regularyzacji na miary oceny klasyfikacji 
+    maszyny wektorów nośnych z jądrem radialnym",
+    x = "Parametr regularyzacji",
+    y = "Średnia wartość",
+    color = "Miara oceny"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+
+wyniki_long_radialne %>%
+  group_by(`Parametr gamma`, Metryka) %>%
+  summarise(Wartość = mean(Wartość, na.rm = TRUE), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Parametr gamma`,
+    y = Wartość,
+    color = factor(Metryka)
+  )) +
+  geom_point(size = 3) +
+  geom_line(aes(group = Metryka), linewidth = 1) +
+  labs(
+    title = "Wpływ parametru gamma na miary oceny klasyfikacji 
+    maszyny wektorów nośnych z jądrem radialnym",
+    x = "Parametr gamma",
+    y = "Średnia wartość",
+    color = "Miara oceny"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+```
+
+Podobnie jak przy wykorzystaniu jądra wielomianowego, wraz ze wzrostem wartości parametru regularyzacji, wartości dokładności oraz czułości zmniejszały się w dużym stopniu. Swoistość wraz ze wzrostem wartości parametru zanotowała znaczny wzrost.  
+
+Analogicznie, przy wzroście gamma, wartości dokładności i czułości malały, a swoistości zwiększały się. Ani spadek, ani wzrost nie były znaczące.
+
+
+## Porównanie 
+
+Na koniec zestawiono średnie wyniki uzyskane metodą SVM dla każdego z trzech jąder, z metodą KNN (K najbliższych sąsiadów).
+
+```{r}
+srednie_metryki_svm_liniowe <- wyniki_svm_liniowe %>%
+  group_by(Model, Zbiór) %>%
+  summarise(
+    "Średnia dokładność" = round(mean(Dokładność, na.rm = TRUE), 3),
+    "Średnia czułość" = round(mean(Czułość, na.rm = TRUE), 3),
+    "Średnia swoistość" = round(mean(Swoistość, na.rm = TRUE), 3)
+  ) %>%
+  ungroup()
+
+srednie_metryki_svm_wielomianowe <- wyniki_svm_wielomianowe %>%
+  group_by(Model, Zbiór) %>%
+  summarise(
+    "Średnia dokładność" = round(mean(Dokładność, na.rm = TRUE), 3),
+    "Średnia czułość" = round(mean(Czułość, na.rm = TRUE), 3),
+    "Średnia swoistość" = round(mean(Swoistość, na.rm = TRUE), 3)
+  ) %>%
+  ungroup()
+
+srednie_metryki_svm_radialne <- wyniki_svm_radialne %>%
+  group_by(Model, Zbiór) %>%
+  summarise(
+    "Średnia dokładność" = round(mean(Dokładność, na.rm = TRUE), 3),
+    "Średnia czułość" = round(mean(Czułość, na.rm = TRUE), 3),
+    "Średnia swoistość" = round(mean(Swoistość, na.rm = TRUE), 3)
+  ) %>%
+  ungroup()
+
+parametry_k <- c(3, 5, 7, 9)
+wyniki_knn <- c()
+
+oblicz_metryki_knn <- function(predykcje, realne, model, k, zbior) {
+  predykcje <- factor(predykcje, levels = c(0, 1))
+  realne <- factor(realne, levels = c(0, 1))
+  
+  macierz <- confusionMatrix(predykcje, realne, positive = "1")
+  
+  data.frame(
+    "Model" = model,
+    "Zbiór" = zbior,
+    "Parametr K" = k,
+    "Dokładność" = round(macierz$overall["Accuracy"], 3),
+    "Czułość" = round(macierz$byClass["Sensitivity"], 3),
+    "Swoistość" = round(macierz$byClass["Specificity"], 3)
+  )
+}
+
+zbior_treningowy[zmienne_binarne] <- lapply(zbior_treningowy[zmienne_binarne], function(x) as.numeric(as.factor(x)))
+zbior_testowy[zmienne_binarne] <- lapply(zbior_testowy[zmienne_binarne], function(x) as.numeric(as.factor(x)))
+
+zbior_treningowy[zmienne_numeryczne] <- scale(zbior_treningowy[zmienne_numeryczne])
+zbior_testowy[zmienne_numeryczne]    <- scale(zbior_testowy[zmienne_numeryczne])
+
+x_treningowe <- zbior_treningowy[, !(names(zbior_treningowy) %in% "stroke")]
+x_testowe  <- zbior_testowy[, !(names(zbior_testowy) %in% "stroke")]
+y_treningowe <- zbior_treningowy$stroke
+y_testowe  <- zbior_testowy$stroke
+
+for (k in parametry_k) {
+    knn_pred_train <- knn(train = x_treningowe, test = x_treningowe, cl = y_treningowe, k = k)
+    knn_pred_test  <- knn(train = x_treningowe, test = x_testowe,  cl = y_treningowe, k = k)
+    
+    wyniki_knn <- rbind(wyniki_knn,
+      oblicz_metryki_knn(knn_pred_train, y_treningowe, "KNN", k, "Zbiór treningowy"),
+      oblicz_metryki_knn(knn_pred_test,  y_testowe,  "KNN", k, "Zbiór testowy")
+    )
+}
+
+srednie_metryki_knn <- wyniki_knn %>%
+  group_by(Model, Zbiór) %>%
+  summarise(
+    "Średnia dokładność" = round(mean(Dokładność, na.rm = TRUE), 3),
+    "Średnia czułość" = round(mean(Czułość, na.rm = TRUE), 3),
+    "Średnia swoistość" = round(mean(Swoistość, na.rm = TRUE), 3)
+  ) %>%
+  ungroup()
+
+porownanie <- bind_rows(srednie_metryki_svm_liniowe, srednie_metryki_svm_wielomianowe, srednie_metryki_svm_radialne, srednie_metryki_knn)
+
+srednie_treningowy <- porownanie %>% filter(Zbiór == "Zbiór treningowy")
+srednie_testowy <- porownanie %>% filter(Zbiór == "Zbiór testowy")
+
+kable(srednie_treningowy %>% select(-Zbiór), caption = "<div style='text-align:center;'>Porównanie skuteczności modeli dla zbioru treningowego</div>", digits = 3, align = "lccc", format = "html")
+```
+
+Dla zbioru treningowego, bezsprzecznie najskuteczniejszym okazał się model SVM wykorzystującym jądro wielomianowe. Każda średnia wartość miary uzyskana w tym modelu była najwyższa. Najważniejsza miara, w kontekście danych, czułość, przyjęła wartość 0.92 przy swoistości wynoszącej 0.844. Wartości uzyskane za pomocą modelu KNN były bardzo podobne do tych uzyskanych pozostałymi modelami SVM, nie były one najwyższe, ale nie były też najniższe. 
+
+```{r}
+kable(srednie_testowy %>% select(-Zbiór), caption = "<div style='text-align:center;'>Porównanie skuteczności modeli dla zbioru testowego</div>", digits = 3, align = "lccc", format = "html")
+```
+
+Dla zbioru testowego, najlepszym modelem okazał się model SVM z jądrem liniowym. Ponownie, średnie obliczone miary, były najwyższe w porównaniu do pozostałych modeli. Dokładność wyniosła 81.9%, czułość 89.4% (bardzo ważne w kontekście przewidywania wystąpienia udaru), a swoistość 74.4%. Pozostałe modele SVM mimo przyjmowania relatywnie wysokich wartości dokładności i czułości, cechowały się bardzo niską swoistością. Model KNN przyjmował podobne wartości dla miar jakości klasyfikacji co SVM z jądrami wielomianowym i radialnym.

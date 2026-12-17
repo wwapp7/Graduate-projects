@@ -1,0 +1,6 @@
+Machine learning/**/*.csv
+Machine learning/**/*.xlsx
+.DS_Store
+.Rhistory
+.RData
+.Rproj.user/

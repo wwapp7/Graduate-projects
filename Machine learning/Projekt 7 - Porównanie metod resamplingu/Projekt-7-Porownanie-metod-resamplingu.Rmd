@@ -1,0 +1,896 @@
+---
+title: "Porównanie metod resamplingu"
+author: "Wiktor Wójcik"
+date: "2025-12-04"
+output: 
+  rmdformats::downcute:
+    toc_depth: 3
+    df_print: paged
+    code_folding: hide
+    dev: "svglite"
+    version: 5
+    bootswatch: flatly
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+knitr::opts_chunk$set(dev = 'svglite', dev.args = list(bg = "transparent"))
+```
+```{css, echo=FALSE}
+h1 {
+  text-align: center;
+}
+
+h4 {
+  text-align: right;
+}
+
+:root, body, * {
+  scrollbar-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent)
+    var(--page-background) !important;
+
+  scrollbar-width: thin !important;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--page-background);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent);
+
+  border-radius: 5px;
+  border: 2px solid var(--page-background);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--page-background);
+}
+```
+
+```{r, echo=FALSE}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(naniar)
+library(VIM)
+library(e1071)
+library(caret)
+library(class)
+library(knitr)
+library(kableExtra)
+
+theme_dynamic <- function() {
+  theme_minimal(base_size = 12) +
+    theme(
+      plot.title = element_text(color = "gray50"),
+      axis.title = element_text(color = "gray50"),
+      axis.text = element_text(color = "gray50"),
+      axis.text.x = element_text(color = "gray50"),
+      strip.text = element_text(color = "gray50"),
+      plot.background = element_rect(fill = "transparent", color = NA),
+      panel.background = element_rect(fill = "transparent", color = NA),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_line(color = "gray50")
+    )
+}
+
+set.seed(123)
+
+stroke <- read.csv2("stroke.csv")
+
+stroke_zmienne_numeryczne <- c("age", "bmi", "avg_glucose_level")
+stroke_zmienne_binarne <- c("ever_married", "gender", "heart_disease", "hypertension", "Residence_type")
+stroke_zmienne_kategoryczne <- c("work_type", "smoking_status")
+stroke_zmienna_predykowana <- c("stroke")
+
+stroke <- stroke %>%
+  mutate(across(all_of(stroke_zmienne_numeryczne),
+                ~ as.numeric(gsub(",", ".", .))))
+```
+
+# Opis zbioru
+
+## Opis zmiennych
+
+W niniejszym projekcie wykorzystano zbiór danych stroke, podobnie jak w poprzednich projektach. Zbiór stroke składa się ze zmiennych objaśniających opisujących czynniki zdrowotne ludzi, a zmienna objaśniana określa wystąpienie bądź nie, udaru.  
+
+**Zmienne numeryczne**:  
+
+- *age* – opisuje wiek człowieka. 
+
+- *avg_glucose_level* – zmienna opisująca średni poziom glukozy we krwi. 
+
+- *bmi* – stosunek masy ciała do wzrostu. 
+
+**Zmienne binarne**:  
+
+- *hypertension* – określa czy osoba choruje na nadciśnienie. 
+
+- *heart_disease* – określa czy respondent ma chorobę serca. 
+
+- *stroke* – zmienna objaśniana – opisuje to czy osoba miała udar. 
+
+**Zmienne kategoryczne**:  
+
+- *gender* – określa płeć osoby z zakresu (Female/Male). 
+
+- *ever_married* – określa czy osoba była w związku małżeńskim. 
+
+- *residence_type* – określa czy osoba mieszka na wsi lub w mieście. 
+
+- *smoking_status* – określa stosunek osoby do palenia (nigdy/regularnie/kiedyś/nie wiadomo). 
+
+
+## Braki danych
+
+Ponownie w zbiorze zaobserwowano braki danych dla zmiennyej *bmi*. Poniżej zaprezentowano liczbę brakujących wartości dla każdej ze zmiennych.
+
+```{r, dev='png', bg='transparent'}
+wartosci_brakujace_stroke <- miss_var_summary(stroke)
+
+ggplot(wartosci_brakujace_stroke, aes(x = variable, y = n_miss)) +
+  geom_col(fill = "lightblue") +
+  scale_y_continuous(limits = c(0, 250)) +
+  geom_text(aes(label = n_miss), color = "gray50", vjust = -0.5) +
+  labs(
+    x = "Zmienna",
+    y = "Liczba brakujących wartości",
+    title = "Brakujące wartości w zbiorze stroke"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+Tak jak w poprzednich opracowaniach, do uzupełniania braków w danych wykorzystano algorytm KNN – najbliższego sąsiada. W ten sposób uzupełniono wszystkie braki.
+
+```{r}
+zmienna_predykowana <- stroke$stroke
+
+stroke_uzupelnianie_knn <- stroke %>%
+  select(-stroke)
+
+uzupelnianie_knn <- function(x, zmienne_numeryczne, zmienne_binarne, zmienne_kategoryczne) {
+  x[zmienne_kategoryczne] <- lapply(x[zmienne_kategoryczne], as.factor)
+  x[zmienne_binarne] <- lapply(x[zmienne_binarne], as.factor)
+
+  sztuczne_zmienne <- dummyVars(~ ., data = x[zmienne_kategoryczne])
+  zakodowane_zmienne_kategoryczne <- predict(sztuczne_zmienne, newdata = x[zmienne_kategoryczne]) %>% as.data.frame()
+  
+  zakodowane_nazwy <- colnames(zakodowane_zmienne_kategoryczne)
+
+  standaryzacja_zmiennych_numerycznych <- scale(x[zmienne_numeryczne])
+  parametry_standaryzacji <- list(
+    center = attr(standaryzacja_zmiennych_numerycznych, "scaled:center"),
+    scale = attr(standaryzacja_zmiennych_numerycznych, "scaled:scale")
+  )
+
+  zestandaryzowany <- bind_cols(standaryzacja_zmiennych_numerycznych, x[zmienne_binarne], zakodowane_zmienne_kategoryczne)
+
+  uzupelniony_zestandaryzowany <- kNN(zestandaryzowany, k = 5)
+
+  uzupelniony <- uzupelniony_zestandaryzowany %>% select(!ends_with("_imp"))
+  
+  uzupelniony[zmienne_numeryczne] <- sweep(uzupelniony_zestandaryzowany[zmienne_numeryczne], 2, parametry_standaryzacji$scale, `*`)
+  uzupelniony[zmienne_numeryczne] <- sweep(uzupelniony[zmienne_numeryczne], 2, parametry_standaryzacji$center, `+`)
+  
+   zakodowane_po_knn <- uzupelniony[, zakodowane_nazwy, drop = FALSE]
+
+  for (zm in zmienne_kategoryczne) {
+    kolumny_zm <- grep(paste0("^", zm, "\\."), names(zakodowane_po_knn), value = TRUE)
+    max_idx <- max.col(zakodowane_po_knn[, kolumny_zm, drop = FALSE], ties.method = "first")
+  uzupelniony[[zm]] <- sub(paste0("^", zm, "\\."), "", kolumny_zm[max_idx])
+  }
+
+  uzupelniony <- uzupelniony %>% select(-all_of(zakodowane_nazwy))
+  
+  return(uzupelniony)
+}
+
+stroke <- uzupelnianie_knn(stroke_uzupelnianie_knn, stroke_zmienne_numeryczne, stroke_zmienne_binarne, stroke_zmienne_kategoryczne)
+stroke <- cbind(stroke, "stroke" = zmienna_predykowana)
+```
+
+```{r, dev='png', bg='transparent'}
+wartosci_brakujace_stroke_uzupelniony <- miss_var_summary(stroke)
+
+ggplot(wartosci_brakujace_stroke_uzupelniony, aes(x = variable, y = n_miss)) +
+  geom_col(fill = "lightblue") +
+  scale_y_continuous(limits = c(0, 100)) +
+  geom_text(aes(label = n_miss), color = "gray50", vjust = -0.5) +
+  labs(
+    x = "Zmienna",
+    y = "Liczba brakujących wartości",
+    title = "Brakujące wartości w zbiorze stroke"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+## Statystyki opisowe zmiennych
+
+### Zmienne numeryczne
+
+W poniższej tabeli przedstawiono statystyki opisowe zmiennych numerycznych po wypełnieniu braków danych.
+
+```{r}
+stroke_zmienne_numeryczne_statystyki <- stroke %>%
+  select(all_of(stroke_zmienne_numeryczne))
+
+oblicz_statystyki_opisowe <- function(x) {
+  statystyki_opisowe <- data.frame(  
+  'Średnia' = sapply(x, mean, na.rm = TRUE),  
+  'Mediana' = sapply(x, median, na.rm = TRUE),  
+  'Odchylenie standardowe' = sapply(x, sd, na.rm = TRUE),  
+  'Minimum' = sapply(x, min, na.rm = TRUE),  
+  'Maksimum' = sapply(x, max, na.rm = TRUE),  
+  'Skośność' = sapply(x, skewness, na.rm = TRUE),  
+  'Kurtoza' = sapply(x, kurtosis, na.rm = TRUE)
+  )
+
+  statystyki_opisowe$'Współczynnik zmienności' <-     statystyki_opisowe$'Odchylenie.standardowe' / statystyki_opisowe$'Średnia'
+
+  statystyki_opisowe <- statystyki_opisowe %>% rename('Odchylenie standardowe' = 'Odchylenie.standardowe')
+}
+
+statystyki_zmiennych_numerycznych_stroke <- oblicz_statystyki_opisowe(stroke_zmienne_numeryczne_statystyki)
+
+kable(statystyki_zmiennych_numerycznych_stroke, 
+      caption = "<div style='text-align:center;'>Statystyki opisowe zmiennych numerycznych po wypełnianiu braków danych w zbiorze stroke</div>", 
+      digits = 4, 
+      align = 'c',
+      format = "html")
+```
+
+### Zmienne binarne
+
+Na poniższych wykresach przedstawiono rozkład zmiennych binarnych w zbiorze danych. Zmiennymi posiadającymi dwa poziomy były: *ever_married*, *gender*, *heart_disease*, *hypertension* i *residence_type*.  
+  
+  
+Dodatkowo w celu lepszego zorientowania się w zbiorze danych, obliczono procentowy udział dla obu wartości zmiennych binarnych i zaprezentowano w tabeli poniżej:
+
+```{r, dev='png', bg='transparent'}
+zmienne_nienumeryczne <- function(data, zmienne) {
+  data[zmienne] <- lapply(data[zmienne], as.factor)
+
+  podsumowanie_zmiennych <- data.frame() 
+
+  for (zmienna in zmienne) {
+  
+    statystyki_zmiennej <- data %>%
+      filter(!is.na(.data[[zmienna]])) %>% 
+      group_by(.data[[zmienna]]) %>%
+      summarise(Liczebność = n(), .groups = "drop") %>%
+      mutate('Udział procentowy' = paste0(round(Liczebność / sum(Liczebność) * 100, 2), "%"),
+      Zmienna = zmienna,
+      Klasa = .data[[zmienna]]) %>%
+      select(Zmienna, Klasa, Liczebność, 'Udział procentowy')
+  
+  podsumowanie_zmiennych <- rbind(podsumowanie_zmiennych, statystyki_zmiennej)
+  }
+  
+  return(podsumowanie_zmiennych)
+}
+
+zmienne_binarne_stroke_statystyki <- zmienne_nienumeryczne(stroke, stroke_zmienne_binarne)
+
+wykres_nienumeryczne <- function(statystyki, limit, title, angle) {
+  ggplot(statystyki, aes(x = Klasa, y = Liczebność, fill = Klasa)) +
+  geom_bar(stat = "identity") +
+  geom_text(aes(label = Liczebność), color = "gray50", vjust = -0.5) +
+  geom_col(fill = "lightblue") +
+  facet_wrap(~Zmienna, scales = "free_x", ncol = 2) + 
+  scale_y_continuous(limits = c(0, limit)) +
+  labs(
+    title = paste0("Rozkład zmiennych ", title),
+    x = NULL,
+    y = "Liczebność"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = angle),
+    legend.position = "none"
+  )
+  
+}
+
+wykres_nienumeryczne(zmienne_binarne_stroke_statystyki, 6000, "binarnych w zbiorze stroke", 0)
+
+tabela_podsumowanie_zmiennych_binarnych_stroke <- zmienne_binarne_stroke_statystyki %>%
+  group_by(Zmienna) %>%
+  mutate(Zmienna = if_else(row_number() == 1, Zmienna, "")) %>%
+  ungroup()
+
+n1 <- nrow(tabela_podsumowanie_zmiennych_binarnych_stroke)
+ 
+tabela_podsumowanie_zmiennych_binarnych_stroke %>%
+   select(-Zmienna) %>%
+   kable("html", align = "lcc", 
+       caption = "<div style='text-align:center;'>Udziały procentowe klas zmiennych binarnych w zbiorze stroke</div>") %>%
+   kable_styling(full_width = TRUE, position = "center") %>%
+   row_spec(0, bold = T, color = "white", background = "black") %>%
+   row_spec(1:n1, color = "var(--text-color)", background = "var(--background-color)") %>%
+   pack_rows("ever_married", 1, 2,
+             label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+   pack_rows("gender", 3, 4,
+             label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+   pack_rows("heart_disease", 5, 6,
+             label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+   pack_rows("hypertension", 7, 8,
+             label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+   pack_rows("Residence_type", 9, 10,
+             label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);")
+```
+
+### Zmienne kategoryczne
+
+Pozostałe zmienne, opisane przez więcej niż dwa poziomy, opisano jako kategoryczne, a ich rozkłady i procentowe udziały danych poziomów przedstawiono poniżej.
+
+```{r, dev='png', bg='transparent'}
+zmienne_kategoryczne_stroke_statystyki <- zmienne_nienumeryczne(stroke, stroke_zmienne_kategoryczne)
+
+wykres_nienumeryczne(zmienne_kategoryczne_stroke_statystyki, 3500, "kategorycznych w zbiorze stroke", 90)
+
+tabela_podsumowanie_zmiennych_kategorycznych_stroke <- zmienne_kategoryczne_stroke_statystyki %>%
+  group_by(Zmienna) %>%
+  mutate(Zmienna = if_else(row_number() == 1, Zmienna, "")) %>%
+  ungroup()
+
+n2 <- nrow(tabela_podsumowanie_zmiennych_kategorycznych_stroke)
+ 
+tabela_podsumowanie_zmiennych_kategorycznych_stroke %>%
+   select(-Zmienna) %>%
+   kable("html", align = "lcc", 
+       caption = "<div style='text-align:center;'>Udziały procentowe klas zmiennych kategorycznych w zbiorze stroke</div>") %>%
+   kable_styling(full_width = TRUE, position = "center") %>%
+   row_spec(0, bold = T, color = "white", background = "black") %>%
+   row_spec(1:n2, color = "var(--text-color)", background = "var(--background-color)") %>%
+   pack_rows("work_type", 1, 5, label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+   pack_rows("smoking_status", 6, 9, label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);")
+```
+
+### Zmienna predykowana
+
+Zmienną predykowaną była zmienna *stroke* opisująca czy dla badanej osoby wystąpił udar. W użytym zbiorze danych, stosunek osób, u których wystąpił udar, do tych, u których udar nie miejsca jest silnie zdominowany przez drugą z klas.
+
+```{r, dev='png', bg='transparent'}
+zmienna_predykowana_stroke_statystyki <- zmienne_nienumeryczne(stroke, stroke_zmienna_predykowana)
+
+ggplot(zmienna_predykowana_stroke_statystyki, aes(x = Klasa, y = Liczebność, fill = Klasa)) +
+  geom_bar(stat = "identity") +
+  geom_text(aes(label = Liczebność), color = "gray50", vjust = -0.5) +
+  geom_col(fill = "lightblue") +
+  facet_wrap(~Zmienna, scales = "free_x", ncol = 2) + 
+  labs(
+    title = "Rozkład zmiennej predykowanej w zbiorze stroke",
+    x = NULL,
+    y = "Liczebność"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.position = "none"
+  )
+
+tabela_podsumowanie_zmiennej_predykowanej_stroke <- zmienna_predykowana_stroke_statystyki %>%
+  group_by(Zmienna) %>%
+  mutate(Zmienna = if_else(row_number() == 1, Zmienna, "")) %>%
+  ungroup()
+
+n3 <- nrow(tabela_podsumowanie_zmiennej_predykowanej_stroke)
+ 
+tabela_podsumowanie_zmiennej_predykowanej_stroke %>%
+   select(-Zmienna) %>%
+   kable("html", align = "lcc", 
+       caption = "<div style='text-align:center;'>Udziały procentowe klas zmiennej predykowanej w zbiorze stroke</div>") %>%
+   kable_styling(full_width = TRUE, position = "center") %>%
+   row_spec(0, bold = T, color = "white", background = "black") %>%
+   row_spec(1:n3, color = "var(--text-color)", background = "var(--background-color)") %>%
+   pack_rows("stroke", 1, 2, label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") 
+```
+
+# Porównanie metod resamplingu
+
+Pierwszą częścią projektu, było porównanie metod resamplingu korzystając z wybranej metody uczenia maszynowego. Modelem uczenia maszynowego który wykorzystano w niniejszym opracowaniu to KNN (metoda k – najbliższych sąsiadów), a badane miary to dokładność, czułość i swoistość. Za wartości parametru opisującego liczbę sąsiadów przyjęto 3, 5, 7, 9 i stosowano konsekwentnie w tej pracy.
+
+## One hot encoding
+
+Przed treningiem modeli KNN potrzebna jest transormacja zmiennych kategorycznych za pomocą *one hot encodingu*, który polega na zmianie zmiennej kategoryczna zawierającej N poziomów na N zmiennych binarnych, przyjmujących wartość 1, jeśli zmienna należy do danej kategorii i 0, jeśli do niej nie należy.
+
+```{r}
+stroke[stroke_zmienne_kategoryczne] <- lapply(stroke[stroke_zmienne_kategoryczne], as.factor)
+stroke[stroke_zmienne_binarne] <- lapply(stroke[stroke_zmienne_binarne], as.factor)
+
+sztuczne_zmienne_kategoryczne <- dummyVars(~ ., data = stroke[stroke_zmienne_kategoryczne])
+zakodowane_zmienne_kategoryczne <- predict(sztuczne_zmienne_kategoryczne, newdata = stroke[stroke_zmienne_kategoryczne]) %>% as.data.frame()
+
+stroke <- stroke %>%
+  select(-all_of(stroke_zmienne_kategoryczne))
+
+stroke <- cbind(stroke, zakodowane_zmienne_kategoryczne)
+```
+
+## Brak metody samplingu
+
+W pierwszej części projektu nie zastosowano żadnej z metod balansowania danych. Zmienna produkowana, dyskryminowana pozostała na poziomie około 5% całego zestawu danych. Na takich proporcjach zastosowano metodę KNN, dla każdej symulacji zbadano wpływ zmian parametru oraz obliczono miary jakości predykcji na zbiorach treningowym i testowym.
+
+```{r}
+stroke$stroke <- factor(stroke$stroke, levels = c(0, 1))
+
+indeksy <- createDataPartition(stroke$stroke, p = 0.8, list = FALSE)
+zbior_treningowy <- stroke[indeksy, ]
+zbior_testowy <- stroke[-indeksy, ]
+
+parametry_k <- c(3, 5, 7, 9)
+wyniki_knn_brak <- c()
+
+oblicz_metryki_knn <- function(predykcje, realne, model, k, zbior, metoda_samplingu) {
+  predykcje <- factor(predykcje, levels = c(0, 1))
+  realne <- factor(realne, levels = c(0, 1))
+  
+  macierz <- confusionMatrix(predykcje, realne, positive = "1")
+  
+  data.frame(
+    "Model" = model,
+    "Zbiór" = zbior,
+    "Metoda samplingu" = metoda_samplingu,
+    "Parametr K" = k,
+    "Dokładność" = round(macierz$overall["Accuracy"], 3),
+    "Czułość" = round(macierz$byClass["Sensitivity"], 3),
+    "Swoistość" = round(macierz$byClass["Specificity"], 3)
+  )
+}
+
+zbior_treningowy[stroke_zmienne_binarne] <- lapply(zbior_treningowy[stroke_zmienne_binarne], function(x) as.numeric(as.factor(x)))
+zbior_testowy[stroke_zmienne_binarne] <- lapply(zbior_testowy[stroke_zmienne_binarne], function(x) as.numeric(as.factor(x)))
+
+zbior_treningowy[stroke_zmienne_numeryczne] <- scale(zbior_treningowy[stroke_zmienne_numeryczne])
+zbior_testowy[stroke_zmienne_numeryczne]    <- scale(zbior_testowy[stroke_zmienne_numeryczne])
+
+x_treningowe <- zbior_treningowy[, !(names(zbior_treningowy) %in% "stroke")]
+x_testowe  <- zbior_testowy[, !(names(zbior_testowy) %in% "stroke")]
+y_treningowe <- zbior_treningowy$stroke
+y_testowe  <- zbior_testowy$stroke
+
+for (k in parametry_k) {
+    knn_pred_train <- knn(train = x_treningowe, test = x_treningowe, cl = y_treningowe, k = k)
+    knn_pred_test  <- knn(train = x_treningowe, test = x_testowe,  cl = y_treningowe, k = k)
+    
+    wyniki_knn_brak <- rbind(wyniki_knn_brak,
+      oblicz_metryki_knn(knn_pred_train, y_treningowe, "KNN", k, "Zbiór treningowy", "Brak"),
+      oblicz_metryki_knn(knn_pred_test,  y_testowe,  "KNN", k, "Zbiór testowy", "Brak")
+    )
+}
+
+rownames(wyniki_knn_brak) <- NULL
+
+colnames(wyniki_knn_brak) <- c("Model", "Zbiór", "Metoda samplingu", "Parametr K","Dokładność", "Czułość", "Swoistość")
+
+kable(
+  wyniki_knn_brak,
+  caption = "<div style='text-align:center;'>Oceny skuteczności algorytmu KNN bez żadnych metod samplingu</div>",
+  digits = 4,
+  align = "c"
+) %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE)
+```
+
+Zwiększanie liczby sąsiadów dla zbiorów uczącego i testowego nie przyniosło żadnych konkretnych popraw ani też pogorszeń badanych miar. Wartość dokładności dla badanych kombinacji dla obu zestawów była zawsze bardzo wysoka, podobnie jak swoistości co mogłoby wskazywać na przeuczenie modelu. W kontraście do dobrych rezultatów wspomnianych miar, wartość czułość, podobnie jak w pierwszym z projektów, była zatrważającą bardzo niska, dla zbioru testowego wynosząca niemalże 0. Model ten, z racji na bardzo niską ilość zmiennej przewidywanej, którą w tym przypadku jest określenie czy ktoś dostanie udaru czy nie, sprawuje się bardzo źle (najważniejsza miara to czułość, gdyż chcemy jak model dobrze przewidział udar, w przypadku, kiedy udar faktycznie miał miejsce. 
+
+## Undersampling
+
+W kolejnej części, zastosowano *undersampling*, oznacza to, że „obcięto” liczbę obserwacji klasy większościowej, w tym przypadku „0”, czyli braków udaru do takiej samej liczby jak klasy dyskryminowanej, czyli „1”, oznaczających wystąpienie udaru. Z 4860 danych, gdzie zmienna predykowana przyjmowała wartość 0 wylosowano 249 obserwacji. (funkcja `downSample()`) Stosunek klas wyniósł 1:1, czyli 249 do 249. Ponownie zastosowano metodę KNN, testujące różne wartości parametru na zbiorach uczącym i testowym, obliczając miary opisujące jakość prognoz.
+
+```{r}
+undersampled <- downSample(
+  x = x_treningowe,
+  y = y_treningowe,
+  yname = "stroke"
+)
+
+x_treningowe_under <- undersampled[, colnames(x_treningowe)]
+y_treningowe_under <- undersampled$stroke
+
+wyniki_knn_under <- data.frame()
+
+for (k in parametry_k) {
+  knn_pred_train <- knn(train = x_treningowe_under, test  = x_treningowe_under, cl = y_treningowe_under, k = k)
+  knn_pred_test <- knn(train = x_treningowe_under, test  = x_testowe, cl = y_treningowe_under, k = k)
+
+  wyniki_knn_under <- rbind(
+    wyniki_knn_under,
+    oblicz_metryki_knn(knn_pred_train, y_treningowe_under, "KNN", k, "Zbiór treningowy", "Undersampling"),
+    oblicz_metryki_knn(knn_pred_test,  y_testowe, "KNN", k, "Zbiór testowy",  "Undersampling")
+  )
+}
+
+rownames(wyniki_knn_under) <- NULL
+
+colnames(wyniki_knn_under) <- c("Model", "Zbiór", "Metoda samplingu", "Parametr K","Dokładność", "Czułość", "Swoistość")
+
+kable(
+  wyniki_knn_under,
+  caption = "<div style='text-align:center;'>Oceny skuteczności algorytmu KNN z użyciem undersamplingu</div>",
+  digits = 4,
+  align = "c"
+) %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE)
+```
+
+Ponownie wraz ze wzrostem liczby sąsiadów, żadna z miar nie zanotowała wyraźnego wzrostu lub spadku. Dla zbioru testowego wartości dokładności i swoistości w porównaniu do wyników uzyskanych bez metody balansowania zbioru danych nieznacznie spadły, wciąż pozostając na akceptowalnym poziomie wynoszącym około 80% i 70%. Najbardziej widoczny jest znaczny wzrost wartości czułości. Mimo niewielkich wahań zależnie od liczby sąsiadów, średnio wyniosła ona około 80%, a najwięcej niemal 88%, co pozwala dużo lepiej przewidywać wystąpienie udaru.
+
+## Oversampling
+
+Inną metodą balansowania danych, którą zastosowano w tym opracowaniu był *oversampling*. W przeciwieństwie do undersamplingu, tym razem powielono klasę mniejszościową (losowanie ze zwracaniem z 249 wartości) aby podobnie jak poprzednio, stosunek obu klasy wynosił 1:1. (funkcja `upSample()`) Uzyskany zbiór, na którym testowano model zawierał w sobie 9720 obserwacji. Również zbadano zwiększanie liczby sąsiadów dla metody KNN, obliczono miary jakości dopasowania na zbiorach treningowym i testowym.
+
+```{r}
+oversampled <- upSample(
+  x = x_treningowe,
+  y = y_treningowe,
+  yname = "stroke"
+)
+
+x_treningowe_over <- oversampled[, colnames(x_treningowe)]
+y_treningowe_over <- oversampled$stroke
+
+wyniki_knn_over <- data.frame()
+
+for (k in parametry_k) {
+  knn_pred_train <- knn(train = x_treningowe_over, test  = x_treningowe_over, cl = y_treningowe_over, k = k)
+  knn_pred_test <- knn(train = x_treningowe_over, test  = x_testowe, cl = y_treningowe_over, k = k)
+
+  wyniki_knn_over <- rbind(
+    wyniki_knn_over,
+    oblicz_metryki_knn(knn_pred_train, y_treningowe_over, "KNN", k, "Zbiór treningowy", "Oversampling"),
+    oblicz_metryki_knn(knn_pred_test,  y_testowe, "KNN", k, "Zbiór testowy",  "Oversampling")
+  )
+}
+
+rownames(wyniki_knn_over) <- NULL
+
+colnames(wyniki_knn_over) <- c("Model", "Zbiór", "Metoda samplingu", "Parametr K","Dokładność", "Czułość", "Swoistość")
+
+kable(
+  wyniki_knn_over,
+  caption = "<div style='text-align:center;'>Oceny skuteczności algorytmu KNN z użyciem oversamplingu</div>",
+  digits = 4,
+  align = "c"
+) %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE)
+```
+
+Wraz ze wzrostem liczby sąsiadów, zaobserwowano spadek wartości dokładności dla modeli. Dla zbioru treningowego wartości czułości wynosiły 100%, co wskazywało na pewien stopień przeuczenia modelu. Na zbiorze testowym, przy najmniejszej liczbie sąsiadów (3) wartość tej miary wyniosła zaledwie 26.5%, jednak wzrastała proporcjonalnie z liczbą sąsiadów, osiągając dla ich maksymalnej ilości 67.3%. Nie obeszło się to jednak bez kosztów, wartości swoistości nieznacznie malały wraz ze zwiększaniem liczby, przyjmując wartość początkową 88% dla 3 sąsiadów, kończąc na 74.8% dla 9 sąsiadów.
+
+## Podsumowanie
+
+Po przetestowaniu metod samplingu, wyniki zestawiono na wykresach oraz w tabelach poniżej. Zaprezentowano uśrednione wartości miar jakości klasyfikacji, w zależności od wartości parametru k i użytej metody, to jest: braku, undersamplingu i oversamplingu.
+
+```{r}
+wyniki_long_brak <- wyniki_knn_brak %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  pivot_longer(
+    cols = c(Dokładność, Czułość, Swoistość),
+    names_to = "Metryka",
+    values_to = "Wartość"
+  ) %>%
+  mutate(Metryka = factor(Metryka, levels = c("Dokładność", "Czułość", "Swoistość")))
+
+wyniki_long_under <- wyniki_knn_under %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  pivot_longer(
+    cols = c(Dokładność, Czułość, Swoistość),
+    names_to = "Metryka",
+    values_to = "Wartość"
+  ) %>%
+  mutate(Metryka = factor(Metryka, levels = c("Dokładność", "Czułość", "Swoistość")))
+
+wyniki_long_over <- wyniki_knn_over %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  pivot_longer(
+    cols = c(Dokładność, Czułość, Swoistość),
+    names_to = "Metryka",
+    values_to = "Wartość"
+  ) %>%
+  mutate(Metryka = factor(Metryka, levels = c("Dokładność", "Czułość", "Swoistość")))
+
+wyniki_long <- rbind(wyniki_long_brak, wyniki_long_under, wyniki_long_over)
+
+wyniki_long %>%
+  group_by(`Parametr K`, Metryka, `Metoda samplingu`) %>% 
+  summarise(Wartość = mean(Wartość), .groups = "drop") %>%
+  ggplot(aes(
+    x = `Parametr K`,
+    y = Wartość,
+    color = `Metoda samplingu`
+  )) +
+  geom_point(size = 3) +
+  geom_line(linewidth = 1) +
+  facet_wrap(~Metryka, scales = "free_y") +
+  labs(
+    title = "Porównanie wpływu metody samplingu na miary oceny skuteczności
+    na przykładzie algorytmu KNN",
+    x = "Parametr K",
+    y = "Średnia wartość",
+    color = "Metoda samplingu",
+    linetype = "Metoda samplingu"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+```
+
+```{r}
+srednie_metryki_knn_brak <- wyniki_knn_brak %>%
+  group_by(`Metoda samplingu`, Zbiór) %>%
+  summarise(
+    "Średnia dokładność" = round(mean(Dokładność, na.rm = TRUE), 3),
+    "Średnia czułość" = round(mean(Czułość, na.rm = TRUE), 3),
+    "Średnia swoistość" = round(mean(Swoistość, na.rm = TRUE), 3)
+  ) %>%
+  ungroup()
+
+srednie_metryki_knn_under <- wyniki_knn_under %>%
+  group_by(`Metoda samplingu`, Zbiór) %>%
+  summarise(
+    "Średnia dokładność" = round(mean(Dokładność, na.rm = TRUE), 3),
+    "Średnia czułość" = round(mean(Czułość, na.rm = TRUE), 3),
+    "Średnia swoistość" = round(mean(Swoistość, na.rm = TRUE), 3)
+  ) %>%
+  ungroup()
+
+srednie_metryki_knn_over <- wyniki_knn_over %>%
+  group_by(`Metoda samplingu`, Zbiór) %>%
+  summarise(
+    "Średnia dokładność" = round(mean(Dokładność, na.rm = TRUE), 3),
+    "Średnia czułość" = round(mean(Czułość, na.rm = TRUE), 3),
+    "Średnia swoistość" = round(mean(Swoistość, na.rm = TRUE), 3)
+  ) %>%
+  ungroup()
+
+porownanie <- bind_rows(srednie_metryki_knn_brak, srednie_metryki_knn_under, srednie_metryki_knn_over)
+
+srednie_treningowy <- porownanie %>% filter(Zbiór == "Zbiór treningowy")
+srednie_testowy <- porownanie %>% filter(Zbiór == "Zbiór testowy")
+
+kable(srednie_treningowy %>% select(-Zbiór), caption = "<div style='text-align:center;'>Porównanie skuteczności modeli z wykorzystaniem różnych metod samplingu dla zbioru treningowego</div>", digits = 3, align = "lccc", format = "html")
+```
+
+```{r}
+kable(srednie_testowy %>% select(-Zbiór), caption = "<div style='text-align:center;'>Porównanie skuteczności modeli z wykorzystaniem różnych metod samplingu dla zbioru testowego</div>", digits = 3, align = "lccc", format = "html")
+```
+
+Najbardziej stabilne, okazał się brak samplingu oraz undersampling. Wartości, które przyjmowały, nie zmieniały się wyraźnie w zależności od liczby sąsiadów. Zadziało się to dla oversamplingu, gdzie wraz ze wzrostem liczby sąsiadów, traciły one dokładność i swoistość, ale zyskiwała czułość. Niezastosowanie żadnej metody, mimo pewnej niezależności od parametru modelu, przyjmowała najniższą wartość czułości, średnio wynoszącą niewiele ponad 0. W tej kwestii zdecydowanie najlepszy okazał się undersampling, który jednak przegrywał z oversamplingiem i brakiem zbalansowania w pozostałych miarach, jednak nieznacznie. Najlepszym i najstabilniejszym modelem, który nadawałby się do predykcji udaru, jest model uzyskany metodą undersamplingu.
+
+# Wpływ stopnia niezbalansowania
+
+Drugą częścią projektu, było zbadanie wpływu stopnia niezbalansowania, czyli czy pierwotny stosunek klas ma znaczenie. Najpierw należało utworzyć zbiory danych, w których udział klasy pozytywnej, czyli „1” wynosiło 10%, 20%, 30%, 40%, a następnie na tych nowoutworzonych zbiorach sprawdzić wpływ metod resamplingu, w takim sam sposób jak w części pierwszej.
+
+## Symulacja
+
+Następnie przeprowadzono symulację, której wyniki zaprezentowano w poniższej tabeli. Stworzono zbiory danych z określonym udziałem klasy pozytywnej (losowanie ze zwracaniem), zastosowano metodę KNN w zależności od liczby sąsiadów, sprawdzono efekty braku samplingu, undersamplingu i oversamplingu dla zbiorów treningowego i testowego.
+
+```{r}
+proporcje <- c(0.1, 0.2, 0.3, 0.4)
+
+oblicz_metryki <- function(pred, real, metoda, proporcja, zbior, k) {
+  cm <- confusionMatrix(factor(pred, levels=c("0","1")),
+                        factor(real, levels=c("0","1")),
+                        positive="1")
+  data.frame(
+    "Model" = "KNN",
+    "Zbiór" = zbior,
+    "Metoda samplingu" = metoda,
+    "Proporcja klasy pozytywnej" = proporcja,
+    "Parametr K" = k,
+    "Dokładność" = cm$overall["Accuracy"],
+    "Czułość" = cm$byClass["Sensitivity"],
+    "Swoistość" = cm$byClass["Specificity"]
+  )
+}
+
+wyniki_symulacji <- data.frame()
+
+for (p in proporcje) {
+  
+  pozytywne <- stroke %>% filter(stroke == "1")
+  negatywne <- stroke %>% filter(stroke == "0")
+  
+  n_pos <- round(nrow(stroke) * p)
+  n_neg <- round(nrow(stroke) * (1-p))
+  
+  zbior_sim <- rbind(
+    pozytywne[sample(1:nrow(pozytywne), n_pos, replace = TRUE), ],
+    negatywne[sample(1:nrow(negatywne), n_neg, replace = TRUE), ]
+  )
+  
+  zbior_sim$stroke <- factor(zbior_sim$stroke, levels=c("0","1"))
+
+  indeksy <- createDataPartition(zbior_sim$stroke, p = 0.8, list = FALSE)
+  train <- zbior_sim[indeksy, ]
+  test  <- zbior_sim[-indeksy, ]
+  
+  train_num <- train[, stroke_zmienne_numeryczne]
+  test_num  <- test[, stroke_zmienne_numeryczne]
+  
+  train_num <- scale(train_num)
+  test_num  <- scale(test_num)
+  
+  train_bin <- train[, stroke_zmienne_binarne]
+  test_bin  <- test[, stroke_zmienne_binarne]
+  
+  train_bin <- apply(train_bin, 2, function(x) as.numeric(as.factor(x)))
+  test_bin  <- apply(test_bin, 2, function(x) as.numeric(as.factor(x)))
+  
+  x_train <- cbind(train_num, train_bin)
+  x_test  <- cbind(test_num,  test_bin)
+  
+  y_train <- train$stroke
+  y_test  <- test$stroke
+  
+  for (k in parametry_k) {
+    knn_pred_train <- knn(train = x_train, test  = x_train, cl = y_train, k = k)
+    knn_pred_test <- knn(train=x_train, test=x_test, cl=y_train, k=k)
+    
+    wyniki_symulacji <- rbind(
+      wyniki_symulacji,
+      oblicz_metryki(knn_pred_train, y_train, "Brak", p, "Zbiór treningowy", k),
+      oblicz_metryki(knn_pred_test, y_test, "Brak", p, "Zbiór testowy", k)
+    )
+  }
+  
+  under <- downSample(x_train, y_train, yname="stroke")
+  xu <- under[, colnames(x_train)]
+  yu <- under$stroke
+  
+  for (k in parametry_k) {
+    knn_pred_train <- knn(train=xu, test=xu, cl=yu, k=k)
+    knn_pred_test <- knn(train=xu, test=x_test, cl=yu, k=k)
+    
+    wyniki_symulacji <- rbind(
+      wyniki_symulacji,
+      oblicz_metryki(knn_pred_train, yu, "Undersampling", p, "Zbiór treningowy", k),
+      oblicz_metryki(knn_pred_test, y_test, "Undersampling", p, "Zbiór testowy", k)
+    )
+  }
+  
+  over <- upSample(x_train, y_train, yname="stroke")
+  xo <- over[, colnames(x_train)]
+  yo <- over$stroke
+  
+  for (k in parametry_k) {
+    knn_pred_train <- knn(train=xo, test=xo, cl=yo, k=k)
+    knn_pred_test <- knn(train=xo, test=x_test, cl=yo, k=k)
+    
+    wyniki_symulacji <- rbind(
+      wyniki_symulacji,
+      oblicz_metryki(knn_pred_train, yo, "Oversampling", p, "Zbiór treningowy", k),
+      oblicz_metryki(knn_pred_test, y_test, "Oversampling", p, "Zbiór testowy", k)
+    )
+  }
+}
+
+rownames(wyniki_symulacji) <- NULL
+
+colnames(wyniki_symulacji) <- c("Model", "Zbiór", "Metoda samplingu", "Proporcja klasy pozytywnej", "Parametr K", "Dokładność", "Czułość", "Swoistość")
+
+kable(
+  wyniki_symulacji,
+  caption="<div style='text-align:center;'>Wyniki symulacji dla różnych proporcji klas i metod samplingu</div>",
+  digits = 4,
+  align = "c"
+) %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE)
+```
+
+## Podsumowanie
+
+Na poniższym wykresie i tabelach zaprezentowano wpływ metody balansowania na wartości miar jakości klasyfikacji, uzyskanych metodą KNN, przy uśrednieniu liczby sąsiadów. 
+
+```{r}
+wyniki_srednie <- wyniki_symulacji %>%
+  filter(Zbiór == "Zbiór testowy") %>%
+  group_by(`Proporcja klasy pozytywnej`, `Metoda samplingu`) %>%
+  summarise(
+    Dokładność = mean(Dokładność),
+    Czułość    = mean(Czułość),
+    Swoistość  = mean(Swoistość),
+    .groups = "drop"
+  )
+
+wyniki_srednie_long <- wyniki_srednie %>%
+  pivot_longer(
+    cols = c(Dokładność, Czułość, Swoistość),
+    names_to = "Metryka",
+    values_to = "Wartość"
+  ) %>%
+  mutate(Metryka = factor(Metryka, levels = c("Dokładność", "Czułość", "Swoistość")))
+
+wyniki_srednie_long %>% 
+  ggplot(aes(
+    x = `Proporcja klasy pozytywnej`,
+    y = Wartość,
+    color = `Metoda samplingu`
+  )) +
+  geom_point(size = 3) +
+  geom_line(linewidth = 1) +
+  facet_wrap(~Metryka, scales = "free_y") +
+  labs(
+    title = "Wpływ niezbalansowania na jakość klasyfikacji KNN (uśrednienie po k)",
+    x = "Proporcja klasy pozytywnej",
+    y = "Miara jakości",
+    color = "Metoda samplingu"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.position = "bottom",
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+```
+
+```{r}
+porownanie <- wyniki_symulacji %>%
+  group_by(`Proporcja klasy pozytywnej`, `Metoda samplingu`, Zbiór) %>%
+  summarise(
+    "Średnia dokładność" = round(mean(Dokładność, na.rm = TRUE), 3),
+    "Średnia czułość" = round(mean(Czułość, na.rm = TRUE), 3),
+    "Średnia swoistość" = round(mean(Swoistość, na.rm = TRUE), 3)
+  ) %>%
+  ungroup()
+
+srednie_treningowy <- porownanie %>% filter(Zbiór == "Zbiór treningowy")
+srednie_testowy <- porownanie %>% filter(Zbiór == "Zbiór testowy")
+
+srednie_treningowy %>%
+  select(-Zbiór) %>%
+  kable(
+    caption = "<div style='text-align:center;'>Porównanie wpływu proporcji klasy pozytywnej oraz metody samplingu na wyniki algorytmu KNN na zbiorze treningowym</div>",
+    digits = 3,
+    align = "cccc",
+    format = "html"
+  )
+```
+
+```{r}
+srednie_testowy %>%
+  select(-Zbiór) %>%
+  kable(
+    caption = "<div style='text-align:center;'>Porównanie wpływu proporcji klasy pozytywnej oraz metody samplingu na wyniki algorytmu KNN na zbiorze testowym</div>",
+    digits = 3,
+    align = "cccc",
+    format = "html"
+  )
+```
+
+Wraz ze zwiększeniem stosunku klasy pozytywnej do negatywnej, dla każdego ze sposobów balansowania zestawu danych zaobserwowano wzrost wartości czułości. Dla najwyższej wartości proporcji klasy pozytywnej 40%, średnia czułość wynosiła niemalże 100% dla każdej z technik. Mimo tak wysokich wyników, pozwalających na poprawną identyfikację osoby narażonej na udar, prawie z każdym wzrostem wartości czułości, spadek notowała swoistość. Miało to miejsce przy niezbalansowanym zbiorze danych i tym na którym zastosowano oversampling. Stosując undersampling, nie było jasnych przesłanek, pozwalających stwierdzić ciągły spadek, gdyż na początku wartość swoistości wzrosła, spadła po czym znowu wzrosła. Należy odnotować, że mimo wyraźnych spadków, ostatecznie swoistość przyjęła wartość rzędu co najmniej 75% dla każdej techniki. Najlepszą trafnością prognoz uzyskano bez zastosowania żadnej z technik balansowania zestawu danych, wynosiła ona niemal 90% jednak wraz ze wzrostem procentowego udziału klasy mniejszościowej, spadała. Korzystają z oversamplingu, dokładność, niezależnie od stosunku klas utrzymywała się na stałym poziomie, wynoszącym około 80%, a wykorzystując undersampling, wraz ze zwiększaniem się udziału klasy dyskryminowanej w całym zbiorze danych, dokładność także wzrastała, wynosząc niemalże tyle samo co pozostałe metody (~80%).

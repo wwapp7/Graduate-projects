@@ -1,12 +1,17 @@
-# Project 7: Machine Learning – the impact of class imbalance and sampling methods on the KNN algorithm
+# Project 7: The impact of class imbalance and sampling methods on the KNN algorithm
 
-[View the full interactive HTML report](https://wwapp7.github.io/Machine-learning/Projekt%207%20-%20Poro%CC%81wnanie%20metod%20resamplingu/Projekt-7-Porownanie-metod-resamplingu.html)
+[View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%207%20-%20Poro%CC%81wnanie%20metod%20resamplingu/Projekt-7-Porownanie-metod-resamplingu.html)
 
-A project for the *Machine Learning* course. It examines how class imbalance affects classification quality with the **k-nearest neighbors (KNN)** algorithm. It also compares two methods that reduce this problem: **undersampling** and **oversampling**.
+A machine learning project in R Markdown. It examines how class imbalance affects classification quality with the **k-nearest neighbors (KNN)** algorithm. It also compares two methods that reduce this problem: **undersampling** and **oversampling**.
 
-## Data
+The report is written in Polish.
 
-The project uses the **stroke** dataset (Stroke Prediction Dataset). It contains information about patients' health factors, such as age, BMI, average glucose level, hypertension, heart disease and smoking status. The target variable `stroke` indicates whether the person has had a stroke. The positive class makes up only about 5% of the observations, so the dataset is highly imbalanced.
+## Key findings
+
+- Without balancing, the model achieves high accuracy and specificity, but its sensitivity is close to zero, so it almost never detects strokes.
+- **Undersampling** gave the highest and most stable sensitivity (about 80% on the test set) at the cost of a small drop in accuracy. It proved to be the best approach for predicting stroke.
+- With **oversampling**, sensitivity increased with the number of neighbors, while accuracy and specificity decreased.
+- The larger the share of the positive class, the higher the sensitivity for every method. In most cases this came at the cost of specificity.
 
 ## Project scope
 
@@ -23,16 +28,52 @@ The project uses the **stroke** dataset (Stroke Prediction Dataset). It contains
    - simulated datasets with a positive class share of 10%, 20%, 30% and 40%,
    - the sampling method comparison repeated for each of these proportions.
 
-## Key findings
+## Data Sources and Licensing
 
-- Without balancing, the model achieves high accuracy and specificity, but its sensitivity is close to zero, so it almost never detects strokes.
-- **Undersampling** gave the highest and most stable sensitivity (about 80% on the test set) at the cost of a small drop in accuracy. It proved to be the best approach for predicting stroke.
-- With **oversampling**, sensitivity increased with the number of neighbors, while accuracy and specificity decreased.
-- The larger the share of the positive class, the higher the sensitivity for every method. In most cases this came at the cost of specificity.
+The project uses the [Stroke Prediction Dataset](https://www.kaggle.com/datasets/fedesoriano/stroke-prediction-dataset), published on Kaggle by fedesoriano.
 
-## Technologies
+- **Observations:** 5,110 patients
+- **Target variable:** `stroke` (1 – the patient has had a stroke)
+- **Data file expected by the report:** `stroke.csv`
 
-R, R Markdown and the packages: `dplyr`, `tidyr`, `ggplot2`, `caret`, `class`, `VIM`, `naniar`, `e1071`, `knitr`, `kableExtra`, `rmdformats`, `svglite`.
+The dataset contains information about patients' health factors, such as age, BMI, average glucose level, hypertension, heart disease and smoking status. The positive class makes up only about 5% of the observations, so the dataset is highly imbalanced.
+
+The dataset is not redistributed within this repository due to unconfirmed redistribution rights.
+
+To reproduce the report, download `healthcare-dataset-stroke-data.csv` from Kaggle and convert it to the format used in the report (semicolon-separated, without the `id` column, missing BMI values as `NA`):
+
+```r
+d <- read.csv("healthcare-dataset-stroke-data.csv", na.strings = "N/A")
+d$id <- NULL
+write.table(d, "stroke.csv", sep = ";", row.names = FALSE, quote = FALSE)
+```
+
+Place `stroke.csv` next to the `.Rmd` file.
+
+**Attribution:** fedesoriano, Stroke Prediction Dataset, Kaggle.
+Own calculations and visualisations based on these data.
+
+## Running the report
+
+Install the required packages:
+
+```r
+install.packages(c("caret", "class", "dplyr", "e1071", "ggplot2", "kableExtra",
+                   "knitr", "naniar", "rmarkdown", "rmdformats", "svglite",
+                   "tidyr", "VIM"))
+```
+
+Prepare the data file as described in [Data Sources and Licensing](#data-sources-and-licensing) and place it next to `Projekt-7-Porownanie-metod-resamplingu.Rmd`. Then open the file in RStudio and click **Knit**, or run:
+
+```r
+rmarkdown::render("Projekt-7-Porownanie-metod-resamplingu.Rmd")
+```
+
+The rendered report is an HTML page with a light and dark mode, collapsible code and a table of contents.
+
+## Course
+
+Machine learning (Uczenie maszynowe), AGH University of Krakow, Faculty of Management, December 2025
 
 ## Author
 

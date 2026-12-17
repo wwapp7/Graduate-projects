@@ -1,12 +1,18 @@
-# Project 6: Machine Learning – Support Vector Machines (SVM) with different kernels
+# Project 6: Support vector machines (SVM) with different kernels
 
-[View the full interactive HTML report](https://wwapp7.github.io/Machine-learning/Projekt%206%20-%20Maszyny%20wektoro%CC%81w%20nos%CC%81nych/Projekt-6-Maszyny-wektorow-nosnych.html)
+[View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%206%20-%20Maszyny%20wektoro%CC%81w%20nos%CC%81nych/Projekt-6-Maszyny-wektorow-nosnych.html)
 
-A project for the *Machine Learning* course. It builds **support vector machine (SVM)** classifiers with three kernels: **linear**, **polynomial** and **radial**. It examines how their parameters affect classification quality and compares the results with the **k-nearest neighbors (KNN)** algorithm.
+A machine learning project in R Markdown. It builds **support vector machine (SVM)** classifiers with three kernels: **linear**, **polynomial** and **radial**. It examines how their parameters affect classification quality and compares the results with the **k-nearest neighbors (KNN)** algorithm.
 
-## Data
+The report is written in Polish.
 
-The project uses the **stroke** dataset (Stroke Prediction Dataset). It contains information about patients' health factors, such as age, BMI, average glucose level, hypertension, heart disease and smoking status. The target variable `stroke` indicates whether the person has had a stroke.
+## Key findings
+
+- On the test set, **SVM with a linear kernel** performed best on average: 81.9% accuracy, 89.4% sensitivity and 74.4% specificity. Its best single model (`C = 0.1`) reached 90% sensitivity with 72.5% specificity.
+- The **polynomial** and **radial** kernels achieved the highest sensitivity (95% and 97.5% for their best models), but at the cost of very low specificity (about 40%).
+- For these two kernels, higher values of `C` and `gamma` lowered sensitivity and accuracy and raised specificity.
+- The polynomial kernel scored best on the training set, but not on the test set, which suggests overfitting.
+- KNN gave results similar to SVM with the polynomial and radial kernels.
 
 ## Project scope
 
@@ -26,17 +32,43 @@ The project uses the **stroke** dataset (Stroke Prediction Dataset). It contains
    - plots showing how each parameter affects the measures,
    - comparison of average results with KNN (`k = 3, 5, 7, 9`).
 
-## Key findings
+## Data Sources and Licensing
 
-- On the test set, **SVM with a linear kernel** performed best on average: 81.9% accuracy, 89.4% sensitivity and 74.4% specificity. Its best single model (`C = 0.1`) reached 90% sensitivity with 72.5% specificity.
-- The **polynomial** and **radial** kernels achieved the highest sensitivity (95% and 97.5% for their best models), but at the cost of very low specificity (about 40%).
-- For these two kernels, higher values of `C` and `gamma` lowered sensitivity and accuracy and raised specificity.
-- The polynomial kernel scored best on the training set, but not on the test set, which suggests overfitting.
-- KNN gave results similar to SVM with the polynomial and radial kernels.
+The project uses `zaj3_Stroke.csv`, a version of the [Stroke Prediction Dataset](https://www.kaggle.com/datasets/fedesoriano/stroke-prediction-dataset) (fedesoriano, Kaggle) prepared by the course instructor.
 
-## Technologies
+- **Observations:** 400 patients
+- **Target variable:** `stroke`, with perfectly balanced classes (200 / 200)
+- **Missing values:** introduced in `avg_glucose_level`, `bmi`, `heart_disease` and `work_type`
 
-R, R Markdown and the packages: `dplyr`, `tidyr`, `ggplot2`, `caret`, `e1071`, `class`, `VIM`, `naniar`, `knitr`, `kableExtra`, `rmdformats`, `svglite`.
+The dataset contains information about patients' health factors, such as age, BMI, average glucose level, hypertension, heart disease and smoking status.
+
+The file was provided for the course and is not publicly available, so it is not included in the repository. All results are presented in the rendered HTML report.
+
+**Attribution:** fedesoriano, Stroke Prediction Dataset, Kaggle;
+version with missing values prepared by the course instructor.
+Own calculations and visualisations based on these data.
+
+## Running the report
+
+Install the required packages:
+
+```r
+install.packages(c("caret", "class", "dplyr", "e1071", "ggplot2", "kableExtra",
+                   "knitr", "naniar", "rmarkdown", "rmdformats", "svglite",
+                   "tidyr", "VIM"))
+```
+
+The report requires the instructor's data files, which are not publicly available (see [Data Sources and Licensing](#data-sources-and-licensing)). With the files placed next to the `.Rmd` file, open `Projekt-6-Maszyny-wektorow-nosnych.Rmd` in RStudio and click **Knit**, or run:
+
+```r
+rmarkdown::render("Projekt-6-Maszyny-wektorow-nosnych.Rmd")
+```
+
+The rendered report is an HTML page with a light and dark mode, collapsible code and a table of contents.
+
+## Course
+
+Machine learning (Uczenie maszynowe), AGH University of Krakow, Faculty of Management, November 2025
 
 ## Author
 

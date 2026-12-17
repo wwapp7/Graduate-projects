@@ -1,0 +1,896 @@
+---
+title: "KNN i KKNN wraz z wpływem wielkości zbioru danych"
+author: "Wiktor Wójcik"
+date: "2025-10-09"
+output: 
+  rmdformats::downcute:
+    toc_depth: 3
+    df_print: paged
+    code_folding: hide
+    dev: "svglite"
+    version: 5
+    bootswatch: flatly
+---
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE) 
+knitr::opts_chunk$set(dev = 'svglite', dev.args = list(bg = "transparent"))
+```
+```{css, echo=FALSE}
+h1 {
+  text-align: center;
+}
+
+h4 {
+  text-align: right;
+}
+
+:root, body, * {
+  scrollbar-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent)
+    var(--page-background) !important;
+
+  scrollbar-width: thin !important;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--page-background);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent);
+
+  border-radius: 5px;
+  border: 2px solid var(--page-background);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--page-background);
+}
+```
+```{r, echo=FALSE}
+library(dplyr)
+library(tidyr)
+library(ggplot2)
+library(patchwork)
+library(naniar)
+library(VIM)
+library(e1071)
+library(caret)
+library(class)
+library(kknn)
+library(knitr)
+library(kableExtra)
+
+theme_dynamic <- function() {
+  theme_minimal(base_size = 12) +
+    theme(
+      plot.title = element_text(color = "gray50"),
+      axis.title = element_text(color = "gray50"),
+      axis.text = element_text(color = "gray50"),
+      axis.text.x = element_text(color = "gray50"),
+      strip.text = element_text(color = "gray50"),
+      plot.background = element_rect(fill = "transparent", color = NA),
+      panel.background = element_rect(fill = "transparent", color = NA),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_line(color = "gray50")
+    )
+}
+
+set.seed(123)
+
+stroke <- read.csv("stroke.csv", sep=";")
+```
+
+# Eksploracja danych
+Przed stworzeniem modeli uczenia maszynowego warto zbadać charakterystykę zbioru danych.
+
+## Wartości odstające
+
+Na początku zbiór zostanie zbadany pod kątem potencjalnego występowania wartości odstających. Jest to szczególnie ważne, ponieważ mogą one wpłynąć negatywnie w późniejszej części badania ze względu na przymusową standaryzacje przed trenowaniem modeli opartych na najbliższych sąsiadach. Zbadane pod kątem outlierów zostaną oczywiście tylko zmienne numeryczne.
+```{r}
+zmienne_numeryczne <- stroke %>%
+  select(age, bmi, avg_glucose_level) %>%
+  pivot_longer(cols = everything(), names_to = "Zmienna", values_to = "Wartość")
+
+ggplot(zmienne_numeryczne, aes(x = "", y = Wartość)) +
+  geom_boxplot(fill = "lightblue", color = "gray50") +
+  facet_wrap(~ Zmienna, scales = "free_y", nrow = 2, ncol = 5) +
+  labs(title = "Wykresy pudełkowe z wąsami dla zmiennych numerycznych", x = "", y = "Wartość") +
+  theme(axis.text.x = element_text(angle = 90, hjust = 1)) +
+  theme_dynamic() +
+  theme(plot.title = element_text(size = 14, face = "bold", hjust = 0.5))
+```
+Jak widać na wykresach w zmiennych *bmi* i *avg_glucose_level* występują wartości odstające. Jednak w celu uniknięciu pozostałych danych zamiast usunięcia rekordów zawierających outliery zamienione one zostaną na długości wąsów z wykresów pudełkowych.
+```{r}
+usuwanie_outlierow <- function(x) {
+  Q1 <- quantile(x, probs = 0.25, na.rm = TRUE)
+  Q3 <- quantile(x, probs = 0.75, na.rm = TRUE)
+  IQR <- Q3 - Q1
+  
+  lower_bound <- Q1 - 1.5 * IQR
+  upper_bound <- Q3 + 1.5 * IQR
+
+  x[x < lower_bound] <- lower_bound
+  x[x > upper_bound] <- upper_bound
+  
+  return(x)
+}
+
+stroke$bmi <- usuwanie_outlierow(stroke$bmi)
+stroke$avg_glucose_level <- usuwanie_outlierow(stroke$avg_glucose_level)
+
+zmienne_numeryczne <- stroke %>%
+  select(age, bmi, avg_glucose_level) %>%
+  pivot_longer(cols = everything(), names_to = "Zmienna", values_to = "Wartość")
+
+ggplot(zmienne_numeryczne, aes(x = "", y = Wartość)) +
+  geom_boxplot(fill = "lightblue", color = "gray50") +
+  facet_wrap(~ Zmienna, scales = "free_y", nrow = 2, ncol = 5) +
+  labs(title = "Wykresy pudełkowe z wąsami dla zmiennych numerycznych 
+       po zmianie wartości odstających", x = "", y = "Wartość") +
+  theme(axis.text.x = element_text(angle = 90, hjust = 1)) +
+  theme_dynamic() +
+  theme(plot.title = element_text(size = 14, face = "bold", hjust = 0.5))
+```
+
+Jak można zaobserwować problem został rozwiązany.
+
+## Braki danych
+
+Kolejnym krokiem będzie zbadanie braków w danych.
+```{r, dev='png', bg='transparent'}
+wartosci_brakujace <- miss_var_summary(stroke)
+
+ggplot(wartosci_brakujace, aes(x = variable, y = n_miss)) +
+  geom_col(fill = "lightblue") +
+  scale_y_continuous(limits = c(0, 250)) +
+  geom_text(aes(label = n_miss), color = "gray50", vjust = -0.5) +
+  labs(
+    x = "Zmienna",
+    y = "Liczba brakujących wartości",
+    title = "Brakujące wartości w danych"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1)
+  )
+```
+
+Wykres świadczy o niepełności danych w obrębie zmiennej *bmi*. Ponownie aby nie usuwać informacji zawartych w pozostałych zmiennych danych rekordów zedcydowano się na inne rozwiązanie. Dane zostaną uzupełnione za pomocą metody KNN. Jednak w tym celu cechy numeryczne muszą zostać zestandaryzowane.
+```{r}
+zmienne_kategoryczne <- c("gender", "ever_married", "work_type", "Residence_type", "smoking_status")
+zmienne_binarne <- c("hypertension", "heart_disease")
+zmienne_numeryczne <- c("age", "avg_glucose_level", "bmi")
+
+stroke[zmienne_kategoryczne] <- lapply(stroke[zmienne_kategoryczne], as.factor)
+stroke[zmienne_binarne] <- lapply(stroke[zmienne_binarne], as.factor)
+
+sztuczne_zmienne <- dummyVars(~ ., data = stroke[zmienne_kategoryczne])
+zakodowane_zmienne_kategoryczne <- predict(sztuczne_zmienne, newdata = stroke[zmienne_kategoryczne]) %>% as.data.frame()
+
+standaryzacja_zmiennych_numerycznych <- scale(stroke[zmienne_numeryczne])
+parametry_standaryzacji <- list(
+  center = attr(standaryzacja_zmiennych_numerycznych, "scaled:center"),
+  scale = attr(standaryzacja_zmiennych_numerycznych, "scaled:scale")
+)
+
+zestandaryzowany_stroke <- bind_cols(standaryzacja_zmiennych_numerycznych, stroke[zmienne_binarne], zakodowane_zmienne_kategoryczne)
+
+uzupelniony_zestandaryzowany_stroke <- kNN(zestandaryzowany_stroke, k = 5)
+
+uzupelniony_zestandaryzowany_stroke <- uzupelniony_zestandaryzowany_stroke %>% select(!ends_with("_imp"))
+
+uzupelniony_stroke <- uzupelniony_zestandaryzowany_stroke
+```
+
+
+## Statystyki opisowe zmiennych numerycznych
+
+Przed zbadaniem statystyk opisowych potrzebne jest odwrócenie standaryzacji wykonanej w celu uzupełnienia brakujących danych metodą KNN.
+```{r}
+uzupelniony_stroke[zmienne_numeryczne] <- sweep(uzupelniony_zestandaryzowany_stroke[zmienne_numeryczne], 2, parametry_standaryzacji$scale, `*`)
+uzupelniony_stroke[zmienne_numeryczne] <- sweep(uzupelniony_stroke[zmienne_numeryczne], 2, parametry_standaryzacji$center, `+`)
+
+uzupelniony_stroke <- bind_cols(uzupelniony_stroke, stroke = stroke$stroke)
+```
+
+Następnie można zbadać statystyki opisowe zmiennych numerycznych.
+
+```{r}
+uzupelniony_stroke_zmienne_numeryczne <- uzupelniony_stroke %>% select(all_of(zmienne_numeryczne))
+
+statystyki_zmiennych_numerycznych <- data.frame(  
+  'Średnia' = sapply(uzupelniony_stroke_zmienne_numeryczne, mean),  
+  'Mediana' = sapply(uzupelniony_stroke_zmienne_numeryczne, median),  
+  'Odchylenie standardowe' = sapply(uzupelniony_stroke_zmienne_numeryczne, sd),  
+  'Minimum' = sapply(uzupelniony_stroke_zmienne_numeryczne, min),  
+  'Maksimum' = sapply(uzupelniony_stroke_zmienne_numeryczne, max),  
+  'Skośność' = sapply(uzupelniony_stroke_zmienne_numeryczne, skewness),  
+  'Kurtoza' = sapply(uzupelniony_stroke_zmienne_numeryczne, kurtosis)
+)
+
+statystyki_zmiennych_numerycznych$'Współczynnik zmienności' <- statystyki_zmiennych_numerycznych$'Odchylenie.standardowe' / statystyki_zmiennych_numerycznych$'Średnia'
+
+statystyki_zmiennych_numerycznych <- statystyki_zmiennych_numerycznych %>% rename('Odchylenie standardowe' = 'Odchylenie.standardowe')
+
+kable(statystyki_zmiennych_numerycznych,
+      caption = "<div style='text-align:center;'>Statystyki opisowe zmiennych numerycznych po uzupełnieniu braków danych</div>",
+      digits = 4,
+      align = 'c',
+      format = "html")
+```
+
+## Rozkłady zmiennych kategorycznych
+
+Kolejnym krokiem będzie zbadanie rozkładów zmiennych kategorycznych za pomocą wykresów słupkowych.
+
+```{r}
+rozszerzone_zmienne_kategoryczne <- c("gender", "ever_married", "work_type", "Residence_type", "smoking_status", "heart_disease","hypertension")
+
+stroke[c("heart_disease","hypertension")] <- lapply(stroke[c("heart_disease","hypertension")], as.factor)
+
+podsumowanie_zmiennych_kategorycznych <- data.frame() 
+
+for (zmienna in rozszerzone_zmienne_kategoryczne) {
+  
+  statystyki_zmiennej_kategorycznej <- stroke %>%
+    group_by(.data[[zmienna]]) %>%
+    summarise(Liczebność = n(), .groups = "drop") %>%
+    mutate('Udział procentowy' = paste0(round(Liczebność / sum(Liczebność) * 100, 2), "%"),
+           Zmienna = zmienna,
+           Klasa = .data[[zmienna]]) %>%
+    select(Zmienna, Klasa, Liczebność, 'Udział procentowy')
+  
+  podsumowanie_zmiennych_kategorycznych <- rbind(podsumowanie_zmiennych_kategorycznych, statystyki_zmiennej_kategorycznej)
+}
+```
+Dodatkowo sprawdzone zostaną udziały procentowe wszystkich klas w badanych zmiennych kategorycznych.
+
+```{r bigger-plot, fig.width=12, fig.height=15, dev='png', bg='transparent'}
+ggplot(podsumowanie_zmiennych_kategorycznych, aes(x = Klasa, y = Liczebność, fill = Klasa)) +
+  geom_bar(stat = "identity") +
+  geom_text(aes(label = Liczebność), color = "gray50", vjust = -0.5) +
+  geom_col(fill = "lightblue") +
+  facet_wrap(~Zmienna, scales = "free_x", ncol = 2) + 
+  scale_y_continuous(limits = c(0, 6000)) +
+  labs(
+    title = "Rozkład zmiennych kategorycznych",
+    x = NULL,
+    y = "Liczebność"
+  ) +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.position = "none"
+  )
+```
+```{r}
+tabela_podsumowanie_zmiennych_kategorycznych <- podsumowanie_zmiennych_kategorycznych %>%
+  group_by(Zmienna) %>%
+  mutate(Zmienna = if_else(row_number() == 1, Zmienna, "")) %>%
+  ungroup()
+
+tabela_podsumowanie_zmiennych_kategorycznych %>%
+  select(-Zmienna) %>%
+  kable("html", align = "lcc",
+        caption = "<div style='text-align:center;'>Udziały procentowe klas zmiennych kategorycznych</div>") %>%
+  kable_styling(full_width = TRUE, position = "center") %>%
+  row_spec(0, bold = T, color = "white", background = "black") %>%
+  row_spec(1:nrow(tabela_podsumowanie_zmiennych_kategorycznych), color = "var(--text-color)", background = "var(--background-color)") %>%
+  pack_rows("gender", 1, 2,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("ever_married", 3, 4,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("work_type", 5, 9,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("residence_type", 10, 11,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("smoking_status", 12, 15,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("heart_disease", 16, 17,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") %>%
+  pack_rows("hypertension", 18, 19,
+            label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);")
+```
+
+## Rozkład zmiennej predykowanej
+
+```{r, dev='png', bg='transparent'}
+liczebnosc_stroke <- table(stroke$stroke)
+
+stroke_wykres <- data.frame(
+  stroke = names(liczebnosc_stroke),
+  liczebnosc = as.numeric(liczebnosc_stroke)
+)
+
+ggplot(stroke_wykres, aes(x = stroke, y = liczebnosc, fill = stroke)) +
+  geom_bar(stat = "identity") +
+  geom_text(aes(label = liczebnosc), color = "gray50", vjust = -0.5) +
+  geom_col(fill = "lightblue") +
+  scale_y_continuous(limits = c(0, 6000)) +
+  labs(title = "Rozkład zmiennej stroke",
+       x = "Stroke",
+       y = "Liczebność") +
+  theme_dynamic() +
+  theme(
+    plot.title = element_text(size = 14, face = "bold", hjust = 0.5),
+    axis.title = element_text(size = 12),
+    axis.text = element_text(size = 10),
+    legend.position = "none"
+  )
+
+stroke_procenty <- data.frame(
+  Stroke = names(liczebnosc_stroke),
+  `Udział procentowy (%)` = round(100 * liczebnosc_stroke / sum(liczebnosc_stroke), 2)
+)
+
+stroke_procenty <- stroke_procenty[, -1]
+
+kable(
+  stroke_procenty,
+  align = "lr",
+  digits = 2,
+  booktabs = TRUE,
+  format = "html",
+  row.names = FALSE,
+  col.names = c("Klasa zmiennej stroke", "Udział procentowy"))
+
+```
+
+Jak można zaobserwować zmienna predykowana jest bardzo niezbalansowana. Będzie to miało wpływ przy podziale na zbiory treningowe i testowe.
+
+# Podział danych
+
+W badaniu sprawdzony zostanie również wpływ wielkości zbioru danych na wyniki predykcji modeli. W tym celu powstaną grupy składające się z 25%, 50%, 75% i 100% początkowych rekordów. Dodatkowo sprawdzone zostaną wartości średnich oraz odchyleń standardowych w zbiorach treningowych oraz testowych. Będzie to ważne, ponieważ dopiero po takim podziale będą one osobno standaryzowane. Podział na zbiory treningowy i testowy będzie w stosunku 80:20 przy zachowaniu odsetka klasy pozytywnej.
+
+## 25% danych
+```{r}
+zbior_25_indeksy <- createDataPartition(uzupelniony_stroke$stroke, p = 0.75, list = FALSE)
+
+zbior_25 <- uzupelniony_stroke[-zbior_25_indeksy, ]
+
+indeksy_zbior_treningowy_25 <- createDataPartition(zbior_25$stroke, p = 0.8, list = FALSE)
+zbior_treningowy_25 <- zbior_25[indeksy_zbior_treningowy_25, ]
+zbior_testowy_25 <- zbior_25[-indeksy_zbior_treningowy_25, ]
+
+srednia_treningowy_25 <- sapply(zbior_treningowy_25[zmienne_numeryczne], mean)
+odchylenie_treningowy_25 <- sapply(zbior_treningowy_25[zmienne_numeryczne], sd)
+srednia_testowy_25 <- sapply(zbior_testowy_25[zmienne_numeryczne], mean)
+odchylenie_testowy_25 <- sapply(zbior_testowy_25[zmienne_numeryczne], sd)
+
+statystyki_zbiorow_25 <- data.frame(
+  Zmienna = zmienne_numeryczne,
+  Zbiór_treningowy_srednia = srednia_treningowy_25,
+  Zbiór_testowy_srednia = srednia_testowy_25,
+  Zbiór_treningowy_odchylenie = odchylenie_treningowy_25,
+  Zbiór_testowy_odchylenie = odchylenie_testowy_25
+)
+
+kable(statystyki_zbiorow_25,
+      align = "lrrrr",
+      digits = 2,
+      booktabs = TRUE,
+      format = "html",
+      row.names = FALSE,
+      col.names = c("Zmienna",
+                    "Zbiór treningowy",
+                    "Zbiór testowy",
+                    "Zbiór treningowy",
+                    "Zbiór testowy")) %>%
+  add_header_above(c(" " = 1, "Średnia" = 2, "Odchylenie standardowe" = 2))
+
+liczebnosci_klas_25 <- data.frame(
+  Klasa = sort(unique(zbior_treningowy_25$stroke)),
+  Treningowy = as.vector(table(zbior_treningowy_25$stroke)),
+  Testowy = as.vector(table(zbior_testowy_25$stroke))
+)
+
+kable(
+  liczebnosci_klas_25,
+  align = "lrr",
+  digits = 0,
+  booktabs = TRUE,
+  format = "html",
+  row.names = FALSE,
+  col.names = c("Klasa zmiennej stroke", "Zbiór treningowy", "Zbiór testowy")) %>%
+  add_header_above(c(" " = 1, "Liczebność" = 2))
+
+```
+
+## 50% danych
+```{r}
+zbior_50_indeksy <- createDataPartition(uzupelniony_stroke$stroke, p = 0.5, list = FALSE)
+
+zbior_50 <- uzupelniony_stroke[-zbior_50_indeksy, ]
+
+indeksy_zbior_treningowy_50 <- createDataPartition(zbior_50$stroke, p = 0.8, list = FALSE)
+zbior_treningowy_50 <- zbior_50[indeksy_zbior_treningowy_50, ]
+zbior_testowy_50 <- zbior_50[-indeksy_zbior_treningowy_50, ]
+
+srednia_treningowy_50 <- sapply(zbior_treningowy_50[zmienne_numeryczne], mean)
+odchylenie_treningowy_50 <- sapply(zbior_treningowy_50[zmienne_numeryczne], sd)
+srednia_testowy_50 <- sapply(zbior_testowy_50[zmienne_numeryczne], mean)
+odchylenie_testowy_50 <- sapply(zbior_testowy_50[zmienne_numeryczne], sd)
+
+statystyki_zbiorow_50 <- data.frame(
+  Zmienna = zmienne_numeryczne,
+  Zbiór_treningowy_srednia = srednia_treningowy_50,
+  Zbiór_testowy_srednia = srednia_testowy_50,
+  Zbiór_treningowy_odchylenie = odchylenie_treningowy_50,
+  Zbiór_testowy_odchylenie = odchylenie_testowy_50
+)
+
+kable(statystyki_zbiorow_50,
+      align = "lrrrr",
+      digits = 2,
+      booktabs = TRUE,
+      format = "html",
+      row.names = FALSE,
+      col.names = c("Zmienna",
+                    "Zbiór treningowy",
+                    "Zbiór testowy",
+                    "Zbiór treningowy",
+                    "Zbiór testowy")) %>%
+  add_header_above(c(" " = 1, "Średnia" = 2, "Odchylenie standardowe" = 2))
+
+liczebnosci_klas_50 <- data.frame(
+  Klasa = sort(unique(zbior_treningowy_50$stroke)),
+  Treningowy = as.vector(table(zbior_treningowy_50$stroke)),
+  Testowy = as.vector(table(zbior_testowy_50$stroke))
+)
+
+kable(
+  liczebnosci_klas_50,
+  align = "lrr",
+  digits = 0,
+  booktabs = TRUE,
+  format = "html",
+  row.names = FALSE,
+  col.names = c("Klasa zmiennej stroke", "Zbiór treningowy", "Zbiór testowy")) %>%
+  add_header_above(c(" " = 1, "Liczebność" = 2))
+
+
+```
+
+## 75% danych
+```{r}
+zbior_75_indeksy <- createDataPartition(uzupelniony_stroke$stroke, p = 0.75, list = FALSE)
+
+zbior_75 <- uzupelniony_stroke[zbior_75_indeksy, ]
+
+indeksy_zbior_treningowy_75 <- createDataPartition(zbior_75$stroke, p = 0.8, list = FALSE)
+zbior_treningowy_75 <- zbior_75[indeksy_zbior_treningowy_75, ]
+zbior_testowy_75 <- zbior_75[-indeksy_zbior_treningowy_75, ]
+
+srednia_treningowy_75 <- sapply(zbior_treningowy_75[zmienne_numeryczne], mean)
+odchylenie_treningowy_75 <- sapply(zbior_treningowy_75[zmienne_numeryczne], sd)
+srednia_testowy_75 <- sapply(zbior_testowy_75[zmienne_numeryczne], mean)
+odchylenie_testowy_75 <- sapply(zbior_testowy_75[zmienne_numeryczne], sd)
+
+statystyki_zbiorow_75 <- data.frame(
+  Zmienna = zmienne_numeryczne,
+  Zbiór_treningowy_srednia = srednia_treningowy_75,
+  Zbiór_testowy_srednia = srednia_testowy_75,
+  Zbiór_treningowy_odchylenie = odchylenie_treningowy_75,
+  Zbiór_testowy_odchylenie = odchylenie_testowy_75
+)
+
+kable(statystyki_zbiorow_75,
+      align = "lrrrr",
+      digits = 2,
+      booktabs = TRUE,
+      format = "html",
+      row.names = FALSE,
+      col.names = c("Zmienna",
+                    "Zbiór treningowy",
+                    "Zbiór testowy",
+                    "Zbiór treningowy",
+                    "Zbiór testowy")) %>%
+  add_header_above(c(" " = 1, "Średnia" = 2, "Odchylenie standardowe" = 2))
+
+liczebnosci_klas_75 <- data.frame(
+  Klasa = sort(unique(zbior_treningowy_75$stroke)),
+  Treningowy = as.vector(table(zbior_treningowy_75$stroke)),
+  Testowy = as.vector(table(zbior_testowy_75$stroke))
+)
+
+kable(
+  liczebnosci_klas_75,
+  align = "lrr",
+  digits = 0,
+  booktabs = TRUE,
+  format = "html",
+  row.names = FALSE,
+  col.names = c("Klasa zmiennej stroke", "Zbiór treningowy", "Zbiór testowy")) %>%
+  add_header_above(c(" " = 1, "Liczebność" = 2))
+
+
+```
+
+## 100% danych
+
+```{r}
+indeksy_zbior_treningowy_100 <- createDataPartition(uzupelniony_stroke$stroke, p = 0.8, list = FALSE)
+zbior_treningowy_100 <- uzupelniony_stroke[indeksy_zbior_treningowy_100, ]
+zbior_testowy_100 <- uzupelniony_stroke[-indeksy_zbior_treningowy_100, ]
+
+srednia_treningowy_100 <- sapply(zbior_treningowy_100[zmienne_numeryczne], mean)
+odchylenie_treningowy_100 <- sapply(zbior_treningowy_100[zmienne_numeryczne], sd)
+srednia_testowy_100 <- sapply(zbior_testowy_100[zmienne_numeryczne], mean)
+odchylenie_testowy_100 <- sapply(zbior_testowy_100[zmienne_numeryczne], sd)
+
+statystyki_zbiorow_100 <- data.frame(
+  Zmienna = zmienne_numeryczne,
+  Zbiór_treningowy_srednia = srednia_treningowy_100,
+  Zbiór_testowy_srednia = srednia_testowy_100,
+  Zbiór_treningowy_odchylenie = odchylenie_treningowy_100,
+  Zbiór_testowy_odchylenie = odchylenie_testowy_100
+)
+
+kable(statystyki_zbiorow_100,
+      align = "lrrrr",
+      digits = 2,
+      booktabs = TRUE,
+      format = "html",
+      row.names = FALSE,
+      col.names = c("Zmienna",
+                    "Zbiór treningowy",
+                    "Zbiór testowy",
+                    "Zbiór treningowy",
+                    "Zbiór testowy")) %>%
+  add_header_above(c(" " = 1, "Średnia" = 2, "Odchylenie standardowe" = 2))
+
+liczebnosci_klas_100 <- data.frame(
+  Klasa = sort(unique(zbior_treningowy_100$stroke)),
+  Treningowy = as.vector(table(zbior_treningowy_100$stroke)),
+  Testowy = as.vector(table(zbior_testowy_100$stroke))
+)
+
+kable(
+  liczebnosci_klas_100,
+  align = "lrr",
+  digits = 0,
+  booktabs = TRUE,
+  format = "html",
+  row.names = FALSE,
+  col.names = c("Klasa zmiennej stroke", "Zbiór treningowy", "Zbiór testowy")) %>%
+  add_header_above(c(" " = 1, "Liczebność" = 2))
+```
+
+Jak można zauważyć różnice w średnich i odchyleniach standardowych są stosunkowo niewielkie, a więc zbiory można standaryzować niezależnie.
+
+# Tworzenie modeli
+
+Dla każdych wielkości zbiorów danych sprawdzone zostaną różne wartości parametru *k*, tj. 1, 3, 5, 7 i 9. Dodatkowo sprawdzone zostaną skuteczności modeli zarówno na zbiorach testowych jak i treningowych. Do oceny algorytmów wykorzystane zostaną: dokładność, czułość oraz specyficzność.
+
+```{r}
+show_conf_matrix <- function(pred, real, title) {
+  cm <- confusionMatrix(as.factor(pred), as.factor(real), positive = "1")
+  cm_table <- as.data.frame(cm$table)
+  
+  ggplot(cm_table, aes(x = Prediction, y = Reference, fill = Freq)) +
+    geom_tile(color = "white") +
+    geom_text(aes(label = Freq), color = "white", size = 5, fontface = "bold") +
+    scale_fill_gradient(low = "lightblue", high = "darkblue") +
+    labs(
+      title = title,
+      x = "Przewidywana",
+      y = "Rzeczywista",
+      fill = "Liczba"
+    ) +
+    ggtitle(title) +
+    theme_dynamic() +
+    coord_fixed()+
+    theme(
+      plot.title = element_text(size = 14, hjust = 0.5),
+      legend.title = element_text(color = "gray50"),
+      legend.text  = element_text(color = "gray50")
+    )
+}
+
+oblicz_metryki <- function(pred, real, model, dataset, k) {
+  pred <- factor(pred, levels = c(0, 1))
+  real <- factor(real, levels = c(0, 1))
+  
+  cm <- confusionMatrix(as.factor(pred), as.factor(real), positive = "1")
+  
+  data.frame(
+    Model = model,
+    Zbior = dataset,
+    K = k,
+    Accuracy = round(cm$overall["Accuracy"], 3),
+    Sensitivity = round(cm$byClass["Sensitivity"], 3),
+    Specificity = round(cm$byClass["Specificity"], 3)
+  )
+}
+
+parametry_k <- c(1, 3, 5, 7, 9)
+
+zbiory <- list(
+  "25%" = list(train = zbior_treningowy_25, test = zbior_testowy_25),
+  "50%" = list(train = zbior_treningowy_50, test = zbior_testowy_50),
+  "75%" = list(train = zbior_treningowy_75, test = zbior_testowy_75),
+  "100%" = list(train = zbior_treningowy_100, test = zbior_testowy_100)
+)
+
+wyniki <- data.frame()
+macierze_pomylek <- list()
+
+for (nazwa_zbioru in names(zbiory)) {
+  zbior_treningowy <- zbiory[[nazwa_zbioru]]$train
+  zbior_testowy <- zbiory[[nazwa_zbioru]]$test
+  
+  zbior_treningowy[zmienne_numeryczne] <- scale(zbior_treningowy[zmienne_numeryczne])
+  zbior_testowy[zmienne_numeryczne]    <- scale(zbior_testowy[zmienne_numeryczne])
+  
+  x_train <- zbior_treningowy[, !(names(zbior_treningowy) %in% "stroke")]
+  x_test  <- zbior_testowy[, !(names(zbior_testowy) %in% "stroke")]
+  y_train <- zbior_treningowy$stroke
+  y_test  <- zbior_testowy$stroke
+  
+  for (k in parametry_k) {
+    knn_pred_train <- knn(train = x_train, test = x_train, cl = y_train, k = k)
+    knn_pred_test  <- knn(train = x_train, test = x_test,  cl = y_train, k = k)
+    
+    wyniki <- rbind(wyniki,
+      oblicz_metryki(knn_pred_train, y_train, "KNN_train", nazwa_zbioru, k),
+      oblicz_metryki(knn_pred_test,  y_test,  "KNN_test",  nazwa_zbioru, k)
+    )
+    
+    kknn_train <- kknn(stroke ~ ., train = zbior_treningowy, test = zbior_treningowy, k = k)
+    kknn_test  <- kknn(stroke ~ ., train = zbior_treningowy, test = zbior_testowy,  k = k)
+    
+    kknn_pred_train <- ifelse(fitted(kknn_train) >= 0.5, 1, 0)
+    kknn_pred_test  <- ifelse(fitted(kknn_test)  >= 0.5, 1, 0)
+    
+    wyniki <- rbind(wyniki,
+      oblicz_metryki(kknn_pred_train, y_train, "KKNN_train", nazwa_zbioru, k),
+      oblicz_metryki(kknn_pred_test,  y_test,  "KKNN_test",  nazwa_zbioru, k)
+    )
+    
+    p1 <- show_conf_matrix(knn_pred_test, y_test, "KNN – Zbiór testowy")
+    p2 <- show_conf_matrix(kknn_pred_test, y_test, "KKNN – Zbiór testowy")
+    macierze_pomylek[[length(macierze_pomylek) + 1]] <- (p1 | p2) + 
+  plot_annotation(
+    title = paste0("Porównanie macierzy pomyłek dla k = ", k, 
+                   " i zbioru ", nazwa_zbioru),
+    theme = theme(
+      plot.title = element_text(hjust = 0.5, face = "bold", color = "gray50"),
+      plot.background = element_rect(fill = "transparent", color = NA)
+    )
+  )
+  }
+}
+rownames(wyniki) <- NULL
+
+
+wyniki <- wyniki %>%
+  mutate(
+    Zbior_danych = case_when(
+      grepl("train", Model) ~ "Zbiór treningowy",
+      grepl("test", Model) ~ "Zbiór testowy"
+    ),
+    Model = gsub("_train|_test", "", Model),
+    Model = factor(Model, levels = c("KNN", "KKNN")),
+    Zbior = factor(Zbior, levels = c("25%", "50%", "75%", "100%"))
+  ) %>%
+  arrange(Zbior, K, Model, Zbior_danych)
+
+make_table <- function(df, zbior_label) {
+  df %>%
+    filter(Zbior == zbior_label) %>%
+    select(K, Model, Zbior_danych, Accuracy, Sensitivity, Specificity) %>%
+    kbl(
+      align = "lclrrr",
+      caption = paste0("<div style='text-align:center;'>Porównanie wyników KNN i KKNN – Zbiór ", zbior_label, "</div>"),
+      col.names = c("k", "Model", "Zbiór danych", "Accuracy", "Sensitivity", "Specificity"),
+      format = "html",
+      escape = FALSE
+    ) %>%
+    column_spec(3, bold = TRUE) %>%
+    row_spec(0, background = "black", color = "white", bold = TRUE) %>%
+    scroll_box(width = "100%", height = "300px")
+}
+
+tab_25 <- make_table(wyniki, "25%")
+tab_50 <- make_table(wyniki, "50%")
+tab_75 <- make_table(wyniki, "75%")
+tab_100 <- make_table(wyniki, "100%")
+
+tab_25
+tab_50
+tab_75
+tab_100
+```
+
+Poniżej przedstawiono macierze pomyłek na zbiorach testowych dla wszystkich kombinacji wielkości zbioru i parametru *k*.
+
+::: {style="height: 700px; overflow-y: auto;"}
+```{r, echo=FALSE}
+for (macierz in macierze_pomylek) {
+  print(macierz)
+}
+```
+:::
+
+# Podsumowanie wyników modeli 
+
+W celu sprawdzenia wpływu wielkości zbioru danych na wyniki sprawdzone zostaną dodatkowo średnie na przestrzenie wszystkich badanych wartości parametru *k*.
+
+```{r}
+podsumowanie_zbiorow <- wyniki %>%
+  group_by(Zbior, Model, Zbior_danych) %>%
+  summarise(
+    Średnia_Accuracy = mean(Accuracy, na.rm = TRUE),
+    Średnia_Sensitivity = mean(Sensitivity, na.rm = TRUE),
+    Średnia_Specificity = mean(Specificity, na.rm = TRUE)
+  ) %>%
+  arrange(Zbior, Model, Zbior_danych)
+
+kable(podsumowanie_zbiorow,
+      caption = "<div style='text-align:center;'>Średnie miary skuteczności dla różnych wielkości zbioru danych</div>",
+      digits = 3,
+      align = 'c',
+      format = "html") %>%
+  scroll_box(width = "100%", height = "300px") %>%
+  row_spec(0, background = "black", color = "white", bold = TRUE)
+
+ggplot(wyniki, aes(x = Zbior, y = Accuracy, color = Model, linetype = Zbior_danych, group = interaction(Model, Zbior_danych))) +
+  geom_line(size = 1) +
+  geom_point(size = 2) +
+  facet_wrap(~K, nrow = 2) +
+  labs(
+    title = "Wpływ wielkości zbioru na dokładność",
+    x = "Rozmiar zbioru danych",
+    y = "Dokładność"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+
+ggplot(wyniki, aes(x = Zbior, y = Sensitivity, color = Model, linetype = Zbior_danych, group = interaction(Model, Zbior_danych))) +
+  geom_line(size = 1) +
+  geom_point(size = 2) +
+  facet_wrap(~K, nrow = 2) +
+  labs(
+    title = "Wpływ wielkości zbioru na czułość",
+    x = "Rozmiar zbioru danych",
+    y = "Czułość"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+
+ggplot(wyniki, aes(x = Zbior, y = Specificity, color = Model, linetype = Zbior_danych, group = interaction(Model, Zbior_danych))) +
+  geom_line(size = 1) +
+  geom_point(size = 2) +
+  facet_wrap(~K, nrow = 2) +
+  labs(
+    title = "Wpływ wielkości zbioru na swoistość",
+    x = "Rozmiar zbioru danych",
+    y = "Swoistość"
+  ) +
+  theme_dynamic() +
+  theme(
+    legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+    legend.text  = element_text(color = "gray50", size = 10),
+    plot.title = element_text(hjust = 0.5, face = "bold", size = 14)
+  )
+best_sensitivity_test <- wyniki %>%
+  filter(Zbior_danych == "Zbiór testowy", !is.na(Sensitivity)) %>%
+  arrange(desc(Sensitivity)) %>%
+  slice(1)
+
+kable(best_sensitivity_test,
+      caption = "<div style='text-align:center;'>Najlepszy model pod względem czułości na zbiorze testowym</div>",
+      align = 'c',
+      format = "html")
+
+```
+
+Najlepszy wynik czułości, czyli najważniejszej statystyki oceny modelu w badanym przypadku, uzyskał zbiór składający się ze 100% danych dla modelu KKNN z parametrem *k* równym 1, ale mimo to wynik dalej jest nieakceptowalny.
+
+# Pytania do zadań
+
+## Zadanie 1
+**Czym jest podział danych na zbiór uczący i testowy? W jakim celu się go wykonuje? W jaki sposób powinien zostać wykonany?** 
+
+Celem budowy modelu uczenia maszynowego jest poprawne wytypowanie osób u których może wystąpić udar, na podstawie różnorakich danych w tym medycznych itp.
+Podział danych na zbiór uczący i testowy to podstawowy etap w tworzeniu modeli uczenia maszynowego. Pełny zestawy danych dzieli się na część, na której model jest estymowany i jest trenowany i „uczy się”. Część testowa służy do oceny zdolności generalizacji modelu, czyli zdolności modelu do działaniu na nowych, nieznanych danych oraz oceny jego skuteczności za pomocą miar takich jak dokładnośćm specyficzność, precyzja oraz wartości wszelakich błędów na przykład RMSE lub MSE.
+Przy podziale danych należy pamiętać o jego poprawnym zbalansowaniu. Typowo stosunek ilościowy zbioru uczącego do testowego do 4 : 1. Oprócz poprawnego podziału wielkości zbiorów, należy uwzględnić podział z zachowaniem klasy małolicznej, aby proporcje w zmiennej predykowanej były zachowane w obu zbiorach.  
+
+**Czym jest macierz błędu?** 
+
+Macierz błędów w przypadku gdy zmienna objaśniana jest zero-jedynkowa, to tabela 2x2, gdzie zazwyczaj wiersze to prognozy modelu, a kolumny rzeczywiste wartości.
+
+Prognoza / Rzeczywista | 1   | 0
+--- | --- | ---
+1 | TP | FP
+0 | FN | TN
+  
+  
+TP (true positive) – to liczba poprawnych prognoz, klasy opisanej numerem 1, w przypadku analizowanych danych, chodzi o ludzi u których poprawnie model wykrył wystąpienie udaru.  
+
+TN (true negative) – to liczba poprawnych prognoz klasy opisanej numerem 0, czyli ludzi u których nie wystąpił udar.  
+
+FP (false positive) – błąd 1 rodzaju, czyli błędne zakwalifikowanie ludzi zdrowych do grupy ludzi, u których występuje udar.  
+
+FN (false negative) – błąd 2 rodzaju, czyli model nie wykrył klasy numer 1 w przypadku gdzie wystąpiła.  
+  
+W przypadku większej liczby klasy,  postępowanie jest analogiczne. Wtedy macierz ma postać NxN, gdzie N to liczba klas. Każda komórka zawiera liczbę obserwacji zakwalifikowanych do danej kombinacji prognozy i rzeczywistej wartości.    
+
+**Miary jakości klasyfikacji - dokładność, czułość i specyficzność - czym się charakteryzują? Która z tych miar jest najważniejsza ważniejsza. Jakie są inne miary jakości klasyfikacji?** 
+
+Dokładność  - opisuje liczbę trafnych prognoz zarówno dla Y=1 i Y=0 w stosunku do wszystkich.  
+
+Czułość - opisuje liczbę trafnych prognoz pozytywnych w stosunku do wszystkich rzeczywistych przypadków pozytywnych.  
+
+Specyficzność - opisuje liczbę trafnych prognoz negatywnych w stosunku do wszystkich rzeczywistych przypadków negatywnych.  
+
+Precyzja - to liczba trafnych pozytywnych prognoz w stosunku do wszystkich pozytywnych prognoz.  
+
+F1 Score – jeśli zadaniem modelu ma być zachowanie balansu między czułością a precyzją, F1 Score łącze te miary jedną.  
+
+Najważniejszą miarą jest czułość, gdyż w przypadku danych medycznych, najważniejsze jest wykrycie osób, które mogą mieć udar. 
+
+## Zadanie 2
+
+**Jak działa metoda k-najbliższych sąsiadów?** 
+
+Metoda k-najbliższych sąsiadów polega na przewidzeniu do której z grup trafi nowy obiekt na podstawie podobieństwa z innymi istniejącymi już obiektami. Podobieństwo to liczy się np. jako odległość (np. euklidesowa). Grupa do której trafi obiekt jest wybierana na podstawie grupy większości sąsiadów wśród k najbliższych.  
+
+**Czym jest k w metodzie KNN? Jak dobrać odpowiednią wartość k? Czy k powinno być liczbą parzystą, nieparzystą, czy nie ma to znaczenia?** 
+
+K to liczba sąsiadów, którzy są brani pod uwagę przy klasyfikacji nowego obiektu. 
+Wartość k zazwyczaj wybiera się ekspertymentalnie, iteracyjnie, sprawdzając jakość dopasowania modelu. Nie zaleca się skrajnie minimalnej ilości sąsiadów (k=1) ani też przesadnej, zależnej od ilości danych. Optymalną wartością może być k=3,5,8…
+W przypadku gdy mamy do czynienia z dwiema grupami, jeśli k jest nieparzyste, to zawsze nowy obiekt zostanie przypisany do konkretnej grupy. Gdy grup jest więcej niż 2, remis jest zawsze możliwy, wtedy można rozważyć losowanie.  
+
+**Czy standaryzacja danych jest wymagana w przypadku wykorzystywania metody k-najbliższych sąsiadów? Dlaczego tak/nie?** 
+
+Standaryzacja jest wymagana, gdyż możemy mieć do czynienia z zmiennymi numerycznymi w różnych skalach.  
+
+**Czy wielkość zbioru danych ma znaczenie w przypadku tej metody?**  
+
+Na podstawie przeprowadzonych badań, wielkość zbioru nie wykazała jednoznacznego wpływu na poprawę ani pogorszenie wyników. Wartości miar oceny były niejednoznaczne szczególnie w przypadku mniejszych wartość parametru k. Dla większych można pokusić się o wyszczególnienie niewielkiej tendencji rosnącej skuteczności wraz ze zwiększeniem liczności zbioru danych, ale nie jest ona ewidentna.
+
+**W jaki sposób metoda KNN może zostać wykorzystana do rozwiązania problemu regresji?** 
+
+Tak, może. W przypadku klasyfikacji, wynik algorytmu to przypisanie obiektowi danej klasy na podstawie tej, która występuje najczęściej pośród sąsiadów. W przypadku regresji, gdzie prognozowana zmienna to ciągła zmienna numeryczna, wynik to wartość średniej lub mediany najbliższych sąsiadów dla danego obiektu i jest ona do niego przypisywana.  
+
+**Czy w metodzie tej można wykorzystać i jeśli tak, to w jaki sposób. Czy w metodzie tej można wykorzystać i jeśli tak, to w jaki sposób zmienne kategoryczne?** 
+
+W k-najbliższych sąsiadów możliwe jest wykorzystanie zmiennych kategorycznych, przy czym liczbę kategorii należy zamienić na odpowiadającą im liczbę zmiennych zero-jedynkowych.
+
+## Zadanie 3
+
+**Co odróżnia metodę KKNN od metody KNN?** 
+
+Metoda KKNN od metody KNN różni się tym, iż oprócz samej liczby najbliższych sąsiadów bierze się też pod uwagę ich wagę. W KNN, każdy sąsiad ma taką samą wagę, a w przypadku KKNN, im bliższy sąsiad, tym wartość wagi większa. Bliżsi sąsiedzi mają większy wpływ na decyzję o klasyfikacji, a dalsi mniejszy.  
+
+**Czy w metodzie tej występują ograniczenia dotyczące wyboru wartości k?** 
+
+Ograniczenia są jednakowe jak w przypadku metody KNN. Należy jednak pamiętać, że w KKNN liczy się ich waga, toteż ci najbliżej mają największy wpływ na klasyfikację.  
+
+**Czy wielkość zbioru danych ma znaczenie w przypadku tej metody?**  
+
+Na podstawie przeprowadzonych badań, wielkość zbioru nie wykazała jednoznacznego wpływu na poprawę ani pogorszenie wyników. Wartości miar oceny były niejednoznaczne szczególnie w przypadku mniejszych wartość parametru k. Dla większych można pokusić się o wyszczególnienie niewielkiej tendencji rosnącej skuteczności wraz ze zwiększeniem liczności zbioru danych, ale nie jest ona ewidentna.
+
+

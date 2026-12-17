@@ -1,18 +1,18 @@
-# Machine Learning – final project: predicting home wins in La Liga
+# Final project: Predicting home wins in La Liga
 
-[View the full interactive HTML report](https://wwapp7.github.io/Machine-learning/Projekt%20zaliczeniowy%20-%20Predykcja%20wygranej%20gospodarzy%20w%20La%20Liga/Projekt-zaliczeniowy-Predykcja-wygranych-gospodarzy-w-La-Liga.html)
+[View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%20zaliczeniowy%20-%20Predykcja%20wygranej%20gospodarzy%20w%20La%20Liga/Projekt-zaliczeniowy-Predykcja-wygranych-gospodarzy-w-La-Liga.html)
 
-The final project for the *Machine Learning* course. It checks whether machine learning can predict if the **home team wins** a football match in the Spanish **Primera División**, a question relevant to sports betting. Four classifiers are compared, and the best one is explained with model interpretation methods.
+The final project of the machine learning course, written in R Markdown. It checks whether machine learning can predict if the **home team wins** a football match in the Spanish **Primera División**, a question relevant to sports betting. Four classifiers are compared, and the best one is explained with model interpretation methods.
 
-## Data
+The report is written in Polish.
 
-The dataset was built from three spreadsheets covering the seasons **2019/2020 – 2024/2025**:
+## Key findings
 
-- **match statistics** (goals, shots, shots on target, fouls, corners, yellow and red cards) from [Football-Data](https://www.football-data.co.uk/spainm.php),
-- **average league position of each team over the previous five seasons**, collected manually from Flashscore and Transfermarkt (lower divisions are mapped to positions below 20),
-- **promoted teams** in each season, also prepared manually.
-
-The target variable `Outcome` equals 1 when the home team wins and 0 for a draw or an away win. The classes are fairly balanced (about 45% / 55%).
+- All models reached similar accuracy of about **60%** on the 2024/2025 test season. Predicting match results remains difficult.
+- **Logistic regression** (threshold 0.4) offered the best balance: 62% accuracy, 70% sensitivity, 56% specificity and the highest F1 score (0.62).
+- Tree-based models were better at predicting that the home team would *not* win (specificity of about 73%), but missed many actual home wins. KNN performed worst overall.
+- The best decision tree used a single split on `Diff_AvgPlace`. Home teams win most often when they finished at least about three places higher on average over the previous five seasons.
+- Interpretation confirmed that **long-term team quality** (`Diff_AvgPlace`) dominates the predictions, followed by attacking statistics (goals, shots, shots on target). Short-term form and promotion status had only a minor effect.
 
 ## Feature engineering
 
@@ -33,17 +33,54 @@ The target variable `Outcome` equals 1 when the home team wins and 0 for a draw 
    - **KNN** (`class::knn`) – `k = 3, 5, 7, 9`.
 4. **Interpretation** of the best model with `DALEX` and `ingredients`: **partial dependence plots (PDP)**, **ceteris paribus profiles** and **SHAP** values for a single match.
 
-## Key findings
+## Data Sources and Licensing
 
-- All models reached similar accuracy of about **60%** on the 2024/2025 test season. Predicting match results remains difficult.
-- **Logistic regression** (threshold 0.4) offered the best balance: 62% accuracy, 70% sensitivity, 56% specificity and the highest F1 score (0.62).
-- Tree-based models were better at predicting that the home team would *not* win (specificity of about 73%), but missed many actual home wins. KNN performed worst overall.
-- The best decision tree used a single split on `Diff_AvgPlace`. Home teams win most often when they finished at least about three places higher on average over the previous five seasons.
-- Interpretation confirmed that **long-term team quality** (`Diff_AvgPlace`) dominates the predictions, followed by attacking statistics (goals, shots, shots on target). Short-term form and promotion status had only a minor effect.
+The dataset was built from three spreadsheets covering the Spanish **Primera División**, seasons **2019/2020 – 2024/2025**:
 
-## Technologies
+| Sheet | Content | Source |
+|---|---|---|
+| 1 | Match statistics: date, teams, goals, shots, shots on target, fouls, corners, yellow and red cards (2,280 matches) | [Football-Data](https://www.football-data.co.uk/spainm.php) |
+| 2 | Average league position of each team over the previous five seasons (lower divisions mapped to positions below 20) | collected manually from [Flashscore](https://www.flashscore.pl/) and [Transfermarkt](https://www.transfermarkt.pl/) |
+| 3 | Promoted teams in each season | prepared manually |
 
-R, R Markdown and the packages: `readxl`, `dplyr`, `tidyr`, `stringr`, `reshape2`, `ggplot2`, `naniar`, `e1071`, `caret`, `class`, `rpart`, `rattle`, `randomForest`, `broom`, `DALEX`, `ingredients`, `knitr`, `kableExtra`, `rmdformats`, `svglite`.
+The target variable `Outcome` equals 1 when the home team wins and 0 for a draw or an away win. The classes are fairly balanced (about 45% / 55%).
+
+The data file `Dane_Wojcik_Kantor.xlsx` is not included in the repository due to unconfirmed redistribution rights for the match statistics.
+
+To reproduce the report, create `Dane_Wojcik_Kantor.xlsx` next to the `.Rmd` file with three sheets, in this order:
+
+1. Match statistics from the Football-Data season files for La Liga (`SP1`) with the columns `Season`, `Date`, `HomeTeam`, `AwayTeam`, `FTHG`, `FTAG`, `HS`, `AS`, `HST`, `AST`, `HF`, `AF`, `HC`, `AC`, `HY`, `AY`, `HR`, `AR`, where `Season` has the form `2019/2020`.
+2. Average league positions: a `Team` column and one column per season (`2019/2020` … `2024/2025`).
+3. Promoted teams: a `Team` column and one 0/1 column per season.
+
+Team names must match the Football-Data naming in all three sheets.
+
+**Attribution:** Football-Data (football-data.co.uk) – match statistics;
+Flashscore and Transfermarkt – league positions.
+Own calculations, feature engineering and visualisations.
+
+## Running the report
+
+Install the required packages:
+
+```r
+install.packages(c("broom", "caret", "class", "DALEX", "dplyr", "e1071",
+                   "ggplot2", "ingredients", "kableExtra", "knitr", "naniar",
+                   "randomForest", "rattle", "readxl", "reshape2", "rmarkdown",
+                   "rmdformats", "rpart", "stringr", "svglite", "tidyr"))
+```
+
+Prepare the data file as described in [Data Sources and Licensing](#data-sources-and-licensing) and place it next to `Projekt-zaliczeniowy-Predykcja-wygranych-gospodarzy-w-La-Liga.Rmd`. Then open the file in RStudio and click **Knit**, or run:
+
+```r
+rmarkdown::render("Projekt-zaliczeniowy-Predykcja-wygranych-gospodarzy-w-La-Liga.Rmd")
+```
+
+The rendered report is an HTML page with a light and dark mode, collapsible code and a table of contents.
+
+## Course
+
+Machine learning (Uczenie maszynowe), AGH University of Krakow, Faculty of Management, January 2026
 
 ## Authors
 
