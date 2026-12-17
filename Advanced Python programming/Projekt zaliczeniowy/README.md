@@ -1,3 +1,5 @@
+[![Tests](https://github.com/wwapp7/Graduate-projects/actions/workflows/football-app.yml/badge.svg?branch=main)](https://github.com/wwapp7/Graduate-projects/actions/workflows/football-app.yml)
+
 # Football data analysis app
 
 An interactive **Streamlit** dashboard for exploring match results and statistics from the top five European football leagues and testing simple betting strategies on historical Bet365 odds. The application is built with an object-oriented design and covered by unit tests. Data are downloaded on demand from [Football-Data](https://www.football-data.co.uk/), so no data are stored in the repository.
