@@ -1,0 +1,44 @@
+name: Football Data Analysis App CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'Advanced Python programming/Projekt zaliczeniowy/**'
+      - '.github/workflows/football-app.yml'
+
+  pull_request:
+    branches: [main]
+    paths:
+      - 'Advanced Python programming/Projekt zaliczeniowy/**'
+      - '.github/workflows/football-app.yml'
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: 'Advanced Python programming/Projekt zaliczeniowy'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Run unit tests
+        run: python -m pytest -v
