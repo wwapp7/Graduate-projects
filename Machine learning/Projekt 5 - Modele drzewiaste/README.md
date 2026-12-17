@@ -1,6 +1,6 @@
 # Project 5: Machine Learning – tree-based models: random forest and boosting
 
-[View the full interactive HTML report](https://wwapp7.github.io/Machine-learning/Projekt%205%20-%20Modele%20drzewiaste/Projekt-5-Modele-drzewiaste.html)
+[View the full interactive HTML report](Projekt-5-Modele-drzewiaste.html)
 
 A project for the *Machine Learning* course. It builds two ensemble tree-based classifiers, **random forest** and **gradient boosting (GBM)**. It examines how their hyperparameters affect classification quality and compares them with a single decision tree and bagging.
 
