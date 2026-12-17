@@ -1,6 +1,6 @@
 # Project 4: Machine Learning – decision trees and bagging
 
-[View the full interactive HTML report](https://wwapp7.github.io/Machine-learning/Projekt%204%20-%20Drzewa%20decyzyjne%20i%20bagging/Projekt-4-Drzewa-decyzyjne-i-bagging.html)
+[View the full interactive HTML report](Projekt-4-Drzewa-decyzyjne-i-bagging.html)
 
 A project for the *Machine Learning* course. It builds **decision tree** classifiers and their extension, **bagging**. It examines how their parameters affect classification quality and compares the two approaches.
 
