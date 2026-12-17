@@ -1,6 +1,6 @@
 # Project 6: Support vector machines (SVM) with different kernels
 
-[View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%206%20-%20Maszyny%20wektoro%CC%81w%20nos%CC%81nych/Projekt-6-Maszyny-wektorow-nosnych.html)
+[View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%206%20-%20Maszyny%20wektor%C3%B3w%20no%C5%9Bnych/Projekt-6-Maszyny-wektorow-nosnych.html)
 
 A machine learning project in R Markdown. It builds **support vector machine (SVM)** classifiers with three kernels: **linear**, **polynomial** and **radial**. It examines how their parameters affect classification quality and compares the results with the **k-nearest neighbors (KNN)** algorithm.
 

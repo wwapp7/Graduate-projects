@@ -1,6 +1,6 @@
 # Project 1: k-nearest neighbors (KNN and weighted KKNN) and the impact of dataset size
 
-[View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%201%20-%20KNN%20i%20KKNN%20wraz%20z%20wp%C5%82ywem%20wielkos%CC%81ci%20zbioru%20danych/Projekt-1-KNN-i-KKNN-wraz-z-wplywem-wielkosci-zbioru-danych.html)
+[View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%201%20-%20KNN%20i%20KKNN%20wraz%20z%20wp%C5%82ywem%20wielko%C5%9Bci%20zbioru%20danych/Projekt-1-KNN-i-KKNN-wraz-z-wplywem-wielkosci-zbioru-danych.html)
 
 A machine learning project in R Markdown. It builds **k-nearest neighbors (KNN)** classifiers and their weighted variant, **KKNN**. It examines how the number of neighbors `k` and the **size of the dataset** affect classification quality.
 
