@@ -1,6 +1,6 @@
 # Project 2: Machine Learning – logistic regression and naive Bayes, and the impact of outliers
 
-[View the full interactive HTML report](https://wwapp7.github.io/Machine-learning/Projekt%202%20-%20Regresja%20logistyczna%20i%20naiwny%20klasyfikator%20Bayesa/Projekt-2-Regresja-logistyczna-i-naiwny-klasyfikator-Bayesa.html)
+[View the full interactive HTML report](Projekt-2-Regresja-logistyczna-i-naiwny-klasyfikator-Bayesa.html)
 
 A project for the *Machine Learning* course. It builds two probabilistic classifiers, **logistic regression** and the **Gaussian naive Bayes classifier**. It examines how **outliers** and the **classification threshold** affect their results, and compares the models with **ROC curves and AUC**.
 
