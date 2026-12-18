@@ -2,6 +2,8 @@
 
 # Football data analysis app
 
+[View the full interactive app](https://football-data-analysis-project.streamlit.app/)
+
 An interactive **Streamlit** dashboard for exploring match results and statistics from the top five European football leagues and testing simple betting strategies on historical Bet365 odds. The application is built with an object-oriented design and covered by unit tests. Data are downloaded on demand from [Football-Data](https://www.football-data.co.uk/), so no data are stored in the repository.
 
 The app's interface is in Polish.
