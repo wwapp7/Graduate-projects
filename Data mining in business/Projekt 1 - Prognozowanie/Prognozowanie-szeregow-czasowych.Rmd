@@ -1,0 +1,559 @@
+---
+title: "Prognozowanie"
+author: "Wojciech Kantor, Wiktor Wójcik"
+date: "2026-06-20"
+output: 
+  rmdformats::downcute:
+    toc_depth: 3
+    df_print: paged
+    code_folding: hide
+    dev: "svglite"
+    version: 5
+    bootswatch: flatly
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+knitr::opts_chunk$set(dev = 'svglite', dev.args = list(bg = "transparent"))
+options(knitr.kable.NA = "–")
+
+theme_dynamic <- function() {
+  theme_minimal(base_size = 12) +
+    theme(
+      plot.title   = element_text(color = "gray50", hjust = 0.5, face = "bold", size = 14),
+      axis.title   = element_text(color = "gray50"),
+      axis.text    = element_text(color = "gray50"),
+      axis.text.x  = element_text(color = "gray50"),
+      strip.text   = element_text(color = "gray50"),
+      plot.background  = element_rect(fill = "transparent", color = NA),
+      panel.background = element_rect(fill = "transparent", color = NA),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_line(color = "gray50")
+    )
+}
+```
+
+```{css, echo=FALSE}
+h1 {
+  text-align: center;
+}
+
+h4 {
+  text-align: right;
+}
+
+math {
+  font-size: 1.15em;
+}
+
+:root, body, * {
+  scrollbar-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent)
+    var(--page-background) !important;
+
+  scrollbar-width: thin !important;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--page-background);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent);
+
+  border-radius: 5px;
+  border: 2px solid var(--page-background);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--page-background);
+}
+```
+
+```{js, echo=FALSE}
+document.addEventListener("DOMContentLoaded", function () {
+  const toggler = document.querySelector(".dark-theme-toggler .toggle");
+  if (toggler) toggler.classList.add("checked");
+});
+```
+
+```{r libraries, include=FALSE}
+library(knitr)
+library(kableExtra)
+library(tseries)
+library(dplyr)
+library(fabletools)
+library(tsibbledata)
+library(feasts)
+library(tsibble)
+library(fable)
+library(ggplot2)
+```
+
+---
+
+# Wstęp
+
+Celem projektu jest porównanie jakości metod prognozowania szeregów czasowych. Dane zostały wylosowane ze zbioru danych `aus_retail` z pakietu `tsibbledata`. W trakcie badania przeprowadzono wstępną diagnostykę danych. Zastosowano również potrzebne przekształcenia na podstawie wyników transformacji Boxa-Coxa. Modelami prognostycznymi przetestowanymi w pracy były: NAIVE, SNAIVE, Holt-Winters, ARIMA, sieć neuronowa, Theta, ETS, regresja liniowa oraz dekompozycja STL połączona z ETS.
+
+---
+
+# Eksploracja szeregu czasowego
+
+Wylosowany szereg czasowy przedstawia miesięczne obroty (Turnover) w branży sprzedaży detalicznej artykułów farmaceutycznych, kosmetycznych i toaletowych (Pharmaceutical, cosmetic and toiletry goods retailing) w stanie Victoria.
+
+```{r projekt1_losowanie}
+set.seed(78)
+myseries <- aus_retail |>
+  filter(`Series ID` == sample(aus_retail$`Series ID`, 1))
+```
+
+## Wykresy diagnostyczne
+
+```{r projekt1_autoplot}
+autoplot(myseries, Turnover, colour = "lightblue") +
+  labs(title = "Szereg czasowy – obroty") +
+  theme_dynamic()
+```
+
+Szereg wykazuje wyraźny trend wzrostowy w całym analizowanym okresie – obroty systematycznie rosną z miesiąca na miesiąc, z widocznym przyspieszeniem w ostatnich latach. Amplituda wahań sezonowych rośnie wraz z poziomem szeregu, co jest sygnałem niestabilności wariancji.
+
+```{r projekt1_gg_season}
+gg_season(myseries, Turnover) +
+  labs(title = "Sezonowość") +
+  theme_dynamic() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+        legend.text  = element_text(color = "gray50", size = 10),
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
+```
+
+Widoczna jest silna sezonowość roczna – wykres pokazuje powtarzający się wzorzec wzrostu obrotów w okresie przedświątecznym (listopad–grudzień) oraz spadku na początku roku. Wzorzec ten powtarza się regularnie we wszystkich latach, choć z rosnącą amplitudą w miarę wzrostu poziomu obrotów.
+
+```{r projekt1_gg_subseries}
+p <- gg_subseries(myseries, Turnover)
+p$layers[[1]]$aes_params$colour <- "lightblue"
+p$layers[[2]]$aes_params$colour <- "red"
+p +
+  labs(title = "Podszeregi sezonowe") +
+  theme_dynamic() +
+  theme(
+    axis.text.x = element_text(
+      angle = 90,
+      hjust = 1
+    )
+  )
+```
+
+Wykres podszeregów sezonowych potwierdza regularność sezonowości – średni poziom obrotów w grudniu jest systematycznie wyższy niż w innych miesiącach roku, a wzorzec ten jest konsekwentny dla każdego miesiąca z osobna na przestrzeni lat.
+
+```{r projekt1_gg_lag}
+gg_lag(myseries, Turnover, lags = 1:12) +
+  labs(title = "Wykres opóźnień") +
+  theme_dynamic() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+        legend.text  = element_text(color = "gray50", size = 10),
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
+```
+
+Wykres opóźnień ujawnia silną dodatnią korelację przy opóźnieniu odpowiadającym 12 miesiącom – punkty układają się blisko linii diagonalnej, co jest typowym sygnałem sezonowości rocznej w danych miesięcznych.
+
+```{r projekt1_acf}
+p2 <- myseries |>
+  ACF(Turnover) |>
+  autoplot()
+p2$layers[[1]]$aes_params$colour <- "lightblue"
+p2$layers[[2]]$aes_params$colour <- "red"
+p2 +
+  labs(title = "Wykres autokorelacji") +
+  theme_dynamic()
+```
+
+Funkcja autokorelacji wskazuje na wolno wygasające, silnie dodatnie autokorelacje dla kolejnych opóźnień oraz lokalne maksima przy wielokrotnościach 12 miesięcy. Jest to charakterystyczne dla szeregu niestacjonarnego, zawierającego jednocześnie trend i komponent sezonowy.
+
+## Dekompozycja STL
+
+```{r projekt1_stl}
+p3 <- myseries |>
+  model(STL(Turnover)) |>
+  components() |>
+  autoplot()
+p3$layers[[1]]$aes_params$colour <- "lightblue"
+p3 +
+  labs(title = "Dekompozycja STL", subtitle = "") +
+  theme_dynamic()
+```
+
+Komponent trendu potwierdza systematyczny, niemal monotoniczny wzrost obrotów w czasie. Komponent sezonowy ma regularny, powtarzający się cykl 12-miesięczny, choć jego amplituda rośnie wraz z poziomem szeregu (sezonowość zbliżona do multiplikatywnej). Składnik resztowy nie wykazuje wyraźnego wzorca, jednak jego wariancja zauważalnie rośnie w późniejszych latach, co jest dodatkowym potwierdzeniem niestabilności wariancji całego szeregu.
+
+## Transformacja
+
+Amplituda wahań sezonowych rośnie wraz z poziomem obrotów (widać to na wykresie oryginalnego szeregu – wahania w późniejszych latach są wielokrotnie większe niż na początku obserwacji), co jest klasycznym sygnałem niestabilności wariancji. Sugeruje to potrzebę zastosowania transformacji Box-Coxa.
+
+```{r projekt1_lambda}
+lambda <- myseries |> features(Turnover, features = guerrero)
+
+tabela <- data.frame(
+  Transformacja = "Box-Cox",
+  `Wyestymowana wartość lambda` = lambda$lambda_guerrero
+)
+
+colnames(tabela) <- c("Transformacja", "Wyestymowana wartość lambda")
+
+kable(tabela)
+```
+
+Optymalna wartość parametru wyznaczona metodą Guerrero wynosi λ ≈ 0,134. Wartość ta jest bliska 0, co oznacza, że transformacja Box-Coxa działa tutaj podobnie do transformacji logarytmicznej – sprowadza wahania sezonowe do bardziej jednorodnej, stabilnej amplitudy niezależnej od poziomu szeregu, co ułatwia dalsze modelowanie.
+
+```{r projekt1_oryginalny}
+myseries |>
+  autoplot(Turnover, colour="lightblue") +
+  labs(title = "Szereg oryginalny") +
+  theme_dynamic()
+```
+
+```{r projekt1_boxcox}
+myseries |>
+  autoplot(box_cox(Turnover, lambda$lambda_guerrero), colour="lightblue") +
+  labs(title = paste0("Szereg po transformacji Box-Cox (λ = ",
+                      round(lambda$lambda_guerrero, 3), ")")) +
+  theme_dynamic()
+```
+
+Po transformacji wykres szeregu pokazuje znacznie bardziej regularne, jednorodne wahania sezonowe na przestrzeni całego okresu.
+
+---
+
+# Prognoza naiwna i transformacje
+
+```{r projekt2_split}
+train <- myseries |> filter(yearmonth(Month) < yearmonth("2011 Jan"))
+test  <- myseries |> filter(yearmonth(Month) >= yearmonth("2011 Jan"))
+lambda_train <- train |> features(Turnover, features = guerrero)
+```
+
+Kolejnym krokiem badania był podział na zbiór uczący obejmujący obserwacje przed styczniem 2011 r. oraz zbiór testowy – obserwacje od początku 2011 r. do końca dostępnych danych. Podział ten miał za zadanie pozwolić na ocenę, jak dobrze poszczególne modele radziły sobie z prognozowaniem danych, których nie widziały podczas estymacji. Z tego samego powodu parametr λ transformacji Boxa-Coxa wykorzystywany w modelach prognostycznych wyznaczono wyłącznie na zbiorze uczącym.
+
+## Test stacjonarności
+
+```{r projekt2_adf}
+adf_result <- adf.test(train$Turnover)
+
+tabela2 <- tibble(
+  Statystyka = c("Dickey-Fuller", "Lag order", "p-value"),
+  Wartość = c(
+    round(adf_result$statistic, 4),
+    adf_result$parameter,
+    round(adf_result$p.value, 4)
+  )
+)
+
+kable(tabela2)
+```
+
+Na podstawie wyniku testu Augmented Dickey-Fuller otrzymano p-value = 0,81, ponieważ jest ono znacznie większe niż standardowy poziom istotności 0,05, nie ma podstaw do odrzucenia hipotezy zerowej o niestacjonarności szeregu, co jest zgodne z obserwacją silnego trendu i sezonowości w poprzednich krokach projektu.
+
+## Prognoza naiwna
+
+Ze względu na silną sezonowość roczną wykrytą wcześniej, do prognozy wybrano prognozę SNAIVE (naiwną z przesunięciem sezonowym) zamiast zwykłego NAIVE – prognoza naiwna sezonowa wykorzystuje wartość z tego samego miesiąca poprzedniego roku, co lepiej oddaje charakter danych z wyraźnym wzorcem sezonowym niż prosta powtórka ostatniej obserwacji.
+
+```{r projekt2_snaive}
+fit_snaive <- train |> model(snaive = SNAIVE(Turnover))
+fc_snaive  <- fit_snaive |> forecast(h = nrow(test))
+
+fc_snaive |>
+  autoplot(train, level = NULL, colour = "red") +
+  autolayer(test, Turnover, colour = "gray50") +
+  labs(title = "Prognoza SNAIVE") +
+  theme_dynamic()
+```
+
+Prognoza SNAIVE powtarza wzorzec sezonowy z ostatniego roku danych uczących, ale nie uwzględnia trendu wzrostowego – widać systematyczne niedoszacowanie względem danych rzeczywistych, które rosną szybciej niż przewiduje prosta powtórka sezonowa.
+
+## Transformacje
+
+```{r projekt2_transformacje}
+fit_bc <- train |>
+  model(snaive_bc = SNAIVE(box_cox(Turnover, lambda_train$lambda_guerrero)))
+
+fit_stl <- train |>
+  model(stl = decomposition_model(
+    STL(Turnover ~ season(window = "periodic")),
+    SNAIVE(season_adjust)
+  ))
+
+fc_bc  <- fit_bc  |> forecast(h = nrow(test))
+fc_stl <- fit_stl |> forecast(h = nrow(test))
+
+fc_bc |>
+  autoplot(train, level = NULL, colour = "red") +
+  autolayer(test, Turnover, colour = "gray50") +
+  labs(title = "Prognoza SNAIVE + Box-Cox") +
+  theme_dynamic()
+```
+
+```{r projekt2_stl_plot}
+fc_stl |>
+  autoplot(train, level = NULL, colour = "red") +
+  autolayer(test, Turnover, colour = "gray50") +
+  labs(title = "Prognoza STL + SNAIVE") +
+  theme_dynamic()
+```
+
+```{r projekt2_tabela}
+tabela3 <- bind_rows(
+  accuracy(fc_snaive, test) |> mutate(model = "SNAIVE"),
+  accuracy(fc_bc,     test) |> mutate(model = "SNAIVE + Box-Cox"),
+  accuracy(fc_stl,    test) |> mutate(model = "STL + SNAIVE")
+) |>
+  select(model, RMSE, MAE, MAPE)
+
+kable(tabela3)
+```
+
+Transformacja Box-Coxa poprawiła wynik prognozy SNAIVE – RMSE spadło z 100,61 do 90,36, a MAPE z 17,86% do 15,79%. Jest to zgodne z wcześniejszym wnioskiem o niestabilnej wariancji szeregu: stabilizacja wariancji przed prognozowaniem pomaga modelowi lepiej odwzorować dane. Z kolei odsezonowienie metodą STL nie przyniosło żadnej poprawy względem zwykłego SNAIVE (identyczne wartości RMSE/MAE/MAPE) – wynika to z tego, że SNAIVE z definicji już uwzględnia sezonowość poprzez przesunięcie o 12 miesięcy, więc dodatkowe odsezonowienie szeregu przed zastosowaniem SNAIVE na danych odsezonowanych nie wnosi nowej informacji.
+
+## Analiza reszt
+
+```{r projekt2_reszty}
+resid_snaive <- augment(fit_snaive)
+
+resid_snaive |> autoplot(.resid, colour="lightblue") +
+  labs(title = "Reszty") + theme_dynamic()
+```
+
+```{r projekt2_histogram}
+resid_snaive |>
+  ggplot(aes(x = .resid)) +
+  geom_histogram(bins = 30, fill = "lightblue") +
+  labs(title = "Rozkład reszt") + theme_dynamic()
+```
+
+```{r projekt2_acf_reszt}
+p4 <- resid_snaive |>
+  ACF(.resid) |>
+  autoplot()
+p4$layers[[1]]$aes_params$colour <- "lightblue"
+p4$layers[[2]]$aes_params$colour <- "red"
+p4 +
+  labs(title = "ACF reszt") + 
+  theme_dynamic()
+```
+
+Wykres reszt w czasie pokazuje wyraźny trend w wartościach reszt modelu SNAIVE, a wykres ACF reszt ujawnia istotne autokorelacje, wykraczające poza granice istotności statystycznej. Histogram reszt jest w przybliżeniu symetryczny, ale z widocznym długim ogonem prawostronnym. Reszty nie są białym szumem – świadczy to o tym, że model SNAIVE nie wyłapuje całej struktury danych (w szczególności trendu), co tłumaczy jego relatywnie słabe wyniki dokładności w porównaniu z bardziej złożonymi modelami z kolejnych części projektu.
+
+---
+
+# Metoda Holta-Wintersa
+
+Kolejnymi badanymi modelami były warianty metody Holta-Wintersa - z wygaszaniem trendu oraz bez.
+
+## Porównanie wyników wariantów
+
+```{r projekt3_hw}
+fit_hw <- train |>
+  model(
+    HW_classic = ETS(Turnover ~ error("M") + trend("A")  + season("M")),
+    HW_damped  = ETS(Turnover ~ error("M") + trend("Ad") + season("M"))
+  )
+
+fc_hw        <- fit_hw |> select(HW_classic) |> forecast(h = nrow(test))
+fc_hw_damped <- fit_hw |> select(HW_damped)  |> forecast(h = nrow(test))
+
+tabela4 <- bind_rows(
+  accuracy(fc_hw,        test) |> mutate(model = "HW klasyczny"),
+  accuracy(fc_hw_damped, test) |> mutate(model = "HW z wygaszeniem")
+) |>
+  select(model, RMSE, MAE, MAPE)
+
+kable(tabela4)
+```
+
+Pod względem RMSE lepszy okazał się model klasyczny (bez wygaszenia trendu) – RMSE 65,43 w porównaniu do 80,39 dla modelu z wygaszeniem. Wynika to z tego, że analizowany szereg ma silny, systematyczny i trwały trend wzrostowy bez oznak spłaszczania się w czasie (potwierdzone wcześniejszą dekompozycją STL). Model z wygaszonym trendem zakłada, że trend będzie słabnąć w dłuższym horyzoncie prognozy, co w tym przypadku jest niezgodne z rzeczywistym zachowaniem danych i prowadzi do niedoszacowania prognozy.
+
+## Analiza reszt najlepszego modelu
+
+```{r projekt3_reszty_hw}
+resid_hw <- fit_hw |>
+  select(HW_classic) |>
+  augment()
+
+resid_hw |>
+  autoplot(.resid, colour="lightblue") +
+  labs(title = "Reszty – Holt-Winters klasyczny") +
+  theme_dynamic()
+```
+
+```{r projekt3_histogram_hw}
+resid_hw |>
+  ggplot(aes(x = .resid)) +
+  geom_histogram(bins = 30, fill = "lightblue") +
+  labs(title = "Rozkład reszt – Holt-Winters klasyczny") +
+  theme_dynamic()
+```
+
+```{r projekt3_acf_hw}
+p5 <- resid_hw |>
+  ACF(.resid) |>
+  autoplot()
+p5$layers[[1]]$aes_params$colour <- "lightblue"
+p5$layers[[2]]$aes_params$colour <- "red"
+p5 +
+  labs(title = "Autokorelacja reszt – Holt-Winters klasyczny") +
+  theme_dynamic()
+```
+
+Analiza reszt modelu Holta-Wintersa klasycznego pokazuje, że reszty nie są białym szumem – na wykresie ACF wiele autokorelacji wykracza poza granice istotności statystycznej, w tym wyraźnie przy opóźnieniu 12 miesięcy (ok. 0,3) oraz przy krótkich opóźnieniach (1, 4 oraz 6–8 miesięcy). Rozkład reszt jest zbliżony do normalnego. Oznacza to, że model nie wychwytuje w pełni struktury szeregu – w szczególności części zależności sezonowych i krótkookresowych – co tłumaczy przewagę modelu ARIMA, uwzględniającego autokorelację reszt, w dalszej części projektu.
+
+## Porównanie z prognozą naiwną
+
+```{r projekt3_porownanie}
+fc_snaive_df <- fc_snaive |> as_tibble()
+fc_hw_df     <- fc_hw     |> as_tibble()
+
+ggplot() +
+  geom_line(data = train,        aes(x = Month, y = Turnover,   colour = "Uczące")) +
+  geom_line(data = test,         aes(x = Month, y = Turnover,   colour = "Testowe")) +
+  geom_line(data = fc_hw_df,     aes(x = Month, y = .mean,      colour = "HW klasyczny")) +
+  geom_line(data = fc_snaive_df, aes(x = Month, y = .mean,      colour = "SNAIVE")) +
+  scale_colour_manual(
+    name   = "Legenda",
+    values = c("Uczące" = "black", "Testowe" = "grey50",
+               "HW klasyczny" = "lightblue", "SNAIVE" = "red")
+  ) +
+  labs(title = "Porównanie prognoz HW i SNAIVE", x = "Czas", y = "Obroty") +
+  theme_dynamic() +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1),
+        legend.title = element_text(color = "gray50", size = 12, face = "bold"),
+        legend.text  = element_text(color = "gray50", size = 10),
+        plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
+```
+
+```{r projekt3_tabela_porownanie}
+tabela5 <- bind_rows(
+  accuracy(fc_hw,     test) |> mutate(model = "Holt-Winters klasyczny"),
+  accuracy(fc_snaive, test) |> mutate(model = "SNAIVE")
+) |>
+  select(model, RMSE, MAE, MAPE)
+
+kable(tabela5)
+```
+
+Model Holta-Wintersa dał istotnie lepszy wynik niż prognoza naiwna sezonowa – RMSE zmniejszyło się z 100,61 do 65,43 (spadek o ok. 35%), a MAPE z 17,86% do 10,98%. Wynika to z tego, że Holt-Winters jednocześnie modeluje poziom, trend i sezonowość, podczas gdy SNAIVE jedynie powtarza wartość z poprzedniego roku, ignorując trend wzrostowy obecny w danych. Widać to też na wykresie – linia HW podąża znacznie bliżej rzeczywistych danych testowych niż linia SNAIVE.
+
+## STL + Box-Cox + ETS
+
+```{r projekt3_stl_ets}
+fit_stl_ets <- train |>
+  model(
+    stl_ets = decomposition_model(
+      STL(box_cox(Turnover, lambda_train$lambda_guerrero) ~ season(window = "periodic")),
+      ETS(season_adjust ~ error("M") + trend("M") + season("N"))
+    )
+  )
+
+fc_stl_ets <- fit_stl_ets |> forecast(h = nrow(test))
+
+fc_stl_ets |>
+  autoplot(train, level = NULL, colour = "red") +
+  autolayer(test, Turnover, colour = "gray50") +
+  labs(title = "Prognoza STL + ETS + Box-Cox") +
+  theme_dynamic()
+```
+
+```{r projekt3_tabela_finalna}
+tabela6 <- bind_rows(
+  accuracy(fc_hw,      test) |> mutate(model = "Holt-Winters klasyczny"),
+  accuracy(fc_stl_ets, test) |> mutate(model = "STL + Box-Cox + ETS")
+) |>
+  select(model, RMSE, MAE, MAPE)
+
+kable(tabela6)
+```
+
+Zastosowanie dekompozycji STL na danych po transformacji Box-Coxa i dopasowanie modelu ETS do składnika odsezonowanego nie poprawiło wyniku prognozy – wręcz przeciwnie, RMSE wzrosło z 65,43 do 122,75, a MAPE z 10,98% do 26,70%. Może to wynikać z tego, że dodatkowe przekształcenia (Box-Cox + dekompozycja STL + rekompozycja) wprowadzają dodatkową niepewność i mogą zniekształcać silny trend wzrostowy szeregu, którym standardowy model Holt-Wintersa radzi sobie lepiej bez pośrednich transformacji.
+
+---
+
+# Model ARIMA
+
+```{r projekt4}
+fit_arima <- train |>
+  model(arima = ARIMA(Turnover))
+
+tabela7 <- fit_arima |>
+  coef() |>
+  select(term, estimate, std.error) |>
+  mutate(across(c(estimate, std.error), \(x) round(x, 4)))
+
+tabela8 <- glance(fit_arima) |>
+  select(.model, sigma2, log_lik, AIC, AICc, BIC) |>
+  mutate(across(where(is.numeric), \(x) round(x, 2)))
+
+tabela9 <- fit_arima |>
+  pull(arima) |>
+  format() |>
+  tibble(Model = "ARIMA", Specyfikacja = _)
+
+kable(tabela7)
+kable(tabela8)
+kable(tabela9)
+```
+
+Automatycznie wybrany model to ARIMA(2,1,1)(0,1,2)[12]. Rząd różnicowania niesezonowego d=1 oraz różnicowania sezonowego D=1 oznacza, że procedura `ARIMA()` automatycznie wykryła niestacjonarność szeregu oryginalnego (potwierdzoną wcześniej testem ADF) i zastosowała jednokrotne różnicowanie zwykłe oraz jednokrotne różnicowanie sezonowe, aby sprowadzić dane do postaci stacjonarnej, na której model faktycznie operuje. Dane wykorzystane bezpośrednio przez model (po dwukrotnym różnicowaniu) są więc stacjonarne, mimo że oryginalny szereg Turnover nie jest.
+
+```{r projekt4_prognoza}
+fc_arima <- fit_arima |> forecast(h = nrow(test))
+
+fc_arima |>
+  autoplot(train, level = NULL, colour = "red") +
+  autolayer(test, Turnover, colour = "gray50") +
+  labs(title = "Prognoza ARIMA vs dane rzeczywiste") +
+  theme_dynamic()
+```
+
+```{r projekt4_accuracy}
+tabela10 <- accuracy(fc_arima, test) |>
+  select(.model, RMSE, MAE, MAPE)
+
+kable(tabela10)
+```
+
+Model ARIMA okazał się najlepszy ze wszystkich dotychczas testowanych modeli: RMSE = 34,97, MAE = 26,51, MAPE = 6,72% – znacząco lepszy niż Holt-Winters (RMSE = 65,43) czy SNAIVE (RMSE = 100,61). Widać to również na wykresie – prognoza ARIMA ściśle podąża za danymi rzeczywistymi w całym horyzoncie testowym.
+
+---
+
+# Porównanie wszystkich metod
+
+```{r projekt5}
+fit_all <- train |>
+  model(
+    naive  = NAIVE(Turnover),
+    snaive = SNAIVE(Turnover),
+    ets    = ETS(Turnover),
+    arima  = ARIMA(Turnover),
+    theta  = THETA(Turnover),
+    lm     = TSLM(Turnover ~ trend() + season()),
+    nnetar = NNETAR(Turnover, repeats = 1)
+  )
+
+fc_all <- fit_all |> forecast(h = nrow(test))
+
+tabela11 <- bind_rows(
+  accuracy(fc_all,     test) |> select(.model, RMSE, MAE, MAPE) |> rename(model = .model),
+  accuracy(fc_stl_ets, test) |> select(.model, RMSE, MAE, MAPE) |> rename(model = .model),
+  tabela4) |>
+  arrange(RMSE)
+
+kable(tabela11)
+```
+
+Najlepszym modelem pod względem wszystkich metryk (RMSE, MAE, MAPE) jest ARIMA (RMSE = 34,97, MAPE = 6,72%) – model ten najlepiej poradził sobie z połączeniem trendu, sezonowości i autokorelacji reszt charakterystycznych dla tego szeregu, dzięki automatycznemu różnicowaniu sprowadzającemu dane do postaci stacjonarnej. Drugie miejsce pod względem RMSE zajmuje sieć neuronowa NNETAR (RMSE = 51,20), a trzecie klasyczny model Holta-Wintersa (RMSE = 65,43), który osiągnął przy tym nieco niższy MAPE niż NNETAR. Wariant Holta-Wintersa z wygaszeniem trendu (RMSE = 80,39) dał taki sam wynik jak automatycznie dobrany model ETS i wypadł słabiej nawet od prostej prognozy naiwnej (RMSE = 76,69). Sezonowa prognoza naiwna (snaive) oraz model regresji liniowej (lm) wypadły słabo, a kombinacja STL + ETS + Box-Cox (stl_ets) dała najgorszy wynik ze wszystkich – co potwierdza, że dla tego konkretnego szeregu dane wymagają modeli zdolnych do elastycznego uchwycenia zarówno trendu, jak i sezonowości jednocześnie, a w szczególności korzyści przynosi modelowanie struktury ARIMA na różnicowanych danych, a nie wielowarstwowe przekształcenia i dekompozycje.

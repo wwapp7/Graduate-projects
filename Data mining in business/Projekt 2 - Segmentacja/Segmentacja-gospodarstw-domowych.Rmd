@@ -1,0 +1,1080 @@
+---
+title: "Segmentacja gospodarstw domowych na podstawie danych zakupowych"
+author: "Wojciech Kantor, Wiktor Wójcik"
+date: "2026-06-21"
+output:
+  rmdformats::downcute:
+    toc_depth: 3
+    df_print: paged
+    code_folding: hide
+    dev: "svglite"
+    version: 5
+    bootswatch: flatly
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+knitr::opts_chunk$set(dev = 'svglite', dev.args = list(bg = "transparent"))
+options(knitr.kable.NA = "–")
+
+theme_dynamic <- function() {
+  theme_minimal(base_size = 12) +
+    theme(
+      plot.title   = element_text(color = "gray50", hjust = 0.5, face = "bold", size = 14),
+      axis.title   = element_text(color = "gray50"),
+      axis.text    = element_text(color = "gray50"),
+      axis.text.x  = element_text(color = "gray50"),
+      strip.text   = element_text(color = "gray50"),
+      plot.background  = element_rect(fill = "transparent", color = NA),
+      panel.background = element_rect(fill = "transparent", color = NA),
+      panel.grid.major = element_blank(),
+      panel.grid.minor = element_line(color = "gray50"),
+      legend.text  = element_text(color = "gray50"),
+      legend.title = element_text(color = "gray50")
+    )
+}
+```
+
+```{css, echo=FALSE}
+h1 {
+  text-align: center;
+}
+
+h4 {
+  text-align: right;
+}
+
+math {
+  font-size: 1.15em;
+}
+
+:root, body, * {
+  scrollbar-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent)
+    var(--page-background) !important;
+
+  scrollbar-width: thin !important;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--page-background);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent);
+
+  border-radius: 5px;
+  border: 2px solid var(--page-background);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--page-background);
+}
+```
+
+```{js, echo=FALSE}
+document.addEventListener("DOMContentLoaded", function () {
+  const toggler = document.querySelector(".dark-theme-toggler .toggle");
+  if (toggler) toggler.classList.add("checked");
+});
+```
+
+```{r packages, message=FALSE, warning=FALSE}
+library("readxl")
+library("dplyr")
+library("tidyr")
+library("ggplot2")
+library("corrplot")
+library("factoextra")
+library("cluster")
+library("mclust")
+library("dbscan")
+library("reshape2")
+library("knitr")
+library("kableExtra")
+library("gridExtra")
+library("scales")
+library("e1071")
+library("ggcorrplot")
+library("clusterSim")
+set.seed(123)
+```
+
+---
+
+# Wprowadzenie
+
+Zbiór danych *BathSoap* zawiera informacje o 600 gospodarstwach domowych (indyjski rynek mydeł kąpielowych, badanie IMRB/CRISA). Dla każdego gospodarstwa dostępne są:
+
+- dane demograficzne (klasa społeczno-ekonomiczna, wykształcenie, wiek, wielkość rodziny, dostęp do TV, język ojczysty, płeć osoby robiącej zakupy, obecność dzieci, indeks zamożności),
+- podsumowanie zachowań zakupowych (liczba kupowanych marek, liczba „serii" zakupów tej samej marki, wolumen, liczba transakcji, wartość zakupów, średnia cena, udział zakupów promocyjnych),
+- udziały procentowe wolumenu zakupów według marki, kategorii cenowej, propozycji/segmentu produktowego oraz typu promocji (każda z tych czterech grup sumuje się do 100% w obrębie samej siebie — są to dane kompozycyjne).
+
+Celem projektu było wyodrębnienie (min. 4) jednorodnych segmentów gospodarstw domowych na podstawie ich zachowań zakupowych, a następnie opisanie powstałych segmentów przy pomocy pozostałych zmiennych nieuwzględnionych przy klasteryzacji.
+
+---
+
+# Wczytanie i przygotowanie danych
+
+```{r load-data}
+data_path <- "data/BathSoap.xls"
+raw <- read_excel(data_path, sheet = "DM_Sheet", skip = 2)
+raw <- raw %>% filter(!is.na(.[[1]]))
+
+nice_names <- c(
+  "member_id",
+  "sec", "feh", "mt", "sex", "age_grp", "edu", "hs", "child", "cs",
+  "affluence_index",
+  "n_brands", "brand_runs", "total_volume", "n_trans", "value",
+  "trans_per_brand_run", "vol_per_trans", "avg_price",
+  "promo_brak", "promo_kod6", "promo_inny",
+  "br_lux", "br_lifebuoy", "br_cinthol", "br_santoor", "br_pears",
+  "br_godrej_fairglow", "br_hamam", "br_dettol", "br_inne_marki",
+  "cena_premium", "cena_popularna", "cena_ekonomiczna", "cena_subpopularna",
+  "prop_beauty", "prop_zdrowotne", "prop_ziolowe", "prop_swiezosc", "prop_wlosy",
+  "prop_cera", "prop_wybielajace", "prop_dzieci", "prop_glicerynowe",
+  "prop_karbolowe", "prop_inne"
+)
+stopifnot(length(nice_names) == ncol(raw))
+colnames(raw) <- nice_names
+```
+
+Kolumny opisujące udział wolumenu zakupów według marki, kategorii cenowej i propozycji produktowej były w oryginalnym pliku zakodowane liczbowo. Na podstawie arkusza *CodelList* zamieniono je na czytelne nazwy:
+
+```{r codebook-table}
+codebook <- data.frame(
+  Kod_oryginalny = c(
+    "Br. Cd. 57, 144", "Br. Cd. 55", "Br. Cd. 272", "Br. Cd. 286", "Br. Cd. 24",
+    "Br. Cd. 481", "Br. Cd. 352", "Br. Cd. 5", "Others 999",
+    "Pr Cat 1", "Pr Cat 2", "Pr Cat 3", "Pr Cat 4",
+    "PropCat 5", "PropCat 6", "PropCat 7", "PropCat 8", "PropCat 9",
+    "PropCat 10", "PropCat 11", "PropCat 12", "PropCat 13", "PropCat 14", "PropCat 15"
+  ),
+  Nazwa_w_raporcie = c(
+    "br_lux", "br_lifebuoy", "br_cinthol", "br_santoor", "br_pears",
+    "br_godrej_fairglow", "br_hamam", "br_dettol", "br_inne_marki",
+    "cena_premium", "cena_popularna", "cena_ekonomiczna", "cena_subpopularna",
+    "prop_beauty", "prop_zdrowotne", "prop_ziolowe", "prop_swiezosc", "prop_wlosy",
+    "prop_cera", "prop_wybielajace", "prop_dzieci", "prop_glicerynowe", "prop_karbolowe", "prop_inne"
+  ),
+  Znaczenie_wg_CodelList = c(
+    "Lux (marka, kody 57 + 144)", "Lifebuoy (kod 55)", "Cinthol (kod 272)", "Santoor (kod 286)",
+    "Pears (kod 24)", "Godrej Fair Glow (kod 481)", "Hamam (kod 352)", "Dettol (kod 5)", "Inne marki (kod 999)",
+    "ANY PREMIUM SOAPS", "ANY POPULAR SOAP", "ANY ECONOMY/CARBOLIC", "ANY SUB-POPULAR",
+    "ANY BEAUTY", "ANY HEALTH", "ANY HERBAL", "ANY FRESHNESS", "ANY HAIR",
+    "ANY SKIN CARE", "ANY FAIRNESS", "ANY BABY", "ANY GLYCERINE", "ANY CARBOLIC", "ANY OTHERS"
+  )
+)
+kable(codebook, caption = "Mapowanie kodów liczbowych na nazwy zmiennych")
+```
+
+```{r parse-percent}
+pct_cols <- c(
+  "promo_brak", "promo_kod6", "promo_inny",
+  "br_lux", "br_lifebuoy", "br_cinthol", "br_santoor", "br_pears",
+  "br_godrej_fairglow", "br_hamam", "br_dettol", "br_inne_marki",
+  "cena_premium", "cena_popularna", "cena_ekonomiczna", "cena_subpopularna",
+  "prop_beauty", "prop_zdrowotne", "prop_ziolowe", "prop_swiezosc", "prop_wlosy",
+  "prop_cera", "prop_wybielajace", "prop_dzieci", "prop_glicerynowe",
+  "prop_karbolowe", "prop_inne"
+)
+
+parse_pct <- function(x) {
+  if (is.character(x)) {
+    x <- as.numeric(gsub("%", "", x, fixed = TRUE)) / 100
+  } else {
+    x <- as.numeric(x)
+    if (max(x, na.rm = TRUE) > 1.5) x <- x / 100
+  }
+  x
+}
+raw[pct_cols] <- lapply(raw[pct_cols], parse_pct)
+
+brand_cols <- c("br_lux","br_lifebuoy","br_cinthol","br_santoor","br_pears",
+                "br_godrej_fairglow","br_hamam","br_dettol","br_inne_marki")
+price_cols_all <- c("cena_premium","cena_popularna","cena_ekonomiczna","cena_subpopularna")
+prop_cols_all  <- c("prop_beauty","prop_zdrowotne","prop_ziolowe","prop_swiezosc","prop_wlosy",
+                     "prop_cera","prop_wybielajace","prop_dzieci","prop_glicerynowe",
+                     "prop_karbolowe","prop_inne")
+promo_cols <- c("promo_brak","promo_kod6","promo_inny")
+
+compositional_verification <- rbind(
+  "Udziały marek"             = summary(rowSums(raw[brand_cols])),
+  "Udziały kategorii cenowych" = summary(rowSums(raw[price_cols_all])),
+  "Udziały propozycji"         = summary(rowSums(raw[prop_cols_all])),
+  "Udziały promocji"           = summary(rowSums(raw[promo_cols]))
+)
+
+kable(compositional_verification)
+```
+
+Wykryto cztery niezależne grupy danych kompozycyjnych (każda sumuje się do ~100% w obrębie samej siebie): udział promocji (3 składowe), udział marki (9 składowych), udział kategorii cenowej (4 składowe) i udział propozycji produktowej (11 składowych). To rozróżnienie było kluczowe dla dalszego preprocessingu.
+
+---
+
+# Zmienne
+
+Na podstawie analizy zbioru danych zaobserwowano, że do każdej występującej w nim marki przypisane są odpowiednie kategorie cenowe oraz propozycyjne. Oznacza to, że w dużej części wybór marki jest wyjaśniany przez pozostałe dane kompozytowe. Z tego względu udziały procentowe producentów nie będą brane pod uwagę przy klasteryzacji. Natomiast tak jak w przypadku zmiennych demograficznych uwzględnione będą przy profilowaniu segmentów.  
+  
+
+Dodatkowo zauważono, że w cechach opisujących zachowania zakupowe występują wskaźniki obliczane na podstawie innych obserwacji, takie jak:
+$$\text{value} \sim \text{total_volume} \cdot \text{avg_price}$$
+$$\text{vol_per_trans} = \frac{\text{total_volume}}{\text{n_trans}}$$
+$$\text{trans_per_brand_run} = \frac{\text{n_trans}}  {\text{brand_runs}}$$
+Z uwagi na zależność od innych zmiennych powyższe wskaźniki zostaną całkowicie pominięte w badaniu.
+
+```{r variable-split}
+vars_numeric <- c(
+  "n_brands", "brand_runs", "total_volume", "n_trans", "avg_price"
+)
+
+vars_profiling_numeric <- c("affluence_index")
+vars_profiling_compositional <- brand_cols
+
+comp_groups <- list(
+  promocje   = promo_cols,
+  cena       = price_cols_all,
+  propozycja = prop_cols_all
+)
+vars_compositional <- unlist(comp_groups, use.names = FALSE)
+
+qual_vars <- c("sec", "feh", "mt", "sex", "age_grp", "edu", "child", "cs", "hs")
+
+vars_table <- tibble::tibble(
+  Zastosowanie = c(
+    rep("Klasteryzacja", 4),
+    rep("Profilowanie", 3)
+  ),
+  `Typ zmiennej` = c(
+    "Ilościowe",
+    "Kompozycyjne - promocje",
+    "Kompozycyjne - cena",
+    "Kompozycyjne - propozycja",
+    "Jakościowe",
+    "Ilościowe",
+    "Kompozycyjne - marki"
+  ),
+  `Liczba zmiennych` = c(
+    length(vars_numeric),
+    length(promo_cols),
+    length(price_cols_all),
+    length(prop_cols_all),
+    length(qual_vars),
+    length(vars_profiling_numeric),
+    length(vars_profiling_compositional)
+  ),
+  `Zmienne` = c(
+    paste(vars_numeric, collapse = ", "),
+    paste(promo_cols, collapse = ", "),
+    paste(price_cols_all, collapse = ", "),
+    paste(prop_cols_all, collapse = ", "),
+    paste(qual_vars, collapse = ", "),
+    paste(vars_profiling_numeric, collapse = ", "),
+    paste(vars_profiling_compositional, collapse = ", ")
+  )
+)
+
+vars_table |>
+  kable(
+    format = "html",
+    caption = "Podział zmiennych wykorzystanych w analizie"
+  ) |>
+  collapse_rows(columns = 1, valign = "middle")
+```
+
+Tabela przedstawia podział zmiennych wykorzystanych w analizie na zmienne służące do klasteryzacji oraz zmienne wykorzystywane wyłącznie do profilowania otrzymanych segmentów. W procesie klasteryzacji uwzględniono 5 zmiennych ilościowych opisujących zachowania zakupowe oraz 18 zmiennych kompozycyjnych odzwierciedlających strukturę zakupów pod względem promocji, kategorii cenowych i deklarowanych korzyści produktu. Profilowanie segmentów przeprowadzono na podstawie 9 zmiennych jakościowych opisujących cechy demograficzne i gospodarstwa domowego, jednej zmiennej ilościowej (affluence_index) oraz 9 zmiennych kompozycyjnych przedstawiających udziały poszczególnych marek w zakupach respondentów. W późniejszych etapach pracy preprocessing był w głównej mierze przeprowadzony na zmiennych wykorzystanych do klasteryzacji.
+
+---
+
+# Preprocessing
+
+Po zaprezentowaniu zmiennych nastąpił preprocessing potrzebny do poprawnie przeprowadzonej klasteryzacji.
+
+## Braki danych
+
+Pierwszym krokiem było sprawdzenie braków danych, które występowały jedynie w zmiennych demograficznych.
+
+```{r missing-coded}
+coded_missing_vars <- c("sex", "edu", "cs", "feh", "mt", "hs")
+missing_summary <- sapply(coded_missing_vars, function(v) sum(raw[[v]] == 0))
+
+tabela <- data.frame(
+  Zmienna = names(missing_summary),
+  `Liczba braków` = as.integer(missing_summary),
+  Procent = round(100 * missing_summary / nrow(raw), 1)
+)
+
+rownames(tabela) <- NULL
+colnames(tabela) <- c("Zmienna", "Liczba braków", "Procent")
+
+kable(tabela, caption = "Braki danych")
+```
+
+Zbiór nie zawierał typowych braków (`NA`). Jednak ok. 11–17% gospodarstw nie podało odpowiedzi na pytania demograficzne — zakodowane jako `0`. Dane wykorzystane później do klasteryzacji (ilościowe i kompozycyjne) są kompletne dla wszystkich 600 obserwacji. Zdecydowano: kod `0` w zmiennych jakościowych jest traktowany jako oddzielna kategoria „Brak danych". Tak samo postąpiono w przypadku zmiennej `hs`, którą zamieniono również na zmienną porządkowaną.
+
+```{r missing-handle}
+hs_levels <- as.character(sort(unique(raw$hs[raw$hs > 0])))
+
+df <- raw %>%
+  mutate(
+    sec = recode(as.character(sec),
+      "1" = "A (najwyzsza)", "2" = "B", "3" = "C", "4" = "D/E (najnizsza)"),
+    feh = recode(as.character(feh),
+      "0" = "Brak danych", "1" = "Wegetarianie",
+      "2" = "Wegetarianie + jajka", "3" = "Niewegetarianie"),
+    mt = recode(as.character(mt),
+      "0" = "Brak danych", "1" = "Assamese", "2" = "Bengali", "3" = "English",
+      "4" = "Gujarati", "5" = "Hindi", "6" = "Kannada", "7" = "Kashmiri",
+      "8" = "Konkani", "9" = "Malayalam", "10" = "Marathi", "11" = "Oriya",
+      "12" = "Punjabi", "13" = "Rajasthani", "14" = "Sindhi", "15" = "Tamil",
+      "16" = "Telugu", "17" = "Urdu", "18" = "Sanskrit", "19" = "Inny"),
+    sex = recode(as.character(sex),
+      "0" = "Brak danych", "1" = "Mezczyzna", "2" = "Kobieta"),
+    age_grp = recode(as.character(age_grp),
+      "1" = "Do 24 lat", "2" = "25-34", "3" = "35-44", "4" = "45+"),
+    edu = recode(as.character(edu),
+      "0" = "Brak danych", "1" = "Bez wyksztalcenia",
+      "2" = "Czesciowe podstawowe", "3" = "Do 4 klas", "4" = "5-9 klas",
+      "5" = "10-12 klas", "6" = "Czesciowe studia",
+      "7" = "Licencjat / podobne", "8" = "Czesciowe studia podyplomowe",
+      "9" = "Wyzsze"),
+    child = recode(as.character(child),
+      "1" = "Dzieci do 6 lat", "2" = "Dzieci 7-14 lat",
+      "3" = "Dzieci obu grup", "4" = "Brak dzieci", "5" = "Brak danych"),
+    cs = recode(as.character(cs),
+      "0" = "Brak danych", "1" = "Dostep do TV", "2" = "Brak dostepu do TV"),
+    hs = factor(ifelse(hs == 0, "Brak danych", as.character(hs)),
+                levels = c(hs_levels, "Brak danych"))
+  )
+```
+
+## Wartości odstające
+
+Wartości odstające były analizowane odrębnie dla zmiennych ilościowych i dla danych kompozycyjnych, ponieważ te dwie grupy wymagały zupełnie innego traktowania.
+
+### Zmienne ilościowe
+
+```{r outliers-numeric-table}
+count_outliers <- function(x) {
+  q <- quantile(x, c(0.25, 0.75), na.rm = TRUE)
+  iqr <- diff(q)
+  sum(x < (q[1] - 1.5 * iqr) | x > (q[2] + 1.5 * iqr))
+}
+outlier_tab_num <- sapply(df[vars_numeric], count_outliers)
+data.frame(
+  zmienna = names(outlier_tab_num),
+  liczba_outlierow = as.integer(outlier_tab_num),
+  procent = round(100 * outlier_tab_num / nrow(df), 1)
+) %>% arrange(desc(procent))
+```
+
+```{r outliers-numeric-boxplots, fig.height=5, fig.cap="Wykresy pudełkowe zmiennych ilościowych"}
+df %>%
+  dplyr::select(all_of(vars_numeric)) %>%
+  pivot_longer(
+    everything(),
+    names_to = "zmienna",
+    values_to = "wartosc"
+  ) %>%
+  ggplot(aes(y = wartosc, x = "")) +
+  geom_boxplot(
+    fill = "lightblue",
+    color = "gray50",
+    outlier.color = "red"
+  ) +
+  facet_wrap(~ zmienna, scales = "free_y") +
+  labs(
+    title = "Wykresy pudełkowe dla zmiennych numerycznych do klasteryzacji",
+    x = NULL,
+    y = "Wartość"
+  ) +
+  theme_dynamic() +
+  theme(
+    axis.text.x = element_blank(),
+    axis.ticks.x = element_blank()
+  )
+```
+
+Widoczne są liczne wartości odstające dla większości ze zmiennych. Zastosowano dla nich winsoryzację (przycięcie do 1. i 99. percentyla) — zamiast usuwania obserwacji, co zmniejszyłoby zbiór. Dodatkowo w dalszej części uwzględniono DBSCAN jako metodę klastrowania odporną na outliery.
+
+```{r winsorize}
+winsorize <- function(x, probs = c(0.01, 0.99)) {
+  qs <- quantile(x, probs, na.rm = TRUE)
+  pmin(pmax(x, qs[1]), qs[2])
+}
+df_w <- df
+df_w[vars_numeric] <- lapply(df_w[vars_numeric], winsorize)
+```
+
+### Dane kompozycyjne (bez winsoryzacji)
+
+```{r outliers-comp-boxplots, fig.height=6}
+df %>%
+  dplyr::select(all_of(price_cols_all)) %>%
+  pivot_longer(everything(), names_to = "zmienna", values_to = "udzial") %>%
+  ggplot(aes(x = zmienna, y = udzial)) +
+  geom_boxplot(fill = "lightblue", color = "gray50", outlier.color = "red") +
+  coord_flip() +
+  labs(title = "Udziały wolumenu wg kategorii cenowych", x = NULL, y = "Udział") +
+  theme_dynamic()
+```
+
+```{r, fig.height=6}
+df %>%
+  dplyr::select(all_of(prop_cols_all)) %>%
+  pivot_longer(everything(), names_to = "zmienna", values_to = "udzial") %>%
+  ggplot(aes(x = zmienna, y = udzial)) +
+  geom_boxplot(fill = "lightblue", color = "gray50", outlier.color = "red") +
+  coord_flip() +
+  labs(title = "Udziały wolumenu wg propozycji", x = NULL, y = "Udział") +
+  theme_dynamic()
+```
+
+```{r, fig.height=6}
+df %>%
+  dplyr::select(all_of(promo_cols)) %>%
+  pivot_longer(everything(), names_to = "zmienna", values_to = "udzial") %>%
+  ggplot(aes(x = zmienna, y = udzial)) +
+  geom_boxplot(fill = "lightblue", color = "gray50", outlier.color = "red") +
+  coord_flip() +
+  labs(title = "Udziały wolumenu wg promocji", x = NULL, y = "Udział") +
+  theme_dynamic()
+```
+
+Dla danych kompozycyjnych uwzględnionych w klasteryzacji świadomie nie stosujemy winsoryzacji. „Wartości odstające" wykryte regułą IQR są tu naturalną konsekwencją struktury danych — większość gospodarstw nie kupuje niektórych produktów (udział = 0), a niewielka grupa silnie lojalnych klientów ma udział bliski 100%. Przycinanie takich wartości zniekształciłoby relacje proporcji w obrębie kompozycji i nie ma uzasadnienia interpretacyjnego. Właściwym narzędziem obsługującym skrajne wartości w danych kompozycyjnych jest transformacja logarytmiczna (CLR), zastosowana w dalszej części pracy.
+
+## Rozkłady zmiennych
+
+### Zmienne ilościowe
+
+```{r eda-summary}
+kable(summary(df_w[vars_numeric]))
+```
+
+```{r eda-hist-numeric, fig.height=6, fig.cap="Rozkłady zmiennych ilościowych (po winsoryzacji)"}
+df_w %>%
+  dplyr::select(all_of(vars_numeric)) %>%
+  pivot_longer(everything(), names_to = "zmienna", values_to = "wartosc") %>%
+  ggplot(aes(x = wartosc)) +
+  geom_histogram(bins = 30, fill = "lightblue") +
+  facet_wrap(~zmienna, scales = "free") +
+  labs(title = "Rozkłady zmiennych ilościowych (po winsoryzacji)", x = NULL, y = "Liczba") +
+  theme_dynamic()
+```
+
+Mimo winsoryzacji rozkłady większości zmiennych zakupowych pozostają lekko prawostronnie skośne — dominują gospodarstwa o umiarkowanej aktywności zakupowej, a tylko nieliczne wykazują bardzo wysokie wolumeny lub wartości transakcji. To typowy obraz dla danych konsumenckich i nie wymaga dalszej interwencji przed standaryzacją z-score.
+
+### Dane kompozycyjne
+
+```{r eda-hist-price-prop, fig.height=7, fig.cap="Rozkłady udziałów kategorii cenowej, propozycji i promocji"}
+df_w %>%
+  dplyr::select(all_of(c(comp_groups$cena, comp_groups$propozycja, comp_groups$promocje))) %>%
+  pivot_longer(everything(), names_to = "zmienna", values_to = "udzial") %>%
+  ggplot(aes(x = udzial)) +
+  geom_histogram(bins = 30, fill = "mediumseagreen") +
+  facet_wrap(~zmienna, scales = "free_y", ncol = 4) +
+  labs(title = "Rozkłady udziałów kategorii cenowej / propozycji / promocji", x = "Udział", y = "Liczba") +
+  theme_dynamic() +
+  theme(strip.text = element_text(size = 6))
+```
+
+Rozkłady danych kompozycyjnych są silnie zdominowane przez wartości bliskie 0 — dla większości marek i propozycji 60–85% gospodarstw ma udział równy 0 (po prostu nie kupuje danej marki/kategorii), a reszta rozkładu jest bardzo długoogoniasta. Taka struktura (mnóstwo zer + ciężki ogon) jest typowa dla danych kompozycyjnych i jest głównym argumentem za transformacją CLR, a nie winsoryzacją czy prostym z-score.
+
+## Skośność
+
+```{r skewness-numeric}
+skew_num <- sapply(df_w[vars_numeric], skewness)
+tabela1 <- data.frame(Zmienna = names(skew_num), Skosność = round(skew_num, 2)) %>%
+  arrange(desc(abs(Skosność)))
+
+rownames(tabela1) <- NULL
+
+kable(tabela1)
+```
+
+```{r skewness-comp}
+skew_comp <- sapply(df_w[vars_compositional], skewness)
+tabela2 <- data.frame(Zmienna = names(skew_comp), Skosność = round(skew_comp, 2)) %>%
+  arrange(desc(abs(Skosność))) %>%
+  head(15)
+
+rownames(tabela2) <- NULL
+
+kable(tabela2)
+```
+
+Wszystkie zmienne ilościowe wykazują dodatnią, umiarkowaną skośność, co oznacza przewagę niższych wartości oraz występowanie niewielkiej liczby obserwacji o wartościach wysokich. Ponieważ poziom asymetrii nie jest duży, a zmienne zostały później wystandaryzowane, nie powinno to istotnie wpływać na wyniki późniejszej klasteryzacji. Znacznie poważniejszy problem dotyczy danych kompozycyjnych: skośność rzędu 5–9 dla zmiennych takich jak `prop_dzieci`, `prop_cera` czy `prop_glicerynowe` jest efektem masowej zero-inflacji opisanej wyżej. To kolejny silny argument za transformacją logarytmiczną (CLR), która z definicji „spłaszcza" tak ekstremalne rozkłady.
+
+## Korelacje
+
+```{r eda-corr, fig.height=6, fig.width=6, fig.cap="Mapa korelacji między zmiennymi ilościowymi"}
+corr_mat <- cor(df_w[vars_numeric])
+ggcorrplot(
+  corr_mat,
+  lab = TRUE,
+  type = "upper"
+) +
+  labs(title = "Korelacje między zmiennymi ilościowymi") +
+  theme_dynamic() +
+  theme(
+    legend.text = element_text(color = "gray50"),
+    legend.title = element_text(color = "gray50")
+  )
+```
+
+Widoczna jest silna korelacja między `brand_runs` i `n_trans` (ok. 0,77). Żadna z par nie przekracza jednak progu 0,9 przyjętego w kolejnym kroku jako kryterium „praktycznej identyczności" — obie zmienne w każdej parze niosą częściowo odrębną informację, więc na tym etapie wszystkie zostały zachowane.
+
+Dla danych kompozycyjnych klasyczna korelacja Pearsona jest obciążona efektem *spurious correlation* wynikającym z więzu sumacyjnego (closure) — jeśli udział jednej marki rośnie, inne muszą statystycznie spadać, niezależnie od rzeczywistego związku. Traktujemy więc korelacje „surowych" udziałów kompozycyjnych jedynie jako wskaźnik orientacyjny do wykrycia redundancji (kolejna sekcja), a finalną geometrię odległości oprzemy na transformacji CLR, która usuwa ten artefakt.
+
+## Wariancja
+
+```{r low-variance}
+var_tab <- sapply(df_w[vars_compositional], var)
+zero_share <- sapply(df_w[vars_compositional], function(x) mean(x == 0))
+low_var_tab <- data.frame(
+  Zmienna = names(var_tab),
+  Wariancja = round(var_tab, 4),
+  `Udział procentowy 0` = round(100 * zero_share, 1)
+) %>% arrange(Wariancja)
+low_var_tab <- head(low_var_tab, 8)
+rownames(low_var_tab) <- NULL
+colnames(low_var_tab) <- c("Zmienna", "Wariancja", "Udział procentowy 0")
+
+kable(low_var_tab)
+```
+
+Zmienna `prop_dzieci` ma wariancję (ok. 0,0007) o rząd wielkości niższą niż jakakolwiek inna zmienna kompozycyjna (następna w kolejności, `prop_wlosy`, ma wariancję ok. 0,004) — wynika to z tego, że aż ok. 83% gospodarstw ma udział zakupów „dziecięcych" równy 0. Tak niska wariancja oznacza znikomą zdolność tej zmiennej do różnicowania segmentów, dlatego `prop_dzieci` zostało usunięta ze zbioru zmiennych do klastrowania. Pozostałe zmienne — mimo wysokiego udziału zer — mają wariancję w podobnym, znacznie wyższym rzędzie wielkości i zachowują potencjał dyskryminacyjny.
+
+## Redundancja
+
+```{r near-duplicates}
+quant_all_vars <- c(vars_numeric, vars_compositional)
+corr_all <- cor(df_w[quant_all_vars])
+corr_all[lower.tri(corr_all, diag = TRUE)] <- NA
+
+high_corr <- which(abs(corr_all) > 0.85, arr.ind = TRUE)
+dup_tab <- data.frame(
+  `Zmienna 1` = rownames(corr_all)[high_corr[, 1]],
+  `Zmienna 2` = colnames(corr_all)[high_corr[, 2]],
+  Korelacja = round(corr_all[high_corr], 3)
+) %>% arrange(desc(abs(Korelacja)))
+colnames(dup_tab) <- c("Zmienna 1", "Zmienna 2", "Korelacja")
+
+kable(dup_tab)
+```
+
+Wykryto jedną silnie zduplikowaną parę zmiennych (|r| > 0,85):
+- `cena_ekonomiczna` ↔ `prop_karbolowe` (r ≈ 1) — produkty karbolowe dominują kategorię cenową ekonomiczna.
+
+Ponieważ poziom kategorii cenowej jest ważniejszy i bardziej przydatny interpretacyjnie/marketingowo niż propozycja, usunięto zmienną `prop_karbolowe`.
+
+## Wybór zmiennych
+
+```{r variable-selection}
+vars_to_drop <- c("prop_dzieci", "prop_karbolowe")
+
+comp_groups_final <- list(
+  promocje   = comp_groups$promocje,
+  cena       = setdiff(comp_groups$cena, vars_to_drop),
+  propozycja = setdiff(comp_groups$propozycja, vars_to_drop)
+)
+vars_numeric_final <- vars_numeric
+vars_compositional_final <- unlist(comp_groups_final, use.names = FALSE)
+vars_cluster_final <- c(vars_numeric_final, vars_compositional_final)
+
+zmienne_klastrowanie <- data.frame(
+  Grupa = c("ilościowe", names(comp_groups_final)),
+  `Liczba zmiennych przed` = c(length(vars_numeric),
+                              sapply(comp_groups, length)[names(comp_groups_final)]),
+  `Liczba zmiennych po` = c(length(vars_numeric_final),
+                           sapply(comp_groups_final, length))
+)
+
+rownames(zmienne_klastrowanie) <- NULL
+colnames(zmienne_klastrowanie) <- c("Grupa", "Liczba zmiennych przed", "Liczba zmiennych po")
+
+kable(zmienne_klastrowanie)
+```
+
+Z 23 pierwotnych zmiennych ilościowych/kompozycyjnych do klastrowania weszły 21: 5 zmiennych ilościowych (bez zmian) oraz 16 zmiennych kompozycyjnych. Selekcja została wykonana przed standaryzacją, zgodnie z założeniem, że redukcja redundancji i szumu powinna nastąpić na etapie wyboru zmiennych, a nie być „zamaskowana" przez PCA.
+
+---
+
+# Standaryzacja
+
+Zgodnie z charakterem zmiennych zastosowano dwie różne metody standaryzacji.
+
+## Zmienne ilościowe
+
+```{r standardize-numeric}
+X_num <- scale(df_w[vars_numeric_final])
+rownames(X_num) <- df_w$member_id
+```
+
+Zmienne ilościowe zestandaryzowano za pomocą z-score. Było to niezbędne z względu na znaczne różnice w skalach poszczególnych cech.
+
+## Dane kompozycyjne
+
+Dla danych kompozycyjnych klasyczny z-score nie jest właściwy — wszystkie sumują się do 1, a ich naturalna geometria jest geometrią log-ratio. Zastosowano transformację *CLR (centered log-ratio)*, liczoną niezależnie dla każdej z trzech grup kompozycyjnych (promocje, cena, propozycja), na zmiennych surowych (bez winsoryzacji — zgodnie ze wcześniej podjętą decyzją).
+
+Ponieważ CLR wymaga wartości dodatnich, a w danych kompozycyjnych występuje bardzo wysoki udział zer (struktura „nie kupił takiego produktu"), zastosowano prostą zamianę zer — wartości zerowe zastąpiono małą stałą (połowa najmniejszej wartości niezerowej w danej grupie) przed obliczeniem logarytmu.
+
+```{r clr-function}
+clr_transform <- function(mat) {
+  mat <- as.matrix(mat)
+  pseudo <- min(mat[mat > 0], na.rm = TRUE) / 2
+  mat[mat == 0] <- pseudo
+  log_mat <- log(mat)
+  g <- rowMeans(log_mat)
+  clr_mat <- log_mat - g
+  colnames(clr_mat) <- paste0("clr_", colnames(mat))
+  clr_mat
+}
+```
+
+```{r clr-apply}
+clr_blocks <- lapply(comp_groups_final, function(cols) clr_transform(df_w[cols]))
+X_clr <- do.call(cbind, clr_blocks)
+rownames(X_clr) <- df_w$member_id
+```
+
+Każdy wiersz po transformacji CLR sumuje się (w obrębie swojej grupy kompozycyjnej) do ~0. CLR „rozciąga" skrajnie skośne, zero-inflacyjne udziały na skalę logarytmiczną, w której odległości euklidesowe (używane potem w PCA i k-means) mają sensowną interpretację jako odległości log-ratio. Warto zaznaczyć ograniczenie metodologiczne: usunięcie części kompozycji w poprzednim kroku (np. `prop_dzieci`) oznacza, że CLR liczone jest na zawężonej sub-kompozycji — to standardowe uproszczenie praktyczne, ale w rygorystycznym ujęciu compositional data analysis nie jest w 100% zgodne z pełną kompozycją wyjściową.
+
+```{r combine-X}
+X <- cbind(X_num, X_clr)
+rownames(X) <- df_w$member_id
+```
+
+Finalna macierz `X` użyta do PCA i klastrowania ma 600 wierszy (gospodarstwa) i 21 kolumn (5 zmiennych z-score + 16 współrzędnych CLR).
+
+---
+
+# Eksploracja zmiennych demograficznych
+
+Poniższe zmienne nie są używane do klastrowania — posłużą wyłącznie do profilowania segmentów w dalszej części raportu.
+
+```{r eda-qual, fig.height=10, fig.cap="Rozkłady zmiennych demograficznych"}
+qual_labels <- list(
+  sec    = "Klasa spoleczno-ekonomiczna (SEC)",
+  feh    = "Nawyki zywieniowe (FEH)",
+  mt     = "Jezyk ojczysty (MT)",
+  sex    = "Plec osoby robiacej zakupy (SEX)",
+  age_grp= "Grupa wiekowa (AGE)",
+  edu    = "Wyksztalcenie (EDU)",
+  child  = "Obecnosc dzieci (CHILD)",
+  cs     = "Dostep do TV (CS)",
+  hs     = "Wielkosc gospodarstwa domowego (HS)"
+)
+
+plots_qual <- lapply(names(qual_labels), function(v) {
+  ggplot(df_w, aes(x = .data[[v]])) +
+    geom_bar(fill = "darkorange") +
+    labs(title = qual_labels[[v]], x = NULL, y = "Liczba") +
+    theme_dynamic() +
+    theme(axis.text.x = element_text(angle = 45, hjust = 1, size = 7))
+})
+grid.arrange(grobs = plots_qual, ncol = 2)
+```
+
+W próbie dominują kobiety robiące zakupy (~85%), osoby w wieku 45+ (~50%), niewegetarianie (~57%) oraz gospodarstwa z dostępem do TV (~73%). Klasy społeczno-ekonomiczne są rozłożone względnie równomiernie. Te zmienne zostaną użyte wyłącznie do interpretacji (profilowania) klastrów wyznaczonych na podstawie zachowań zakupowych.
+
+```{r eda-hist-brands, fig.height=6}
+df_w %>%
+  dplyr::select(all_of(brand_cols)) %>%
+  pivot_longer(everything(), names_to = "zmienna", values_to = "udzial") %>%
+  ggplot(aes(x = udzial)) +
+  geom_histogram(bins = 30, fill = "darkorange") +
+  facet_wrap(~zmienna, scales = "free_y") +
+  labs(title = "Rozkłady udziałów wolumenu wg marki", x = "Udział", y = "Liczba") +
+  theme_dynamic()
+```
+
+W przypadku danych kompozycyjnych dotyczących marki również zaobserwowano wysoką zero-inflację w kontekście prawie wszystkich zmiennych. Wyjątkiem była tylko cecha agregująca wszystkich pozostałych producentów, co było oczekiwane.
+
+---
+
+# Analiza głównych składowych
+
+```{r pca}
+pca <- prcomp(X, center = TRUE, scale. = FALSE)
+var_explained <- summary(pca)$importance[2, ]
+cum_var <- summary(pca)$importance[3, ]
+skladowe <- data.frame(
+  Składowa = seq_along(var_explained),
+  `Procent wariancji` = round(100 * var_explained, 1),
+  `Skumulowany procent wariancji` = round(100 * cum_var, 1)
+)[1:10, ]
+
+colnames(skladowe) <- c("Składowa", "Procent wariancji", "Skumulowany procent wariancji")
+
+kable(skladowe)
+```
+
+```{r pca-scree, fig.height=4, fig.cap="Scree plot – procent wariancji wyjaśnionej przez kolejne składowe"}
+p <- fviz_eig(pca, addlabels = TRUE, ncp = 15,
+         main = "Scree plot – procent wariancji wyjaśnionej przez kolejne PC") +
+  theme_dynamic() +
+  scale_y_continuous(limits = c(0, 60)) +
+  geom_line(color = "gray50") +
+  geom_point(color = "gray50")
+
+p$layers[[4]]$aes_params$colour <- "gray50"
+
+p
+```
+
+Pierwsza składowa główna wyjaśnia 17,7% wariancji, druga 12,8%. Łącznie dwie pierwsze składowe wyjaśniają 30,5% wariancji, dlatego wykresy w przestrzeni PC1–PC2 przedstawiają jedynie część struktury danych i służą głównie do wizualizacji.
+
+```{r pca-choose-k}
+n_pc <- which(cum_var >= 0.80)[1]
+
+liczba_skladowych <- data.frame(
+  "Liczba składowych wyjaśniających powyżej 80% wariancji"= n_pc
+)
+rownames(liczba_skladowych) <- NULL
+colnames(liczba_skladowych) <- "Liczba składowych wyjaśniających powyżej 80% wariancji"
+
+kable(liczba_skladowych)
+```
+
+Do dalszej analizy zredukowano liczbę zmiennych z 21 do 9 składowych, łącznie wyjaśniających ponad 80% wariancji danych (81,4%). Zredukowanie wymiarowości ogranicza szum i poprawia jakość klastrowania.  
+  
+Wkład 20 najważniejszych zmiennych w pierwsze dwie składowe przedstawiono na wykresie poniżej.
+
+```{r pca-biplot, fig.height=5.5}
+fviz_pca_var(pca, col.var = "contrib",
+             gradient.cols = c("blue", "yellow", "red"),
+             repel = TRUE, select.var = list(contrib = 20)) +
+  labs(title = "PCA – wkład zmiennych w PC1 i PC2 (20 najważniejszych)") +
+  theme_dynamic() +
+  theme(
+    legend.text = element_text(color = "gray50"),
+    legend.title = element_text(color = "gray50")
+  )
+```
+
+```{r pca-scores}
+pca_scores <- as.data.frame(pca$x[, 1:n_pc])
+rownames(pca_scores) <- df_w$member_id
+fviz_pca_ind(pca, geom = "point", alpha.ind = 0.5, col.ind = "lightblue") +
+  labs(title = "Gospodarstwa domowe w przestrzeni PC1–PC2") +
+  theme_dynamic() +
+  theme(
+    legend.text = element_text(color = "gray50"),
+    legend.title = element_text(color = "gray50")
+  )
+```
+
+Chmura punktów na wykresie PC1–PC2 nie tworzy wyraźnie odseparowanych skupisk, co jest typowe dla danych konsumenckich. Wskazuje to na stopniowe, a nie skokowe różnice między segmentami — co uzasadnia stosowanie metod probabilistycznych (GMM) obok deterministycznych (k-means, hierarchiczna).
+
+---
+
+# Dobór liczby klastrów
+
+Analizę wykonano na danych po redukcji wymiarowości stosując trzy metody.
+
+## Metoda łokcia (WSS)
+
+```{r k-elbow, fig.height=4}
+fviz_nbclust(pca_scores, kmeans, method = "wss", k.max = 10) +
+  labs(title = "Metoda łokcia") +
+  theme_dynamic()
+```
+
+Tempo spadku WSS systematycznie zwalnia, a krzywa nie ma wyraźnego „łokcia” – największy spadek następuje przy przejściu z 1 do 2 klastrów, a od k = 3–4 kolejne klastry przynoszą coraz mniejszą redukcję wariancji wewnątrzgrupowej.
+
+## Metoda sylwetki
+
+```{r k-silhouette, fig.height=4}
+fviz_nbclust(pca_scores, kmeans, method = "silhouette", k.max = 10) +
+  labs(title = "Metoda sylwetki") +
+  theme_dynamic()
+```
+
+Najwyższą wartość sylwetki obserwuje się dla k = 2 (0,161). Przy k = 3 wartość spada do 0,128, a dla większej liczby klastrów utrzymuje się na zbliżonym poziomie (0,13–0,14). Wartości współczynnika sylwetki są ogólnie niskie, co oznacza słabo separujące się skupiska — typowe dla danych marketingowych o ciągłym spektrum zachowań.
+
+## Statystyka Gap
+
+```{r k-gap, fig.height=4}
+gap_stat <- clusGap(pca_scores, FUNcluster = kmeans, nstart = 25, K.max = 10, B = 50)
+fviz_gap_stat(gap_stat) +
+  labs(title = "Statystyka Gap") +
+  theme_dynamic()
+```
+
+Podobnie jak w przypadku metody sylwetki, statystyka Gap nie wskazuje jednoznacznego, wyraźnie oddzielonego „kolana" – jej wartość rośnie stopniowo aż do k = 10 — typowe dla danych bez silnie odseparowanych skupisk naturalnych. Uwzględniając wszystkie trzy metody oraz wymóg projektu (min. 4 grupy), do dalszej analizy przyjęto k = 4 — wartość zapewniającą interpretowalne, niezbyt małe segmenty rynkowe.
+
+```{r k-final}
+k_opt <- 4
+```
+
+---
+
+# Klastrowanie
+
+W niniejszym opracowaniu zastosowano cztery metody klastrowania na 9 głównych składowych (po redukcji liczby zmiennych).
+
+## Klastrowanie hierarchiczne
+
+```{r hclust, fig.cap="Dendrogram hierarchiczny metodą Warda dla k = 4"}
+d <- dist(pca_scores, method = "euclidean")
+hc <- hclust(d, method = "ward.D2")
+fviz_dend(hc, k = k_opt, rect = TRUE, show_labels = FALSE,
+          main = paste("Dendrogram dla k =", k_opt)) +
+  theme_dynamic()
+clusters_hc <- cutree(hc, k = k_opt)
+kable(table(clusters_hc))
+```
+
+Klastrowanie hierarchiczne metodą Warda podzieliło gospodarstwa na cztery grupy o wyraźnie zróżnicowanej liczebności: dwie najliczniejsze grupy miały odpowiednio 230 i 196 obserwacji, a pozostałe dwie 112 i 62. Na wykresie można odczytać, iż gałęzie łączą się na podobnych wysokościach, co może wskazywać na nieidealną separację poszczególnych grup.
+
+## K-means
+
+```{r kmeans, fig.cap="Wizualizacja klastrów k-means w przestrzeni PC1–PC2"}
+km <- kmeans(pca_scores, centers = k_opt, nstart = 25)
+clusters_km <- km$cluster
+fviz_cluster(km, data = pca_scores, geom = "point", ellipse.type = "convex") +
+  labs(title = paste("K-means, k =", k_opt)) +
+  theme_dynamic()
+kable(table(clusters_km))
+```
+
+Metoda k-means przy k = 4 wygenerowała segmenty o liczebnościach 133, 174, 134 i 159 obserwacji - podział jest bardziej zrównoważony niż w przypadku metody hierarchicznej. Wizualizacja w przestrzeni dwóch pierwszych składowych głównych pokazuje umiarkowane nakładanie poszczególnych klastrów.
+
+## Gaussian Mixture Model
+
+```{r gmm, fig.cap="Klastrowanie GMM (G = 4) – klasyfikacja obserwacji"}
+gmm <- Mclust(pca_scores, G = k_opt)
+clusters_gmm <- gmm$classification
+fviz_mclust(gmm, what = "classification", geom = "point") +
+  labs(title = paste("GMM, G =", k_opt)) +
+  theme_dynamic()
+kable(table(clusters_gmm))
+```
+
+Model GMM wyodrębnił segmenty o bardzo zróżnicowanych liczebnościach: trzy duże grupy (po 122, 208 i 260 obserwacji) oraz jedną bardzo mało liczną, składającą się z zaledwie 10 obserwacji. Taki stan rzeczy oznacza, że GMM znalazł niewielką, nietypową grupę gospodarstw, której nie wyodrębniły pozostałe metody.
+
+## DBSCAN
+
+```{r dbscan-eps, fig.height=4, fig.cap="Wykres k-NN distance – szukanie wartości eps"}
+minPts <- 2 * ncol(pca_scores)
+
+d <- sort(kNNdist(as.matrix(pca_scores), k = minPts))
+
+knn_df <- data.frame(
+  Obserwacja = seq_along(d),
+  Odleglosc = d
+)
+
+ggplot(knn_df, aes(Obserwacja, Odleglosc)) +
+  geom_line(color = "gray50", linewidth = 0.8) +
+  geom_hline(
+    yintercept = quantile(d, 0.90),
+    color = "red",
+    linetype = 2
+  ) +
+  labs(
+    title = "Wykres k-NN distance – poszukiwanie 'kolana'",
+    x = "Posortowane obserwacje",
+    y = paste0(minPts, "-NN distance")
+  ) +
+  theme_dynamic()
+```
+
+```{r dbscan, fig.cap="Wynik DBSCAN – jeden klaster główny i nieliczne obserwacje szumowe"}
+eps_val <- quantile(kNNdist(as.matrix(pca_scores), k = minPts), 0.90)
+db <- dbscan(as.matrix(pca_scores), eps = eps_val, minPts = minPts)
+clusters_db <- db$cluster
+fviz_cluster(list(data = pca_scores, cluster = clusters_db),
+             geom = "point", ellipse = FALSE) +
+  labs(title = paste0("DBSCAN (eps = ", round(eps_val, 2), ", minPts = ", minPts, ")")) +
+  theme_dynamic()
+
+kable(table(clusters_db))
+```
+DBSCAN zupełnie nie był w stanie odpowiednio podzielić danych. Wszystkie obserwacje poza trzema zostały przypisane do jednego klastra, a pozostałe trzy obserwacje zostały oznaczone jako szum. Taki wynik potwierdza, że być może nie istnieją jasne odseparowania skupisk w badanych danych.
+
+---
+
+# Porównanie metod klastrowania
+
+W porównaniu nie został uwzględniony DBSCAN z uwagi na to, że ewidentnie nie poradził sobie z danymi konsumenckimi.
+
+```{r compare-table}
+comparison <- data.frame(
+  member_id = df_w$member_id,
+  hierarchiczna = clusters_hc,
+  kmeans = clusters_km,
+  gmm = clusters_gmm
+)
+liczebnosc <- sapply(comparison[-1], table)
+Klaster <- c(1,2,3,4)
+kable(cbind(Klaster, liczebnosc))
+```
+
+Metody grupowania przypisały obiekty do klastrów w odmienny sposób — GMM utworzył klastry o najbardziej zróżnicowanej liczebności (najmniejszy klaster liczy 10 obserwacji), metoda hierarchiczna wyodrębniła jedną wyraźnie mniejszą grupę (62 obserwacje), a k-means rozłożył obserwacje najbardziej równomiernie między cztery klastry.
+
+```{r compare-ari}
+ari <- matrix(NA, 3, 3, dimnames = list(
+  c("hierarchiczna","kmeans","gmm"),
+  c("hierarchiczna","kmeans","gmm")))
+methods_list <- list(hierarchiczna = clusters_hc, kmeans = clusters_km, gmm = clusters_gmm)
+for (i in names(methods_list)) {
+  for (j in names(methods_list)) {
+    ari[i, j] <- adjustedRandIndex(methods_list[[i]], methods_list[[j]])
+  }
+}
+kable(round(ari, 2))
+```
+
+Wartości indeksu ARI (Adjusted Rand Index) między poszczególnymi metodami są niskie (0,01–0,31), co oznacza, że klastrowanie hierarchiczne, k-means i GMM prowadzą do istotnie różniących się podziałów obserwacji. Najwyższą wartość zgodności (0,31) zaobserwowano pomiędzy metodą hierarchiczną a k-means, natomiast podział uzyskany metodą GMM jest praktycznie niezgodny z dwoma pozostałymi (0,01–0,02). Oznacza to, że odseparowanie segmentów nie jest jednoznaczne i zależy od stosowanego algorytmu, co jest charakterystyczną cechą analizowanych danych.
+
+```{r compare-silhouette}
+sil_score <- function(cl, data) {
+  keep <- cl != 0
+  if (sum(keep) < 2 || length(unique(cl[keep])) < 2) return(NA)
+  mean(silhouette(cl[keep], dist(data[keep, ]))[, 3])
+}
+silh <- data.frame(
+  Metoda = names(methods_list),
+  `Średni silhouette` = sapply(methods_list, sil_score, data = pca_scores)
+)
+
+rownames(silh) <- NULL
+colnames(silh) <- c("Metoda", "Średni silhouette")
+
+kable(silh)
+```
+
+Wśród trzech porównywanych metod najwyższą wartość średniego współczynnika sylwetki uzyskał algorytm k-means (0,135). Nieco niższy wynik osiągnęła metoda hierarchiczna (0,107), a zdecydowanie najniższy - GMM (0,029). Wszystkie wartości są stosunkowo niskie, co wskazuje na umiarkowaną separację klastrów. Jednakże to metoda k-means tworzy segmenty najlepiej oddzielone wewnątrz, w stosunku do pozostałych metod, co przemawia za wyborem tej metody do dalszej analizy.
+
+```{r}
+calinski_score <- function(cl, data) {
+  keep <- cl != 0
+  
+  if (sum(keep) < 2 || length(unique(cl[keep])) < 2) return(NA)
+  
+  index.G1(
+    x = data[keep, ],
+    cl = cl[keep]
+  )
+}
+
+ch_index <- data.frame(
+  Metoda = names(methods_list),
+  `Indeks Calinskiego-Harabasza` = sapply(
+    methods_list,
+    calinski_score,
+    data = pca_scores
+  )
+)
+
+rownames(ch_index) <- NULL
+colnames(ch_index) <- c("Metoda", "Indeks Calinskiego-Harabasza")
+
+ch_index$`Indeks Calinskiego-Harabasza` <- round(ch_index$`Indeks Calinskiego-Harabasza`, 2)
+
+kable(ch_index)
+```
+
+Indeks Calinskiego-Harabasza, podobnie jak współczynnik sylwetki, wskazuje k-means jako metodę dającą najlepiej zdefiniowane segmenty - z wynikiem 84,61 wyraźnie przewyższa wartości zarówno dla klastrowania hierarchicznego (67,55), jak i GMM (27,33). Wysoka wartość indeksu oznacza lepszy stosunek wariancji między klastrami do wariancji wewnątrz klastrów. Tworzy grupy dobrze zwarte wewnętrznie i lepiej odseparowane od siebie nawzajem. Zbieżność wyników obu miar (sylwetki oraz Calinskiego-Harabasza) umacnia przekonania o wyborze k-means jako ostatecznej metody. 
+
+```{r final-choice}
+final_clusters <- clusters_km
+df_w$cluster <- factor(final_clusters)
+```
+
+---
+
+# Profilowanie segmentów
+
+Zgodnie ze wcześniejszymi ustaleniami segmenty otrzymane z klasteryzacji zostały opisane przy pomocy zmiennych demograficznych oraz danych kompozytowych dotyczących marki.
+
+```{r profile-qual-bars, fig.height=15, fig.cap="Struktura demograficzna klastrów"}
+plots_profile <- lapply(names(qual_labels), function(v) {
+  ggplot(df_w, aes(x = cluster, fill = .data[[v]])) +
+    geom_bar(position = "fill") +
+    labs(title = qual_labels[[v]], x = "Klaster", y = "Udział") +
+    theme_dynamic() +
+    theme(legend.position = "bottom", legend.key.size = unit(0.3, "cm"),
+          legend.text = element_text(size = 6, color = "gray50"),
+          legend.title = element_text(size = 6, color = "gray50"))
+})
+grid.arrange(grobs = plots_profile, ncol = 2)
+```
+
+```{r profile-qual-tables, results='asis'}
+for (v in names(qual_labels)) {
+  cat("\n\n**", qual_labels[[v]], " według klastra (%):**\n\n", sep = "")
+  
+  tab <- prop.table(table(df_w$cluster, df_w[[v]]), margin = 1) * 100
+  
+  tab <- cbind(
+    Klaster = rownames(tab),
+    round(tab, 1)
+  )
+  
+  print(kbl(tab, caption = qual_labels[[v]]))
+}
+```
+
+```{r profile-affluence}
+aff <- df_w %>%
+  group_by(cluster) %>%
+  summarise(
+    n = n(),
+    `Średnia wartość affluence_index` = round(mean(.data[["affluence_index"]]), 2)
+  )
+colnames(aff) <- c("Klaster", "Liczba obserwacji", "Średnia wartość affluence_index")
+
+kable(aff)
+```
+
+```{r profile-marki}
+df_w %>%
+  group_by(cluster) %>%
+  summarise(across(all_of(vars_profiling_compositional), ~ round(mean(.x) * 100, 1))) %>%
+  kbl(caption = "Średni udział wolumenu według marki w klastrach (%)")
+```
+
+Łącząc strukturę demograficzną respondentów (przedstawioną na wykresie i w tabelach powyżej) z udziałami wolumenu poszczególnych marek, można scharakteryzować wyodrębnione segmenty w następujący sposób:
+
+- Klaster 1 – segment o najniższym statusie społeczno-ekonomicznym, charakteryzujący się najwyższym udziałem gospodarstw należących do klasy D/E (51,1%), najniższym odsetkiem osób z wykształceniem na poziomie 10–12 klas (18%), najniższym dostępem do telewizji (59,4%) oraz najniższym indeksem zamożności (10,75). Na tle pozostałych segmentów wyróżnia się bardzo wysokim udziałem marki Lifebuoy, która odpowiada za 52,5% wolumenu zakupów. Wskazuje to na wyraźną koncentrację zakupów wokół jednej marki i odróżnia ten segment od pozostałych grup konsumentów.
+
+- Klaster 2 – najzamożniejszy segment w badanej próbie, cechujący się najwyższym udziałem gospodarstw z klas A/B (78,2%), najniższym udziałem klasy D/E (4,6%), najwyższym odsetkiem osób z wykształceniem na poziomie licencjatu (21,3%) oraz najwyższym indeksem zamożności (20,21). Dostęp do telewizji deklaruje 75,9% gospodarstw. Pomimo wysokiego statusu społeczno-ekonomicznego segment ten nie wykazuje koncentracji zakupów na jednej dominującej marce – największy udział stanowi kategoria „inne marki” (62,1%). Na uwagę zasługują natomiast najwyższe spośród wszystkich klastrów udziały marek Cinthol (6,0%), Pears (5,9%) i Dettol (3,8%).
+
+- Klaster 3 – segment o średnim poziomie zamożności (indeks zamożności 17,31), z udziałem gospodarstw z klas A/B na poziomie 46,2% i klasy D/E na poziomie 22,4% oraz wysokim dostępem do telewizji (78,4%). W strukturze zakupów wyróżnia się zdecydowanie najwyższym udziałem marki Lux (37,0%), a także najwyższymi udziałami marek Santoor (7,6%) i Hamam (7,1%).
+
+- Klaster 4 – drugi pod względem poziomu zamożności segment (indeks zamożności 18,53), z udziałem gospodarstw z klas A/B na poziomie 42,8% i najwyższym dostępem do telewizji (79,9%). W strukturze zakupów dominuje kategoria „inne marki” (68,7% – najwięcej spośród wszystkich klastrów), przy umiarkowanych udziałach marek Lux (14,2%) i Cinthol (4,9%). Może to świadczyć o braku przywiązania do żadnej z głównych marek w tej grupie konsumentów.
+
+Pozostałe zmienne demograficzne, takie jak płeć osoby dokonującej zakupów, grupa wiekowa, obecność dzieci w gospodarstwie domowym czy liczba członków gospodarstwa, mają stosunkowo podobne rozkłady we wszystkich klastrach, a nawyki żywieniowe i język ojczysty różnią się między nimi jedynie umiarkowanie (najwięcej wegetarian jest w klastrze 2). Oznacza to, że te zmienne nie separują segmentów w takim stopniu jak pozostałe zmienne związane ze statusem społeczno-ekonomicznym.
+
+---
+
+# Podsumowanie i wnioski
+
+Przeprowadzona analiza pozwoliła wyodrębnić cztery segmenty gospodarstw domowych na podstawie ich zachowań zakupowych mydeł kąpielowych.
+
+Spośród czterech testowanych metod DBSCAN okazał się nieprzydatny - niemal wszystkie obserwacje trafiły do jednego klastra, co świadczy o słabo odseparowanych skupiskach w danych. Wśród pozostałych trzech metod algorytm k-means uzyskał najlepsze wyniki dla obu miar jakości grupowania: najwyższy średni współczynnik sylwetki (0,135 wobec 0,107 dla metody hierarchicznej i 0,029 dla GMM) oraz najwyższy indeks Calinskiego-Harabasza (84,61 wobec 67,55 i 27,33). Podobne wyniki uzyskane dla obu miar jakości klastrowania wskazują jako rozsądny wybór k-means jako właściwej metody.
+
+Uzyskane cztery klastry opisano przy pomocy zmiennych nieużywanych w klastrowaniu (demografia oraz udziały marek):
+
+- Klaster 1 — „lojalni, ekonomiczni”: najniższy status społeczno-ekonomiczny (SEC D/E: 51,1%, najniższy indeks zamożności: 10,75, najniższy dostęp do TV: 59,4%), jednocześnie najbardziej wierny zakupowo — 52,5% wolumenu to marka Lifebuoy, co wskazuje na konsumentów lojalnych wobec jednego sprawdzonego produktu.
+
+- Klaster 2 — „zamożni, rozproszeni”: najwyższy status społeczno-ekonomiczny (SEC A/B: 78,2%, najwyższy indeks zamożności: 20,21), przy braku silnej preferencji dla konkretnej marki (62,1% poza głównymi markami) i najwyższych udziałach marek Cinthol (6,0%), Pears (5,9%) i Dettol (3,8%).
+
+- Klaster 3 — „średnio zamożni, lojalni wobec Lux”: średni status społeczno-ekonomiczny (SEC A/B: 46,2%, indeks zamożności: 17,31), z najwyższym udziałem marki Lux (37,0%) oraz marek Santoor (7,6%) i Hamam (7,1%).
+
+- Klaster 4 — „średnio zamożni, rozproszeni”: średni status społeczno-ekonomiczny (SEC A/B: 42,8%, indeks zamożności: 18,53, najwyższy dostęp do TV: 79,9%), z największym udziałem zakupów poza głównymi markami (68,7%).
+
+
+Najsilniej segmenty dzielił status społeczno-ekonomiczny (SEC, wykształcenie, dostęp do TV, indeks zamożności). Wyraźnie odróżnia się klaster 1 (najniżej sytuowany) od klastra 2 (najzamożniejszego), natomiast klastry 3 i 4 mają zbliżony, średni status i różnią się przede wszystkim strukturą zakupów marek. Pozostałe zmienne demograficzne - płeć osoby robiącej zakupy, grupa wiekowa, nawyki żywieniowe, obecność dzieci, wielkość gospodarstwa i język ojczysty - nie miały większego wpływu na rozkład klastrów.
+
+Uzyskane segmenty, mimo umiarkowanych wartości miar jakości klastrowania, nadają się do interpretacji biznesowej i mogą stanowić podstawę do wyboru strategii komunikacji oraz oferty produktowej: od działań cenowych skierowanych do lojalnych, wrażliwych cenowo nabywców Lifebuoy (klaster 1), przez działania lojalnościowe wobec nabywców Lux (klaster 3) i budowanie zasięgu wśród konsumentów nieprzywiązanych do głównych marek (klastry 2 i 4), po rozwój oferty premium dla najzamożniejszych gospodarstw (klaster 2).
