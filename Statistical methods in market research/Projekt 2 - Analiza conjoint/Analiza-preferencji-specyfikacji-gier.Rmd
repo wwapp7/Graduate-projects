@@ -1,0 +1,1636 @@
+---
+title: "Analiza preferencji specyfikacji gier"
+author: "Wojciech Kantor, Wiktor Wójcik"
+date: "2026-05-25"
+output: 
+  pdf_document:
+    template: eisvogel
+    latex_engine: xelatex
+    toc: false
+mainfont: "Times New Roman"
+header-includes:
+  - \usepackage{polyglossia}
+  - \setdefaultlanguage{polish}
+  - \AtBeginDocument{\renewcommand{\tablename}{Tabela}}
+  - \AtBeginDocument{\renewcommand{\figurename}{Rysunek}}
+  - \usepackage{pdflscape}
+  - \usepackage{tcolorbox}
+  - \usepackage{float}
+  - \usepackage{tocloft}
+  - \usepackage{placeins}
+  - \renewcommand{\cftsecfont}{}             
+  - \renewcommand{\cftsecpagefont}{}         
+  - \renewcommand{\cftsubsecfont}{}          
+  - \renewcommand{\cftsubsecpagefont}{}      
+  - \setlength{\cftsubsecindent}{1.5em}     
+  - \setlength{\cftsubsubsecindent}{3em}    
+  - \renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+  - \renewcommand{\cftsubsecleader}{\cftdotfill{\cftdotsep}}
+---
+
+```{=latex}
+\begin{titlepage}
+
+\centering
+
+\vspace{1cm}
+
+\includegraphics[width=0.5\textwidth]{img/logo_agh.png}
+
+\vspace{1cm}
+
+{\large AKADEMIA GÓRNICZO–HUTNICZA IM. STANISŁAWA STASZICA W KRAKOWIE}
+
+\vspace{0.5cm}
+
+{\large WYDZIAŁ ZARZĄDZANIA}
+
+\vspace{0.3cm}
+
+\vspace{0.5cm}
+
+{\LARGE \textbf{Analiza preferencji specyfikacji gier}}
+
+\vspace{0.5cm}
+
+{\Large Metody analizy statystycznej w badaniach rynku}
+
+\vspace{0.7cm}
+
+\vfill
+
+\begin{flushleft}
+\Large Autorzy: \hfill Wojciech Kantor, Wiktor Wójcik \\[0.3cm]
+\Large Kierunek studiów: \hfill Informatyka i Ekonometria \\[0.3cm]
+\end{flushleft}
+
+\vfill
+
+{\textit{\large Kraków, 2026}}
+
+\end{titlepage}
+
+\clearpage
+\renewcommand{\contentsname}{Spis treści}
+\tableofcontents
+\clearpage
+```
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE}
+set.seed(123)
+
+library(kableExtra)
+library(knitr)
+library(tinytex)
+library(dplyr)
+library(ggrepel)
+library(conjoint)
+library(readr)
+library(tidyr)
+library(ggplot2)
+library(NbClust)
+library(factoextra)
+library(stringr)
+library(ade4)
+library(patchwork)
+library(vcd)
+library(purrr)
+library(FactoMineR)
+library(showtext)
+czcionka <- c("/Library/Fonts/Times New Roman.ttf",
+              "/System/Library/Fonts/Supplemental/Times New Roman.ttf")
+czcionka <- czcionka[file.exists(czcionka)]
+if (length(czcionka) > 0) {
+  font_add("Times New Roman", czcionka[1])
+}
+showtext_auto()
+```
+# Wstęp
+
+\noindent\hspace*{1.5em} Celem niniejszego opracowania była analiza preferencji gier. Na jej potrzeby stworzona została ankieta opisana szczegółowo w kolejnym rozdziale. Respondentami zostały osoby z kierunku, w przedziale wiekowym od dwudziestu dwóch do dwudziestu czterech lat, wszyscy na czwartym roku studiów. Ankieta oprócz pytań o profil gracza, zawierała osiemnaście profili, które należało ocenić w skali od jeden do pięć. Każdy z profili składał się z czterech atrybutów. Uzyskano dwadzieścia pięć odpowiedzi.
+
+\vspace{1em}
+\noindent\hspace*{1.5em} Najpierw dokonano eksploracyjnej analizy danych, gdzie zwizualizowano wyniki pytań o profil gracza. Na wykresach przedstawiono między innymi podział na płeć, częstotliwość grania i znaczenie ceny, fabuły czy grafiki dla osób ankietowanych. Zaprezentowano także średnie oceny profili gier komputerowych i ranking profili. Obliczono również korelacje pomiędzy pytaniami pomocniczymi.
+
+\vspace{1em}
+\noindent\hspace*{1.5em} Główną częścią projektu była analiza conjoint. W projekcie składała się ona z wielu elementów. Najpierw oszacowano model conjoint i wypisano statystyki modelu. Następnie obliczono ważność (importance) dla każdego z atrybutów oraz użyteczności cząstkowe dla klas atrybutów. Obie miary zobrazowano na wykresach.
+
+\vspace{1em}
+\noindent\hspace*{1.5em} Kolejnym krokiem analizy, była segmentacja. Po przeanalizowaniu dwóch metod służących do wyboru liczby grup, zdecydowano się dzielić respondentów na trzy grupy. Do grupowania zastosowano metodę k-means. Wyniki klasteryzacji przedstawiono na wykresach. W celu analizy segmentów użyto PCA, a następnie pogłębiono analizę poprzez scharakteryzowanie ich za pomocą pytań o profil gracza. 
+
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE}
+ankiety <- read.csv(
+  "data/ankiety.csv"
+  ,
+  sep = ";",
+  stringsAsFactors = FALSE,
+  fileEncoding = "UTF-8"
+)
+experiment = expand.grid(
+  
+  `Gatunek gry` = c(
+    "FPS (strzelanka)",
+    "RPG (fabularna)",
+    "Strategiczna",
+    "Przygodowa"
+  ),
+  
+  Platforma = c(
+    "Mobilna",
+    "Komputerowa (PC)",
+    "Konsolowa"
+  ),
+  
+  `Tryb gry` = c(
+    "Solo",
+    "Multiplayer kooperacyjny",
+    "Multiplayer rywalizacyjny"
+  ),
+  
+  `Model płatności` = c(
+    "Jednorazowy zakup",
+    "Darmowa + mikropłatności",
+    "Jednorazowy zakup + dodatkowe płatne dodatki (DLC)"
+  )
+)
+
+orthogonaldesign = caFactorialDesign(
+  data = experiment,
+  type = "orthogonal"
+)
+
+code = caEncodedDesign(orthogonaldesign)
+```
+
+# Opis pytań zawartych w ankiecie
+
+\noindent\hspace*{1.5em} W ankiecie wysłanej do respondentów znajdowały się trzy sekcje pytań. Pierwsza z nich miała na celu uzyskanie podstawowych informacji o osobie odpowiadającej potencjalnie związanych z tematem pracy. Druga natomiast miała stricte za zadanie sprofilowanie typu gracza. Wiedza z obu segmentów została później wykorzystana do zidentyfikowania oraz scharakteryzowania struktury potencjalnego rynku zbytu badanego produktu. Z kolei ostatni zestaw pytań odnosił się do profili gier utworzonych ortogonalnie na podstawie wybranych atrybutów oraz ich wartości.
+\vspace{1em}
+
+\noindent\hspace*{1.5em} Zestaw pytań z pierwszej sekcji ankiety wraz z ich dopuszczalnymi odpowiedziami został przedstawiony w poniższej tabeli.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE}
+pytania_respondent <- data.frame(
+  
+  Pytanie = c(
+    rep("Podaj swoją płeć", 2),
+    rep("Jak często grasz w gry?", 5)
+  ),
+  
+  Odpowiedź = c(
+    "Kobieta",
+    "Mężczyzna",
+    
+    "Codziennie",
+    "Kilka razy w tygodniu",
+    "Kilka razy w miesiącu",
+    "Rzadziej",
+    "Wcale"
+  )
+)
+
+pytania_respondent$Odpowiedź <- cell_spec(
+  pytania_respondent$Odpowiedź,
+  format = "latex",
+  background = ifelse(
+    seq_len(nrow(pytania_respondent)) %% 2 == 1,
+    "gray!15",
+    "white"
+  )
+)
+
+kable(
+  pytania_respondent,
+  caption = "Pytania i odpowiedzi profilujące respondenta",
+  format = "latex",
+  escape = FALSE,
+  booktabs = TRUE,
+  linesep = ""
+) %>%
+  
+  kable_styling(
+    latex_options = "hold_position"
+  ) %>%
+  
+  collapse_rows(columns = 1)
+```
+\FloatBarrier
+
+\noindent\hspace*{1.5em} Druga sekcja dotyczyła stylu korzystania z gier przez respondentów. Składała się ona z 10 stwierdzeń dla których osoba udzielająca odpowiedzi zwrotnej mogła wybrać jedną z pięciu dostępnych opcji ("Zdecydowanie się nie zgadzam", "Raczej się nie zgadzam", "Nie wiem / Nie mam zdania", "Raczej się zgadzam", "Zdecydowanie się zgadzam").
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE}
+pytania_gracz <- data.frame(
+  Stwierdzenie = c(
+    "Gram w gry regularnie (co najmniej kilka razy w tygodniu)",
+    "Preferuję gry multiplayer zamiast gry solo",
+    "Lubię rywalizację z innymi graczami",
+    "Gram głównie dla relaksu",
+    "Wydaję pieniądze na gry lub dodatki do gier",
+    "Fabuła gry jest dla mnie ważna",
+    "Grafika gry ma dla mnie duże znaczenie",
+    "Cena gry ma dla mnie duże znaczenie przy wyborze",
+    "Wolę krótkie sesje gry niż długie rozgrywki",
+    "Lubię testować nowe gry i gatunki"
+  )
+)
+
+pytania_gracz %>%
+  kable("latex", booktabs = TRUE, longtable = TRUE,
+        caption = "Stwierdzenia profilujące gracza") %>%
+  kable_styling(
+  latex_options = "striped"
+)
+```
+
+\noindent\hspace*{1.5em} Najważniejsze pytania zawarte w ankiecie były profilami gier stworzonymi ortogonalnie na podstawie poniższego zestawu atrybutów.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE}
+gatunek_levels <- c(
+  "FPS (strzelanka)",
+  "RPG (fabularna)",
+  "Strategiczna",
+  "Przygodowa"
+)
+
+platforma_levels <- c(
+  "Mobilna",
+  "Komputerowa (PC)",
+  "Konsolowa"
+)
+
+tryb_levels <- c(
+  "Solo",
+  "Multiplayer kooperacyjny",
+  "Multiplayer rywalizacyjny"
+)
+
+platnosc_levels <- c(
+  "Jednorazowy zakup",
+  "Darmowa + mikropłatności",
+  "Jednorazowy zakup + dodatkowe płatne dodatki (DLC)"
+)
+
+pytania_respondent <- data.frame(
+  
+  Pytanie = c(
+    rep("Gatunek gry", length(gatunek_levels)),
+    rep("Platforma", length(platforma_levels)),
+    rep("Tryb gry", length(tryb_levels)),
+    rep("Model płatności", length(platnosc_levels))
+  ),
+  
+  Odpowiedź = c(
+    gatunek_levels,
+    platforma_levels,
+    tryb_levels,
+    platnosc_levels
+  )
+)
+
+pytania_respondent$Odpowiedź <- cell_spec(
+  pytania_respondent$Odpowiedź,
+  format = "latex",
+  background = ifelse(
+    seq_len(nrow(pytania_respondent)) %% 2 == 1,
+    "gray!15",
+    "white"
+  )
+)
+
+kable(
+  pytania_respondent,
+  caption = "Zestaw badanych atrybutów i ich klas gier",
+  format = "latex",
+  escape = FALSE,
+  booktabs = TRUE,
+  linesep = ""
+) %>%
+  kable_styling(
+    latex_options = "hold_position"
+  ) %>%
+  collapse_rows(columns = 1)
+```
+\FloatBarrier
+
+\noindent\hspace*{1.5em} Na podstawie powyższych atrybutów utworzono łącznie 18 profili o dokładnych specyfikacjach przedstawionych w poniższej tabeli.
+
+\newpage
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE}
+profiles <- data.frame(
+  
+  Profil = paste0("Profil ", 1:nrow(code)),
+  
+  `Gatunek gry` = gatunek_levels[code$Gatunek.gry],
+  
+  Platforma = platforma_levels[code$Platforma],
+  
+  `Tryb gry` = tryb_levels[code$Tryb.gry],
+  
+  `Model płatności` = platnosc_levels[code$Model.płatności]
+)
+
+colnames(profiles) <- c("Profil", "Gatunek gry", "Platforma", "Tryb gry", "Model płatności")
+
+profiles %>%
+  kable("latex", booktabs = TRUE, longtable = TRUE,
+        caption = "Specyfikacja badanych profili gier komputerowych") %>%
+  kable_styling(
+  latex_options = "striped",
+  font_size = 8
+)
+```
+
+# Eksploracyjna analiza danych
+
+\noindent\hspace*{1.5em} W tej części badania, przeanalizowano dane o respondentach. Wykorzystano pierwszą i drugą część ankiety, czyli pytania o podstawowe informacje o badanych oraz te o profil gracza, czyli ich preferencje w zakresie częstotliwości grania, trybu gry, fabuły grafiki itp. Warto również zaznaczyć, że grupa badanych liczyła zaledwie 25 osób z kierunku, włączając również osoby niezainteresowane tematyką gier, co znacząco wpłynęło na jej reprezentatywność.
+
+## Rozkłady odpowiedzi
+
+\noindent\hspace*{1.5em}W pierwszym kroku analizy zebranych danych zobrazowano na wykresach rozkłady odpowiedzi uzyskanych za pomocą wcześniej wspomnianej ankiety.
+
+```{r, fig.cap="Zróżnicowanie respondentów pod względem płci", echo = FALSE, warning = FALSE, message = FALSE, fig.height=3}
+plec <- ankiety %>%
+  count(Podaj.swoją.płeć) %>%
+  rename(
+    Odpowiedź = Podaj.swoją.płeć,
+    liczba = n
+  )
+
+ggplot(plec, aes(x = "", y = liczba, fill = Odpowiedź)) +
+  
+  geom_bar(
+    stat = "identity",
+    width = 1,
+    color = "white"
+  ) +
+  
+  coord_polar(theta = "y") +
+  
+  geom_text(
+    aes(
+      label = paste0(
+        round(liczba / sum(liczba) * 100),
+        "%"
+      )
+    ),
+    
+    position = position_stack(vjust = 0.5),
+    
+    family = "Times New Roman",
+    size = 4
+  ) +
+  
+  theme_minimal() +
+  
+  theme(
+    text = element_text(
+      family = "Times New Roman"
+    ),
+    
+    axis.title = element_blank(),
+    axis.text = element_blank(),
+    panel.grid = element_blank()
+  )
+```
+
+\noindent\hspace*{1.5em} Ankietę wypełniło szesnaście kobiet oraz dziewięciu mężczyzn. Liczba kobiet stanowi niemal dwukrotność liczby mężczyzn, co wskazuje na silną dysproporcje w zakresie płci respondentów.
+
+```{r, fig.cap="Zróżnicowanie respondentów pod względem częstotliwości grania w gry", echo = FALSE, warning = FALSE, message = FALSE, fig.height=3}
+czestotliwosc_grania <- ankiety %>%
+  count(Jak.często.grasz.w.gry.) %>%
+  rename(
+    Odpowiedź = Jak.często.grasz.w.gry.,
+    liczba = n
+  )
+
+czestotliwosc_grania$Odpowiedź <- factor(
+  czestotliwosc_grania$Odpowiedź,
+  levels = c(
+    "wcale",
+    "rzadziej",
+    "kilka razy w miesiącu",
+    "kilka razy w tygodniu",
+    "codziennie"
+  )
+)
+
+ggplot(czestotliwosc_grania, aes(x = "", y = liczba, fill = Odpowiedź)) +
+  
+  geom_bar(
+    stat = "identity",
+    width = 1,
+    color = "white"
+  ) +
+  
+  coord_polar(theta = "y") +
+  
+  geom_text(
+    aes(
+      label = paste0(
+        round(liczba / sum(liczba) * 100),
+        "%"
+      )
+    ),
+    
+    position = position_stack(vjust = 0.5),
+    
+    family = "Times New Roman",
+    size = 4
+  ) +
+  
+  theme_minimal() +
+  
+  theme(
+    text = element_text(
+      family = "Times New Roman"
+    ),
+    
+    axis.title = element_blank(),
+    axis.text = element_blank(),
+    panel.grid = element_blank()
+  )
+```
+
+\noindent\hspace*{1.5em} Należy zauważyć, że opcje „wcale” oraz „rzadziej” stanowią ponad połowę odpowiedzi, co w przypadku analizy preferencji gier, nie jest pożądane. Osoby niegrające lub robiące to bardzo rzadko, nie są docelowym konsumentem w kontekście biznesowym. Niemniej jednak z racji istniejących ograniczeń, analiza została przeprowadzona mimo to.
+
+```{r, fig.height=8.5, fig.width=6.5, fig.cap="Zróżnicowanie respondentów pod względem pytań dotyczących gier komputerowych", echo = FALSE, warning = FALSE, message = FALSE}
+odpowiedzi_gracz <- ankiety %>%
+  select(Gram.w.gry.regularnie..co.najmniej.kilka.razy.w.tygodniu.,
+         Preferuję.gry.multiplayer.zamiast.gry.solo,
+         Lubię.rywalizację.z.innymi.graczami,
+         Gram.głównie.dla.relaksu,
+         Wydaję.pieniądze.na.gry.lub.dodatki.do.gier,
+         Fabuła.gry.jest.dla.mnie.ważna,
+         Grafika.gry.ma.dla.mnie.duże.znaczenie,
+         Cena.gry.ma.dla.mnie.duże.znaczenie.przy.wyborze,
+         Wolę.krótkie.sesje.gry.niż.długie.rozgrywki,
+         Lubię.testować.nowe.gry.i.gatunki)
+
+dane_long <- odpowiedzi_gracz %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "Pytanie",
+    values_to = "Odpowiedz"
+  )
+
+dane_plot <- dane_long %>%
+  count(Pytanie, Odpowiedz)
+
+dane_plot <- dane_long %>%
+  mutate(Pytanie = gsub("\\.", " ", Pytanie)) %>%
+  count(Pytanie, Odpowiedz) %>%
+  group_by(Pytanie) %>%
+  mutate(
+    procent = round(n / sum(n) * 100, 1),
+    etykieta = paste0(procent, "%")
+  )
+
+dane_plot$Odpowiedz <- factor(
+  dane_plot$Odpowiedz,
+  levels = c(
+    "Zdecydowanie się nie zgadzam",
+    "Raczej się nie zgadzam",
+    "Nie wiem / Nie mam zdania",
+    "Raczej się zgadzam",
+    "Zdecydowanie się zgadzam"
+  )
+)
+
+ggplot(dane_plot, aes(x = "", y = n, fill = Odpowiedz)) +
+  
+  geom_bar(stat = "identity", width = 1, color = "white") +
+  
+  geom_text(
+    aes(label = etykieta),
+    position = position_stack(vjust = 0.5),
+    size = 2.5,
+    family = "Times New Roman"
+  ) +
+  
+  coord_polar(theta = "y") +
+  
+  facet_wrap(~ Pytanie, ncol = 3, strip.position = "top") +
+  
+  guides(fill = guide_legend(nrow = 2)) +
+  
+  theme_minimal() +
+  
+  theme(
+    text = element_text(family = "Times New Roman"),
+    
+    axis.title = element_blank(),
+    axis.text = element_blank(),
+    panel.grid = element_blank(),
+    
+    plot.margin = margin(10, 10, 10, 10),
+    strip.text = element_text(size = 5),
+    
+    legend.title = element_blank(),
+    legend.position = "bottom",
+    legend.key.size = unit(0.4, "cm"),
+    legend.text = element_text(size = 8)
+  )
+```
+
+\noindent\hspace*{1.5em} Można wywnioskować, że cała badana grupa zwracała uwagę najbardziej na cenę gry. Ankietowani preferowali granie w ładne gry fabularne, dla relaksu w krótkich sesjach. Ponad połowa respondentów preferowała rywalizację z innymi, jednak w przypadku wyboru trybu gry, preferowali grę samodzielnie. Próbowanie nowych gier nie było priorytetem, a niemal trzy czwarte nie kupuje dodatków do gier. Grupa nie była jednorodna na co wskazywały często różniące się odpowiedzi na pytania profilujące, co oznaczało, że segmentacja na bardziej jednorodne grupy była konieczna.
+
+```{r, fig.height=8.4, fig.cap="Podgląd ocen respondentów dla każdego z badanych profili", echo = FALSE, warning = FALSE, message = FALSE}
+profile_gry <- ankiety %>%
+  select(starts_with("Gatunek"),
+         starts_with("X.Gatunek"))
+
+dane_long <- profile_gry %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "Profil",
+    values_to = "Ocena"
+  ) %>%
+  
+  mutate(Profil = str_remove(Profil, "^X\\.")) %>%
+  
+  mutate(Profil = str_replace_all(Profil, "\\.+", " ")) %>%
+  
+  mutate(
+    Profil = str_remove_all(Profil, "Gatunek gry "),
+    Profil = str_remove_all(Profil, "Platforma "),
+    Profil = str_remove_all(Profil, "Tryb gry "),
+    Profil = str_remove_all(Profil, "Model płatności "),
+    
+    Profil = str_squish(Profil)
+  ) %>%
+  
+  mutate(Ocena = factor(Ocena, levels = 1:5)) %>%
+  
+  mutate(
+    Profil = str_wrap(Profil, width = 30)
+  )
+dane_plot <- dane_long %>%
+  count(Profil, Ocena) %>%
+  group_by(Profil) %>%
+  mutate(
+    etykieta = n
+  )
+
+srednie <- dane_long %>%
+  mutate(Ocena_num = as.numeric(as.character(Ocena))) %>%
+  group_by(Profil) %>%
+  summarise(
+    srednia = round(mean(Ocena_num, na.rm = TRUE), 2)
+  )
+
+ggplot(dane_plot, aes(x = Ocena, y = n, fill = Ocena)) +
+  
+  geom_col(color = "white") +
+  
+  geom_text(
+    aes(label = etykieta),
+    vjust = -0.3,
+    size = 2.5,
+    family = "Times New Roman"
+  ) +
+  
+  facet_wrap(~ Profil, ncol = 3) +
+  
+  geom_text(
+    data = srednie,
+    aes(
+      x = 3,
+      y = Inf,
+      label = paste0("Średnia: ", srednia)
+    ),
+    inherit.aes = FALSE,
+    vjust = 1.5,
+    size = 3,
+    family = "Times New Roman"
+  ) +
+  
+  scale_fill_brewer(palette = "Blues") +
+  
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.15))
+  ) +
+  
+  labs(
+    x = "Ocena",
+    y = "Liczba odpowiedzi"
+  ) +
+  
+  theme_minimal() +
+  
+  theme(
+    text = element_text(family = "Times New Roman"),
+    
+    strip.text = element_text(size = 7),
+    
+    axis.text.x = element_text(size = 8),
+    axis.text.y = element_text(size = 8),
+    
+    legend.position = "none",
+    
+    panel.grid.minor = element_blank()
+  )
+```
+
+\noindent\hspace*{1.5em} Na powyższych wykresach przedstawiono wszystkie profile, które oceniali respondenci. Zaprezentowano średnią ocenę każdego z profili, a także zestawiono statystyki wszystkich wystawionych ocen. Ankietowani częściej oceniali profil bardzo nisko niż bardzo wysoko. Odpowiadający, mimo tej skrajności, zazwyczaj wystawiali ocenę trzy, czyli środkową, dla większości profili. Już na tym etapie, można zauważyć, że w przypadku, kiedy gatunek ocenianego profilu gry to FPS, oceny były bardzo niskie, a także, gdy gra zawierała dodatkowe płatne dodatki i mikropłatności.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE}
+ranking_profili <- dane_long %>%
+  
+  mutate(
+    Ocena_num = as.numeric(as.character(Ocena))
+  ) %>%
+  
+  group_by(Profil) %>%
+  
+  summarise(
+    Średnia = round(mean(Ocena_num, na.rm = TRUE), 2),
+    .groups = "drop"
+  ) %>%
+  
+  arrange(desc(Średnia)) %>%
+  
+  mutate(
+    Miejsce = row_number()
+  ) %>%
+  
+  select(Miejsce, everything())
+
+ranking_profili %>%
+  kable("latex", booktabs = TRUE, longtable = TRUE,
+        caption = "Ranking badanych profili gier komputerowych według odpowiedzi respondentów") %>%
+  kable_styling(
+  latex_options = "striped",
+  font_size = 8
+)
+```
+
+\noindent\hspace*{1.5em}W tabeli uszeregowano wszystkie oceniane profile względem średniej oceny każdego z nich. Tak jak wspomniano powyżej, najniższą średnią ocen otrzymały gry z gatunku FPS, a także te zawierające płatne dodatki lub mikropłatności. Najwyższe miejsce w rankingu, zajęła gra z gatunku „przygodowa”, na komputery, nie trybu dla wielu graczy, którą kupuje się raz. W górnej połowie, przeważały gry, w których istnieje tryb dla wielu graczy, zarówno gdy chodzi o rywalizację jak i kooperację. Dominującą platformą dla wysoko usytuowanych profili był komputer. Jednorazowy zakup z ewentualnymi mikropłatnościami sprawiał także, że profil gry był oceniany wyżej. 
+
+\vspace{1em}
+\noindent\hspace*{1.5em}Mimo innych czynników, to gatunek gry, przynajmniej dla średniej oceny był kluczowy. Gatunek FPS był w większości negatywnie oceniany w kontekście profilu gry przez dużą część respondentów. Dodanie do gry typu FPS płatnych dodatków lub mikropłatności, skutkowało niskimi ocenami dla profili.
+
+## Zależności
+
+\noindent\hspace*{1.5em} Przed wykonaniem analizy conjoint zdecydowano się jeszcze na zbadanie zależności między pytaniami pomocniczymi z pierwszych dwóch sekcji ankiety.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.height = 3, fig.cap="Zależność między płcią a częstotliwością grania respondenta"}
+cramers_v <- function(x, y) {
+  tab <- table(x, y)
+  stat <- suppressWarnings(vcd::assocstats(tab))
+  return(stat$cramer)
+}
+
+clean_names <- function(x) {
+  x %>%
+    gsub("\\.", " ", .) %>%
+    trimws()
+}
+
+ankiety$freq <- factor(
+  ankiety$Jak.często.grasz.w.gry.,
+  levels = c(
+    "wcale",
+    "rzadziej",
+    "kilka razy w miesiącu",
+    "kilka razy w tygodniu",
+    "codziennie"
+  )
+)
+
+v_gender_freq <- cramers_v(ankiety$Podaj.swoją.płeć, ankiety$freq)
+
+df_gender_freq <- tibble(
+  Zmienna = "Częstotliwość grania",
+  V = v_gender_freq
+)
+
+ggplot(df_gender_freq, aes(x = "Płeć", y = Zmienna, fill = V)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = round(V, 2)), family = "Times New Roman") +
+  scale_fill_gradient2(low = "white", high = "red", limits = c(0, 1)) +
+  labs(
+    x = "",
+    y = "",
+    fill = "Cramér V"
+  ) +
+  theme_minimal() +
+    theme(
+    text = element_text(family = "Times New Roman"),
+  )
+```
+
+\noindent\hspace*{1.5em} Na podstawie współczynnika V-Craméra zaobserwowano umiarkowaną zależność między płcią respondenta oraz częstotliwością grania.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.cap="Zależność między płcią a charakterystyką respondenta jako gracza", fig.height = 3}
+zmienne_charakter <- c(
+  "Gram.w.gry.regularnie..co.najmniej.kilka.razy.w.tygodniu.",
+  "Preferuję.gry.multiplayer.zamiast.gry.solo",
+  "Lubię.rywalizację.z.innymi.graczami",
+  "Gram.głównie.dla.relaksu",
+  "Wydaję.pieniądze.na.gry.lub.dodatki.do.gier",
+  "Fabuła.gry.jest.dla.mnie.ważna",
+  "Grafika.gry.ma.dla.mnie.duże.znaczenie",
+  "Cena.gry.ma.dla.mnie.duże.znaczenie.przy.wyborze",
+  "Wolę.krótkie.sesje.gry.niż.długie.rozgrywki",
+  "Lubię.testować.nowe.gry.i.gatunki"
+)
+
+df_gender_char <- map_dfr(zmienne_charakter, function(var) {
+  tibble(
+    Zmienna = clean_names(var),
+    V = cramers_v(ankiety$Podaj.swoją.płeć, ankiety[[var]])
+  )
+})
+
+ggplot(df_gender_char, aes(x = "Płeć", y = Zmienna, fill = V)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = round(V, 2)), size = 3, family = "Times New Roman") +
+  scale_fill_gradient2(low = "white", high = "red", limits = c(0, 1)) +
+  labs(
+    x = "",
+    y = "",
+    fill = "Cramér V"
+  ) +
+  theme_minimal() +
+    theme(
+    text = element_text(family = "Times New Roman"),
+  )
+```
+
+\noindent\hspace*{1.5em} W badaniu zależności między płcią, a charakterystyką respondenta jako gracza zidentyfikowano silny związek dla stwierdzenia dotyczącego rywalizacji oraz umiarkowany dla gry jako formy relaksu.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.cap="Zależność między częstotliwością grania a charakterystyką respondenta jako gracza", fig.height = 3}
+df_freq_char <- map_dfr(zmienne_charakter, function(var) {
+  tibble(
+    Zmienna = clean_names(var),
+    V = cramers_v(ankiety$freq, ankiety[[var]])
+  )
+})
+
+ggplot(df_freq_char, aes(x = "Częstotliwość", y = Zmienna, fill = V)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = round(V, 2)), size = 3, family = "Times New Roman") +
+  scale_fill_gradient2(low = "white", high = "red", limits = c(0, 1)) +
+  labs(
+    x = "",
+    y = "",
+    fill = "Cramér V"
+  ) +
+  theme_minimal() +
+    theme(
+    text = element_text(family = "Times New Roman"),
+  )
+```
+
+\noindent\hspace*{1.5em} Natomiast dla charakterystyki gracza oraz częstotliwości grania zauważono, że wszystkie zależności są co najmniej umiarkowane. Dodatkowo stwierdzenie dotyczące ponoszonych kosztów wykazało silny związek, natomiast regularności rozgrywki bardzo silny - było to jednak spowodowane jego redundantnością z pytaniem z pierwszej sekcji ankiety. 
+
+# Analiza conjoint
+
+\noindent\hspace*{1.5em}Po przeprowadzeniu eksploracyjnej analizy danych, oceny profili gier wszystkich respondentów poddano analizie conjoint. Polegała ona na estymacji modelu liniowego, w którym zmienną zależną była ocena profilu, a zmienne objaśniające stanowiły zakodowane poziomy atrybutów. W wyniku estymacji uzyskano użyteczności cząstkowe, które odzwierciedlają preferencje dla poszczególnych poziomów atrybutów. Na ich podstawie wyznaczono również względną ważność atrybutów, określającą ich wpływ na ogólną ocenę profilu. Rozpoczęto od oceny jakości oszacowanego modelu.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE}
+colnames(ankiety)[13:30] <- paste0("Profil ", 1:18)
+
+tprefm_df <- ankiety[,13:30]
+
+tprefm_df <- as.data.frame(
+  lapply(tprefm_df, as.numeric)
+)
+
+tprof <- as.data.frame(code)
+tprefm <- as.data.frame(tprefm_df)
+
+colnames(tprof) <- c(
+  "Gatunek_gry",
+  "Platforma",
+  "Tryb_gry",
+  "Model_platnosci"
+)
+
+tlevn <- unlist(
+  lapply(experiment, unique)
+)
+
+out <- capture.output(
+  Conjoint(
+    tprefm_df,
+    tprof,
+    tlevn,
+    y.type = "score"
+  )
+)
+
+r2 <- gsub(".*Multiple R-squared:\\s*([0-9]+[.,][0-9]+).*", "\\1",
+           out[grepl("Multiple R-squared", out)])
+r2 <- gsub(",", ".", r2)
+adjr2 <- gsub(".*Adjusted R-squared:\\s*", "", out[grepl("Adjusted R-squared", out)])
+adjr2 <- as.numeric(gsub(",", ".", adjr2))
+f_line <- out[grepl("F-statistic", out)]
+f_value <- gsub("F-statistic:\\s*([0-9,]+).*", "\\1", f_line)
+f_value <- as.numeric(gsub(",", ".", f_value))
+p_value <- gsub(".*p-value:\\s*", "", f_line)
+p_value <- gsub(",", ".", p_value)
+
+wyniki_modelu <- data.frame(
+  "R2" = r2,
+  "Skorygowane R2" = adjr2,
+  "Statystyka F" = f_value,
+  "P-value" = p_value
+)
+
+colnames(wyniki_modelu) <- c("$R^2$", "Skorygowane $R^2$", "Statystyka F",
+                             "P-value")
+
+kable(wyniki_modelu, escape = FALSE,
+      format = "latex", booktabs = TRUE, longtable = TRUE,
+      caption = "Miary oceny modelu conjoint") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+\noindent\hspace*{1.5em}Wartość współczynnika determinacji, wynosząca około 0,14, oznaczała, iż model wyjaśnia około 14% zmienności ocen. Skorygowany współczynnik wskazywał na jeszcze mniejszy procent zmienności objaśniony przez model. W przypadku małych prób, a w niniejszym opracowaniu, właśnie taka sytuacja miała miejsce oraz ze względu na różniące się preferencje konsumentów, niska wartość współczynnika determinacji, nie uniemożliwiła analizy conjoint. Statystycznie ważna była wartość p-value, bardzo bliska zera, co wskazywało na ogólną istotność modelu.
+
+\vspace{1em}
+\noindent\hspace*{1.5em}Jednym z najważniejszych elementów analizy były wartości opisujące ważność poszczególnych atrybutów. Pozwoliła ona odpowiedzieć, na co osoby biorące udział w ankiecie najbardziej zwracały uwagę. 
+
+```{r, fig.cap="Wykres ważności atrybutów", echo = FALSE, warning = FALSE, message = FALSE, fig.height=3}
+importance_total <- caImportance(
+  tprefm_df,
+  tprof
+)
+
+importance_df <- data.frame(
+  Atrybut = gsub("_", " ", colnames(tprof)),
+  Ważność = as.numeric(importance_total)
+)
+
+importance_df <- importance_df[
+  order(-importance_df$Ważność),
+]
+
+
+ggplot(
+  importance_df,
+  aes(
+    x = reorder(Atrybut, -Ważność),
+    y = Ważność
+  )
+) +
+  geom_col(fill = "lightblue") +
+  
+  geom_text(
+    aes(label = paste0(round(Ważność, 1), " %")),
+    vjust = -0.3,
+    size = 3,
+    family = "Times New Roman"
+  ) +
+
+  labs(
+    x = " ",
+    y = "Ważność"
+  ) +
+  theme_minimal() +
+    theme(
+    text = element_text(family = "Times New Roman"),
+  )
+```
+
+\noindent\hspace*{1.5em}Najważniejszym czynnikiem okazał się gatunek gry. Mniej istotne przy ocenie profili były także platforma oraz model płatności. Respondenci najmniej zwracali uwagę na tryb gry. Koresponduje to z poprzednimi obserwacjami, na przykład w rankingu średnich ocen, gdzie można było zauważyć niechęć ankietowanych do gier z gatunku FPS, a także tych wymagających dodatkowych zakupów w grze.
+
+```{r, results='hide', echo = FALSE, warning = FALSE, message = FALSE}
+utilities <- caUtilities(
+  tprefm_df,
+  tprof,
+  tlevn
+)
+```
+
+\noindent\hspace*{1.5em}Wykresy użyteczności cząstkowych atrybutów umożliwiły zrozumienie, co respondenci realnie preferowali i co wpływało pozytywnie na ich ocenę, a co negatywnie.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.cap="Wykresy użyteczności cząstkowych dla klas atrybutów", fig.width=6.5}
+utilities_df <- data.frame(
+  Atrybut = c(
+    rep("Gatunek gry", 4),
+    rep("Platforma", 3),
+    rep("Tryb gry", 3),
+    rep("Model płatności", 3)
+  ),
+  
+  Poziom = c(
+    "FPS (strzelanka)",
+    "RPG (fabularna)",
+    "Strategiczna",
+    "Przygodowa",
+    
+    "Mobilna",
+    "Komputerowa (PC)",
+    "Konsolowa",
+    
+    "Solo",
+    "Multiplayer kooperacyjny",
+    "Multiplayer rywalizacyjny",
+    
+    "Jednorazowy zakup",
+    "Darmowa + mikropłatności",
+    "Jednorazowy zakup + dodatkowe płatne dodatki (DLC)"
+  ),
+  
+  Utility = as.numeric(utilities[-1])
+)
+
+ggplot(
+  utilities_df,
+  aes(
+    x = reorder(Poziom, Utility),
+    y = Utility,
+    fill = Utility > 0
+  )
+) +
+
+  geom_col(show.legend = FALSE) +
+
+  geom_hline(
+    yintercept = 0,
+    linewidth = 0.4
+  ) +
+
+  geom_text(
+    aes(
+      label = round(Utility, 2)
+    ),
+    
+    hjust = ifelse(
+      utilities_df$Utility > 0,
+      -0.2,
+      1.2
+    ),
+    
+    size = 3,
+    family = "Times New Roman"
+  ) +
+
+  coord_flip(
+    clip = "off"
+  ) +
+
+  facet_wrap(
+    ~Atrybut,
+    scales = "free_y"
+  ) +
+
+  scale_y_continuous(
+  expand = expansion(mult = c(0.45, 0.3))
+) +
+
+  labs(
+    x = "",
+    y = "Użyteczność cząstkowa"
+  ) +
+
+  theme_minimal() +
+
+  theme(
+    text = element_text(
+      family = "Times New Roman"
+    ),
+
+    strip.text = element_text(
+      face = "bold",
+      size = 11
+    ),
+
+    plot.margin = margin(
+      10,
+      30,
+      10,
+      10
+    )
+  )
+```
+
+\noindent\hspace*{1.5em}Osoby ankietowane wyraźnie preferowały gry RPG oraz przygodowe, w których istnieje ogólnopojęta fabuła, gry strategiczne były obojętne dla respondentów. Najmniej preferowanym gatunkiem, były gry FPS. Najbardziej preferowanym modelem płatności był jednorazowy zakup gry, a wszelkie inne płatności były traktowane przez odpowiadających negatywnie. Komputer jako platforma do gier był wybierany najchętniej, a telefon jako narzędzie do grania, było oceniane najgorzej. Stosunek do konsol był względnie obojętny. Żaden z trybów gry nie był wyraźnie preferowany przez odpowiadających. Najmniej ciepło oceniana była rywalizacja online, natomiast kooperacja online i gra solo, były oceniane pozytywnie.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE}
+najlepsza_gra <- utilities_df %>%
+  group_by(Atrybut) %>%
+  slice_max(Utility, n = 1)
+
+colnames(najlepsza_gra) <- c("Atrybut", "Klasa", "Użyteczność cząstkowa")
+
+kable(najlepsza_gra, escape = FALSE,
+      format = "latex", booktabs = TRUE, longtable = TRUE,
+      caption = "Najlepsza konfiguracja gry według użyteczności cząstkowych") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+\noindent\hspace*{1.5em}Na podstawie użyteczności cząstkowych, wyznaczono profil gry, która byłaby najbardziej preferowana przez graczy. Najbardziej atrakcyjna okazałaby się gra RPG, kupowana raz, przeznaczona do samotnej gry na komputery.
+
+# Segmentacja
+
+\noindent\hspace*{1.5em} Po wykonaniu analizy conjoint dla wszystkich odpowiedzi respondentów, następnym krokiem było zamodelowanie struktury potencjalnego rynku zbytu dla gier. W tym celu zdecydowano się na wyszczególnienie grup konsumentów pod względem wpływu badanych atrybutów na ich przychylność do danego profilu. Do klasteryzacji wykorzystano metodę k-średnich.
+
+\vspace{1em}
+\noindent\hspace*{1.5em} Ze względu na charakterystykę metody grupowania najpierw sprawdzono występowanie wielowymiarowych obserwacji odstających, których liczna obecność mogła wpłynąć na jakość oraz rzetelność otrzymanych wyników. Posłużono się do tego odległościami Mahalanobisa, a wartość krytyczną ustalono jako kwantyl rzędu 0,975 rozkładu chi-kwadrat z liczbą stopni swobody równą liczbie badanych atrybutów pomniejszonej o jeden. Ważności atrybutów każdego respondenta sumują się do 100%, przez co macierz kowariancji wszystkich czterech ważności jest osobliwa, dlatego w obliczeniach pominięto jedną z nich. Z uwagi na pomocniczy charakter analizy oraz ograniczoną liczebność próby nie zastosowano odpornych estymatorów kowariancji.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.cap="Wykres detekcji wartości odstających przy użyciu odległości Mahalanobisa", fig.height=3}
+attribute_imp <- matrix(
+  rep(0, 25 * 4),
+  nrow = 25
+)
+for (i in 1:25) {
+  
+  attribute_imp[i,] <- t(
+    matrix(
+      caImportance(
+        tprefm_df[i,],
+        tprof
+      )
+    )
+  )
+}
+
+attribute_imp <- as.data.frame(attribute_imp)
+
+colnames(attribute_imp) <- colnames(tprof)
+
+center <- colMeans(attribute_imp[, -4])
+
+cov_matrix <- cov(attribute_imp[, -4])
+
+mah_dist <- mahalanobis(
+  attribute_imp[, -4],
+  center,
+  cov_matrix
+)
+
+cutoff <- qchisq(
+  0.975,
+  df = ncol(attribute_imp) - 1
+)
+
+mah_df <- data.frame(
+  Respondent = 1:length(mah_dist),
+  Odległość = mah_dist
+)
+
+ggplot(mah_df, aes(x = Respondent, y = Odległość)) +
+  
+  geom_point(size = 2) +
+  
+  geom_hline(
+    yintercept = cutoff,
+    color = "red",
+    linetype = "dashed"
+  ) +
+  
+  labs(
+    title = "",
+    x = "Respondent",
+    y = "Odległość Mahalanobisa"
+  ) +
+  
+  theme_minimal() +
+  
+  theme(
+    text = element_text(family = "Times New Roman")
+  )
+```
+
+\noindent\hspace*{1.5em}Na podstawie wykresu stwierdzono występowanie jednej obserwacji odstającej, odpowiadającej respondentowi nr 23, co nie stanowiło zagrożenia dla rzetelności klasteryzacji otrzymanej na podstawie metody k-średnich. Dodatkowo z uwagi na to, że jej odległość nie odbiegała w sposób rażący od reszty, a także potencjalną reprezentację niestandardowej grupy konsumentów, postanowiono nie usuwać jej z dalszej części analizy.
+
+\vspace{1em}
+\noindent\hspace*{1.5em}Po zbadaniu danych pod kątem obserwacji odstających, sprawdzono dwa standardowe kryteria doboru liczby grup. Pierwsza z nich przedstawiona na wykresie poniżej to metoda łokciowa.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.cap="Metoda łokciowa do wyboru liczby klastrów", fig.height=3}
+fviz_nbclust(
+  attribute_imp,
+  kmeans,
+  method = "wss"
+) +
+  labs(title = "",
+       x = "Liczba klastrów",
+       y = "Łączna suma wariancji klastrów") +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman")
+  )
+```
+
+\noindent\hspace*{1.5em}Na wykresie widać gwałtowny spadek wariancji klastrów dla ich liczby z zakresu 1 do 3. Mimo kolejnego większego wzrostu jednorodności grup dla wartości 6, zdecydowano się na segmentację konsumentów na 3 zbiory, gdyż ich większa liczba przy 25 obserwacjach mogłaby znacznie zaburzyć stabilność wyników na podstawie metody łokciowej. Drugim kryterium doboru liczby klastrów wykorzystaną w badaniu była metoda Silhouette.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.cap="Metoda Silhouette do wyboru liczby klastrów", fig.height=3}
+fviz_nbclust(
+  attribute_imp,
+  kmeans,
+  method = "silhouette"
+)  +
+  labs(title = "",
+       x = "Liczba klastrów",
+       y = "Średnia szerokość Silhouette") +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman")
+  )
+```
+\newpage
+
+\noindent\hspace*{1.5em}Druga metoda wytypowała proponowaną liczbę grup jako dwie. Natomiast biorąc pod uwagę wyniki poprzedniego kryterium oraz niewielką względną różnicę w średniej szerokości Silhouette między wartościami 2 i 3, ostatecznie wybrano klasteryzację danych na trzy zbiory konsumentów.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.show='hide'}
+att_imp_clust <- factoextra::eclust(
+  attribute_imp,
+  FUNcluster = "kmeans",
+  hc_metric = "euclidean",
+  k = 3
+)
+
+p <- factoextra::fviz_cluster(att_imp_clust, geom = "point", legend = "none")
+wariancja_wymiarow <- round(summary(prcomp(attribute_imp, scale. = TRUE))$importance[2, 1:2] * 100, 1)
+```
+
+\noindent\hspace*{1.5em}Wyniki grupowania odpowiedzi respondentów dotyczących profili gier ze względu na ważność badanych atrybutów na 3 klastry metodą k-średnich zobrazowano na wykresie poniżej.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.cap="Wynik segmentacji respondentów pod względem ważności atrybutów"}
+p +
+  theme_minimal() +
+  labs(title = "",
+       color = "Klastry",
+       shape = "Klastry",
+       y = paste0("Wymiar 2 (", wariancja_wymiarow[2], "%)"),
+       x = paste0("Wymiar 1 (", wariancja_wymiarow[1], "%)")) +
+  theme(text = element_text(family = "Times New Roman")) +
+  geom_text_repel(
+    aes(label = rownames(attribute_imp)),
+    size = 3,
+    show.legend = FALSE,
+    family = "Times New Roman"
+  ) + 
+  guides(
+  color = guide_legend(order = 1),
+  shape = guide_legend(order = 1),
+  fill = "none",
+  linetype = "none" 
+)
+```
+
+\noindent\hspace*{1.5em}Widoczna jest zdecydowana dominacja pod względem liczebności dla segmentu nr 1. Dodatkowo na podstawie rzutowania czterowymiarowych obserwacji na dwa wymiary grupa ta wydaje się być dość spójna. Podobnie jest w przypadku klastra trzeciego, który składa się jednak z mniejszej liczby rekordów. Natomiast zbiór nr 2 jest ewidentnie bardziej rozproszony niż pozostałe ze względu na przynależność do niego respondenta nr 23, którego wcześniej zidentyfikowano jako obserwację odstającą.
+
+\newpage
+
+# Analiza otrzymanych segmentów
+
+\noindent\hspace*{1.5em}W celu wyciągnięcia konkretnych wniosków biznesowych po przeprowadzeniu segmentacji respondentów zbadano charakterystykę otrzymanych grup. W procesie tym posłużono się również pierwszymi dwoma sekcjami pytań zawartymi w ankiecie, gdyż zwiększało to możliwości zidentyfikowania klastra jako konsumentów o szczególnych cechach oraz preferencjach związanych z grami.
+
+\vspace{1em}
+\noindent\hspace*{1.5em}Jako pierwszy krok badania charakterystyki poszczególnych segmentów zdecydowano się na analizę głównych składowych (PCA). Zanim jednak przedstawiono otrzymane grupy na zredukowanym wymiarowo wykresie sprawdzono jak kolejne dodatkowe osie mogły wpłynąć na dokładniejsze wyjaśnienie wariancji danych.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, results='hide'}
+ankiety$segment <- att_imp_clust$cluster
+srednie_klastry <- aggregate(
+  attribute_imp,
+  by = list(
+    Segment = ankiety$segment
+  ),
+  mean
+)
+```
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.cap="Wykres obrazujący procent wyjaśnionej wariancji przez kolejne wymiary", fig.height=3}
+colnames(attribute_imp) <- c(
+  "Gatunek gry",
+  "Platforma",
+  "Tryb gry",
+  "Model płatności"
+)
+
+games_pca <- prcomp(
+  attribute_imp,
+  scale = TRUE
+)
+
+fviz_eig(
+  games_pca,
+  addlabels = TRUE,
+  ylim = c(0, 70),
+  barfill = "lightblue",
+  barcolor = "lightblue"
+) +
+  labs(
+    title = "",
+    x = "Składowa główna",
+    y = "Procent wyjaśnionej wariancji"
+  ) +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman")
+  )
+```
+
+\noindent\hspace*{1.5em}Na podstawie wyników zdecydowano się na dwuwymiarową analizę głównych składowych, gdyż wyjaśniała ona powyżej 75% wariancji wszystkich obserwacji i gwarantuje prostszą i bardziej przejrzystą wizualizację niż w przypadku wykresów 3D.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.cap="Analiza głównych składowych z uwzględnieniem zidentyfikowanych segmentów"}
+fviz_pca_biplot(
+  games_pca,
+  geom.ind = "point",
+  col.ind = att_imp_clust$cluster,
+  shape.ind = att_imp_clust$cluster,
+  habillage = att_imp_clust$cluster,
+  addEllipses = TRUE,
+  ellipse.level = 0.81,
+  repel = TRUE,
+  font.family = "Times New Roman",
+  col.var = "black"
+) +
+  labs(
+    title = "",
+    color = "Segmenty",
+    fill = "Segmenty",
+    shape = "Segmenty",
+    x = paste0(
+      "Wymiar 1 (",
+      round(summary(games_pca)$importance[2,1] * 100, 1),
+      "%)"
+    ),
+    y = paste0(
+      "Wymiar 2 (",
+      round(summary(games_pca)$importance[2,2] * 100, 1),
+      "%)"
+    )
+  ) +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman")
+  ) +
+guides(
+  color = guide_legend(order = 1),
+  shape = guide_legend(order = 1),
+  fill = "none",
+  linetype = "none" 
+)
+```
+
+\noindent\hspace*{1.5em}Analiza głównych składowych wskazuje na bardzo silny wpływ platformy na ocenę gry przez respondentów przydzielonych do segmentu nr 3. Z kolei grupa nr 1 przede wszystkim kierowała się gatunkiem oraz w mniejszym stopniu trybem. Odpowiadający w ankietach dla których najważniejszy był model płatności zostali natomiast podzieleni pomiędzy klastry nr 1 i 2. W celu pogłębionej analizy sprawdzono dodatkowo konkretne wartości ważności danych atrybutów gier pomiędzy segmentami.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE}
+colnames(srednie_klastry) <- c("Segment", "Gatunek gry", "Platforma",
+                               "Tryb gry", "Model płatności")
+
+kable(srednie_klastry,
+      format = "latex", booktabs = TRUE, longtable = TRUE,
+      caption = "Średnie ważności atrybutów w wydzielonych segmentach") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+\noindent\hspace*{1.5em}Wartości ważności atrybutów potwierdziły powyższą interpretację analizy głównych składowych. W szczególności wyróżniły się wysokie wpływy na ocenę gry gatunku dla segmentu nr 1 oraz platformy dla grupy nr 3.
+
+\vspace{1em}
+\noindent\hspace*{1.5em}W dalszej kolejności sprawdzono zróżnicowanie segmentów pod względem pytań z pierwszej sekcji ankiety dotyczących ogólnych informacji o respondencie.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.cap="Zróżnicowanie segmentów pod względem płci", fig.height=3}
+ankiety$klaster <- att_imp_clust$cluster
+
+ankiety %>%
+  count(klaster, Podaj.swoją.płeć) %>%
+  group_by(klaster) %>%
+  mutate(procent = n / sum(n)) %>%
+  ggplot(aes(x = factor(klaster), y = procent, fill = Podaj.swoją.płeć)) +
+  geom_col(position = "fill") +
+  labs(x = "Segment", y = "Udział", fill = "Płeć") +
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"))
+```
+
+\noindent\hspace*{1.5em}Na pierwszy rzut oka rzuciły się silne dominacje płci w dwóch skrajnych segmentach. W obu przypadkach dysproporcja wynosiła ok. 80% do 20% - dla pierwszej grupy na korzyść kobiet, natomiast dla trzeciej mężczyzn. Z kolei klaster nr 2 charakteryzowała względna równowaga.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.cap="Zróżnicowanie segmentów pod względem częstości grania", fig.height=3}
+ankiety$Jak.często.grasz.w.gry. <- factor(
+  ankiety$Jak.często.grasz.w.gry.,
+  levels = c(
+    "wcale",
+    "rzadziej",
+    "kilka razy w miesiącu",
+    "kilka razy w tygodniu",
+    "codziennie"
+  )
+)
+
+ankiety %>%
+  count(klaster, Jak.często.grasz.w.gry.) %>%
+  group_by(klaster) %>%
+  mutate(procent = n / sum(n)) %>%
+  ggplot(aes(x = factor(klaster), y = procent, fill = Jak.często.grasz.w.gry.)) +
+  geom_col(position = "fill") +
+  labs(x = "Segment", y = "Udział", fill = "Częstotliwość grania") +
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"))
+```
+
+\noindent\hspace*{1.5em}W kontekście decyzji biznesowych dotyczących produkcji gier szczególnie istotne okazało się pytanie odnoszące się do częstotliwości korzystania z tego typu produktów. Najważniejszym wnioskiem otrzymanym z powyższego wykresu była charakterystyka segmentu nr 1, gdyż aż ponad 75% respondentów zakwalifikowanych do tej grupy rzadko lub wcale nie korzysta z gier. Może to świadczyć o tym, że osoby te nie należą do potencjalnej grupy docelowej oraz ich odpowiedzi mogły zaburzyć wyniki analizy conjoint wykonanej dla wszystkich obserwacji. Z kolei grupy nr 2 oraz 3 charakteryzowały się względnie podobną regularnością graczy.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.height=8, fig.cap="Zróżnicowanie segmentów pod względem profilu gracza"}
+likert_cols <- c(
+  "Gram.w.gry.regularnie..co.najmniej.kilka.razy.w.tygodniu.",
+  "Preferuję.gry.multiplayer.zamiast.gry.solo",
+  "Lubię.rywalizację.z.innymi.graczami",
+  "Gram.głównie.dla.relaksu",
+  "Wydaję.pieniądze.na.gry.lub.dodatki.do.gier",
+  "Fabuła.gry.jest.dla.mnie.ważna",
+  "Grafika.gry.ma.dla.mnie.duże.znaczenie",
+  "Cena.gry.ma.dla.mnie.duże.znaczenie.przy.wyborze",
+  "Wolę.krótkie.sesje.gry.niż.długie.rozgrywki",
+  "Lubię.testować.nowe.gry.i.gatunki"
+)
+
+gracz_long <- ankiety %>%
+  select(klaster, all_of(likert_cols)) %>%
+  pivot_longer(-klaster, names_to = "Pytanie", values_to = "Odpowiedz")
+
+gracz_long <- gracz_long %>%
+  mutate(Pytanie = gsub("\\.", " ", Pytanie))
+
+gracz_long$Odpowiedz <- factor(
+  gracz_long$Odpowiedz,
+  levels = c(
+    "Zdecydowanie się nie zgadzam",
+    "Raczej się nie zgadzam",
+    "Nie wiem / Nie mam zdania",
+    "Raczej się zgadzam",
+    "Zdecydowanie się zgadzam"
+  )
+)
+
+ggplot(gracz_long, aes(x = factor(klaster), fill = Odpowiedz)) +
+  
+  geom_bar(position = "fill") +
+  
+  facet_wrap(~ Pytanie, ncol = 2) +
+  
+  labs(
+    x = "Segment",
+    y = "Udział odpowiedzi"
+  ) +
+  
+  theme_minimal() +
+  
+  guides(fill = guide_legend(nrow = 2)) +
+  
+  theme(
+    text = element_text(family = "Times New Roman"),
+    strip.text = element_text(size = 6),
+    legend.position = "bottom",
+    legend.title = element_blank(),
+    legend.key.size = unit(0.4, "cm"),
+    legend.text = element_text(size = 8),
+  )
+```
+
+\noindent\hspace*{1.5em}Analiza wykresów pokazała wyraźne różnice pomiędzy trzema segmentami graczy pod względem stylu grania, poziomu zaangażowania oraz motywacji do korzystania z gier. Segment nr 1 można było określić jako graczy casualowych, dla których gry stanowiły głównie formę lekkiej rozrywki i relaksu. Osoby z tej grupy grały nieregularnie, rzadko wydawały pieniądze na gry i dodatki oraz nie wykazywały dużego zainteresowania rywalizacją z innymi graczami. Jednocześnie większe znaczenie miały dla nich cena gry, oprawa graficzna oraz możliwość krótkiej i niezobowiązującej rozgrywki. Grupa nr 2 reprezentowała graczy aktywnych i bardziej wszechstronnych, którzy regularnie grali, byli otwarci na testowanie nowych gier i gatunków oraz zwracali uwagę zarówno na fabułę, jak i relaksacyjny aspekt grania. Natomiast segment nr 3 można było uznać za najbardziej zaangażowanych graczy, szczególnie w kontekście rywalizacji i rozgrywki multiplayer. Osoby z tej grupy najczęściej preferowały gry wieloosobowe oraz rywalizację z innymi graczami, a jednocześnie mniejsze znaczenie miały dla nich cena i grafika gry. Grupa ta charakteryzowała się bardziej „core’owym” podejściem do gamingu, skoncentrowanym przede wszystkim na doświadczeniu rozgrywki i współzawodnictwie. Dodatkowo ponad połowa osób do niej zakwalifikowanych przyznała się do wydawania pieniędzy na gry oraz dodatki. Ogólnie wyniki pokazały, że segmenty różniły się przede wszystkim regularnością grania, poziomem wydatków na gry, podejściem do rywalizacji oraz oczekiwaniami wobec doświadczenia gamingowego.
+
+\vspace{1em}
+\noindent\hspace*{1.5em}Z uwagi na informacje uzyskane za pomocą analizy segmentów pod kątem pytań pomocniczych zdecydowano się również na indywidualne sprawdzenie użyteczności cząstkowych klas atrybutów dla każdej z grup.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, results='hide'}
+segment_utilities <- list()
+
+for(s in unique(ankiety$segment)) {
+
+  segment_data <- tprefm_df[ankiety$segment == s, ]
+
+  util <- caUtilities(
+    segment_data,
+    tprof,
+    tlevn
+  )
+
+  segment_utilities[[paste0("Segment ", s)]] <- util
+}
+
+segment_utilities_df <- do.call(
+  rbind,
+  lapply(names(segment_utilities), function(seg) {
+    
+    data.frame(
+      
+      Segment = seg,
+      
+      Atrybut = c(
+        rep("Gatunek gry", 4),
+        rep("Platforma", 3),
+        rep("Tryb gry", 3),
+        rep("Model płatności", 3)
+      ),
+      
+      Poziom = c(
+        "FPS (strzelanka)",
+        "RPG (fabularna)",
+        "Strategiczna",
+        "Przygodowa",
+        
+        "Mobilna",
+        "Komputerowa (PC)",
+        "Konsolowa",
+        
+        "Solo",
+        "Multiplayer kooperacyjny",
+        "Multiplayer rywalizacyjny",
+        
+        "Jednorazowy zakup",
+        "Darmowa + mikropłatności",
+        "Jednorazowy zakup + dodatkowe płatne dodatki (DLC)"
+      ),
+      
+      Utility = as.numeric(
+        segment_utilities[[seg]][-1]
+      )
+    )
+  })
+)
+```
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.cap="Wykres użyteczności cząstkowych dla segmentu 1"}
+segment_utilities_df <- segment_utilities_df %>%
+  group_by(Atrybut) %>%
+  mutate(
+    Poziom = factor(Poziom, levels = unique(Poziom))
+  )
+
+plot_segment_utilities <- function(data, segment_name) {
+  
+  segment_plot_data <- data %>%
+    filter(Segment == segment_name)
+  
+  ggplot(
+    segment_plot_data,
+    aes(
+      x = Utility,
+      y = reorder(Poziom, Utility),
+      fill = Utility > 0
+    )
+  ) +
+    
+    geom_col(
+      show.legend = FALSE
+    ) +
+    
+    geom_text(
+      aes(
+        label = round(Utility, 2)
+      ),
+      
+      hjust = ifelse(
+        segment_plot_data$Utility > 0,
+        -0.2,
+        1.2
+      ),
+      
+      size = 3,
+      family = "Times New Roman"
+    ) +
+    
+    geom_vline(
+      xintercept = 0,
+      linewidth = 0.4
+    ) +
+    
+    facet_wrap(
+      ~ Atrybut,
+      scales = "free_y"
+    ) +
+    
+    scale_x_continuous(
+      expand = expansion(mult = c(0.6, 0.1))
+    ) +
+    
+    coord_cartesian(
+      clip = "off"
+    ) +
+    
+    labs(
+      title = "",
+      x = "Użyteczność cząstkowa",
+      y = ""
+    ) +
+    
+    theme_minimal() +
+    
+    theme(
+      text = element_text(
+        family = "Times New Roman"
+      ),
+      
+      strip.text = element_text(
+        face = "bold",
+        size = 11,
+        margin = margin(5, 5, 5, 5)
+      ),
+      
+      plot.title = element_text(
+        face = "bold",
+        hjust = 0.5,
+        margin = margin(b = 15)
+      ),
+      
+      panel.spacing = unit(1.5, "lines"),
+      
+      plot.margin = margin(
+        15,
+        50,
+        15,
+        15
+      )
+    )
+}
+
+plot_segment_utilities(
+  segment_utilities_df,
+  "Segment 1"
+)
+```
+
+\noindent\hspace*{1.5em}W przypadku segmentu zajmowanego przez graczy casualowych zaobserwowano silny wpływ gatunku na ocenę. Respondentów zdecydowanie zniechęcały strzelanki, natomiast pozytywnym odzewem charakteryzowały się gry fabularne oraz przygodowe. Z kolei pozostałe atrybuty miały relatywnie niski wpływ na decyzje konsumentów.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.cap="Wykres użyteczności cząstkowych dla segmentu 2"}
+plot_segment_utilities(
+  segment_utilities_df,
+  "Segment 2"
+)
+```
+
+\noindent\hspace*{1.5em}Segment nr 2 zidentyfikowany jako gracze aktywni i wszechstronni kierował się natomiast odwrotnie do pierwszej z badanych grup. Zaobserwowano minimalny wpływ gatunku na ocenę gry, a o wiele większe oddziaływanie pozostałych atrybutów. Jednorazowy koszt był względnie silnie aprobowany przez respondentów o ile nie trzeba było dopłacać za dodatki. Widoczna także była preferencja gier komputerowych oraz brak zainteresowania wersjami mobilnymi. Dodatkowo zauważono upodobanie do trybów multiplayer.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE, fig.cap="Wykres użyteczności cząstkowych dla segmentu 3"}
+plot_segment_utilities(
+  segment_utilities_df,
+  "Segment 3"
+)
+```
+
+\noindent\hspace*{1.5em}Segment 3, określany wcześniej jako „core’owi gracze”, wykazał paradoks polegający na deklarowaniu w pytaniach pomocniczych pasji do rywalizacji i trybu multiplayer, przy jednoczesnym wyborze gier RPG w trybie solo w modelu użyteczności cząstkowych. Wynika to z faktu, że dla tej grupy absolutnym priorytetem jest platforma PC (ważność aż 53,93%), której dominacja sprawia, że techniczne wymagania sprzętowe i niechęć do urządzeń mobilnych są dla nich istotniejsze niż sam tryb rozgrywki. Dodatkowo choć są to osoby najczęściej wydające pieniądze na gaming, ich wyraźna preferencja dla modelu jednorazowego zakupu potwierdza silne przywiązanie do tradycyjnych doświadczeń typu „premium” i odrzucenie systemów opartych na mikropłatnościach. Ponadto, negatywna ocena gatunku FPS na rzecz RPG sugeruje, że gracze ci wybierają bardziej rozbudowane tytuły, unikając profili, które w badaniu często łączyły nielubiane przez nich cechy, takie jak platforma mobilna czy dodatkowe opłaty. W efekcie Segment 3 reprezentuje grupę „ideowych graczy PC-towych”, u których tożsamość sprzętowa oraz rzetelny model biznesowy determinują wybory silniej niż deklarowana chęć współzawodnictwa (najmniejsza średnia ważność atrybutu tryb gry na poziomie 9,65%).
+
+# Symulacja wybranych profili gier
+
+\noindent\hspace*{1.5em}Na samym końcu badania zdecydowano się na symulację profili spoza ankiety. Zostały one wytypowane na podstawie otrzymanych wcześniej wyników. Pierwsza konfiguracja była odzwierciedleniem najlepszych klas atrybutów pod względem użyteczności cząstkowych dla wszystkich respondentów. Z kolei następne dwie dotyczyły preferencji wyznaczonych grup konsumentów odpowiednio dla segmentu nr 1 oraz nr 2. Jako, że upodobanie do specyfikacji gier osób z klastra trzeciego pokrywało się z profilem wytypowanym przez ogół, nie uwzględniono go w tej części pracy.
+
+\vspace{1em}
+\noindent\hspace*{1.5em}Wyniki symulacji obrazujące szacunkowy udział w preferencjach konsumentów otrzymane za pomocą metod BTL, Max Utility oraz Logit przedstawiono w tabeli poniżej.
+
+```{r, echo = FALSE, warning = FALSE, message = FALSE}
+symulacja <- function(g, p, t, m) {
+  
+  tsimp <- tprof
+  tsimp[1, "Gatunek_gry"]     <- g
+  tsimp[1, "Platforma"]       <- p
+  tsimp[1, "Tryb_gry"]        <- t
+  tsimp[1, "Model_platnosci"] <- m
+  
+  list(
+    BTL        = caBTL(sym = tsimp, y = tprefm, x = tprof)[1],
+    MaxUtility = caMaxUtility(sym = tsimp, y = tprefm, x = tprof)[1],
+    Logit      = caLogit(sym = tsimp, y = tprefm, x = tprof)[1]
+  )
+}
+
+lev_g <- c("FPS (strzelanka)", "RPG (fabularna)", "Strategiczna", "Przygodowa")
+lev_p <- c("Mobilna", "Komputerowa (PC)", "Konsolowa")
+lev_t <- c("Solo", "Multiplayer kooperacyjny", "Multiplayer rywalizacyjny")
+lev_m <- c("Jednorazowy zakup", "Darmowa + mikropłatności", "Jednorazowy zakup + dodatkowe płatne dodatki (DLC)")
+
+symulacje_input <- list(
+  c(2, 2, 1, 1),
+  c(2, 3, 1, 1),
+  c(3, 2, 2, 1)
+)
+
+wyniki_sym <- do.call(rbind, lapply(symulacje_input, function(s) {
+  w <- symulacja(s[1], s[2], s[3], s[4])
+  data.frame(
+    `Gatunek gry`     = lev_g[s[1]],
+    `Platforma`       = lev_p[s[2]],
+    `Tryb gry`        = lev_t[s[3]],
+    `Model płatności` = lev_m[s[4]],
+    `BTL (%)`         = round(as.numeric(w$BTL), 2),
+    `Max Utility (%)` = round(as.numeric(w$MaxUtility), 2),
+    `Logit (%)`       = round(as.numeric(w$Logit), 2),
+    check.names = FALSE,
+    stringsAsFactors = FALSE
+  )
+}))
+
+kable(wyniki_sym,
+      format = "latex", booktabs = TRUE, longtable = TRUE,
+      caption = "Wyniki symulacji wybranych profili gier") %>%
+  kable_styling(latex_options = c("striped", "hold_position"),
+                font_size = 8)
+```
+
+\noindent\hspace*{1.5em}Profil nr 1 (RPG, PC, Solo, jednorazowy zakup) wypadł najlepiej we wszystkich trzech metodach — BTL 7,76%, Max Utility 28%, Logit 12,84%. To konfiguracja najbliższa preferencjom respondentów, co jest spójne z wynikami analizy conjoint gdzie RPG, PC i jednorazowy zakup miały najwyższe użyteczności cząstkowe.
+
+\vspace{1em}
+\noindent\hspace*{1.5em}Profil nr 2 (RPG, Konsola, Solo, jednorazowy zakup) różnił się od pierwszego tylko platformą i jego wyniki były wyraźnie słabsze — szczególnie w przypadku metody Max Utility (spadek o 12 p.p.). Potwierdziło to silną preferencję dla gier komputerowych względem ich konsolowych odpowiedników, którą pokazała już analiza użyteczności cząstkowych.
+
+\vspace{1em}
+\noindent\hspace*{1.5em}Profil nr 3 (Strategiczna, PC, Multiplayer kooperacyjny, jednorazowy zakup) osiągnął niemal identyczny wynik metod BTL oraz Logit co profil nr 2, mimo zmiany gatunku i trybu. Sugeruje to że zmiana z RPG na Strategiczną oraz z Solo na Multiplayer kooperacyjny jest w oczach respondentów mniej więcej równoważna zmianie platformy z PC na konsolę — obie modyfikacje względem profilu 1 kosztują podobnie dużo.
+
+\vspace{1em}
+\noindent\hspace*{1.5em}Warto zaznaczyć że wartości BTL i Logit są relatywnie niskie dla wszystkich trzech profili, co wynika z faktu że udział jest liczony względem procentowych preferencji wszystkich 18 profili z badania, a nie tak jak w przypadku metody Max Utility każdy respondent wybiera tylko jedną konkretną specyfikację.

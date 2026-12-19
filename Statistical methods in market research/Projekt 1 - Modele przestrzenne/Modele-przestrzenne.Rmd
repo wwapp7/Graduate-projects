@@ -1,0 +1,772 @@
+---
+title: "Modele przestrzenne"
+author: "Wojciech Kantor, Wiktor Wójcik"
+date: "2026-04-09"
+output: 
+  pdf_document:
+    template: eisvogel
+    latex_engine: xelatex
+    toc: false
+mainfont: "Times New Roman"
+header-includes:
+  - \usepackage{polyglossia}
+  - \setdefaultlanguage{polish}
+  - \AtBeginDocument{\renewcommand{\tablename}{Tabela}}
+  - \AtBeginDocument{\renewcommand{\figurename}{Rysunek}}
+  - \usepackage{pdflscape}
+  - \usepackage{tcolorbox}
+  - \usepackage{float}
+  - \usepackage{tocloft}
+  - \renewcommand{\cftsecfont}{}             
+  - \renewcommand{\cftsecpagefont}{}         
+  - \renewcommand{\cftsubsecfont}{}          
+  - \renewcommand{\cftsubsecpagefont}{}      
+  - \setlength{\cftsubsecindent}{1.5em}     
+  - \setlength{\cftsubsubsecindent}{3em}    
+  - \renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+  - \renewcommand{\cftsubsecleader}{\cftdotfill{\cftdotsep}}
+  - \newlistof{myequations}{equ}{Spis wzorów}
+---
+
+```{r setup, include=FALSE}
+library(knitr)
+library(tinytex)
+set.seed(123)
+knitr::opts_chunk$set(echo = TRUE, warning = FALSE, message = FALSE)
+
+opts_chunk$set(
+  echo = TRUE,
+  comment = NA,
+  background = "#F8F8F8"
+)
+
+knit_hooks$set(output = function(x, options) {
+  x <- gsub("\\\\", "\\textbackslash{}", x)
+  x <- gsub("([%$&#_{}])", "\\\\\\1", x)
+  x <- gsub("ˆ", "\\^{}", x)
+  x <- gsub("~", "\\~{}", x)
+  paste0(
+    '\\begin{tcolorbox}[colback=gray!10,colframe=black,boxrule=0.5pt,arc=2mm,halign=center,width=\\linewidth]\n',
+    '\\centering\n',
+    x,
+    '\\end{tcolorbox}\n'
+  )
+})
+```
+
+```{=latex}
+\begin{titlepage}
+
+\centering
+
+\vspace{1cm}
+
+\includegraphics[width=0.5\textwidth]{img/logo_agh.png}
+
+\vspace{1cm}
+
+{\large AKADEMIA GÓRNICZO–HUTNICZA IM. STANISŁAWA STASZICA W KRAKOWIE}
+
+\vspace{0.5cm}
+
+{\large WYDZIAŁ ZARZĄDZANIA}
+
+\vspace{0.3cm}
+
+\vspace{0.5cm}
+
+{\LARGE \textbf{Modele przestrzenne}}
+
+\vspace{0.5cm}
+
+{\Large Metody analizy statystycznej w badaniach rynku}
+
+\vspace{0.7cm}
+
+\vfill
+
+\begin{flushleft}
+\Large Autorzy: \hfill Wojciech Kantor, Wiktor Wójcik \\[0.3cm]
+\Large Kierunek studiów: \hfill Informatyka i Ekonometria \\[0.3cm]
+\end{flushleft}
+
+\vfill
+
+{\textit{\large Kraków, 2026}}
+
+\end{titlepage}
+
+\clearpage
+\renewcommand{\contentsname}{Spis treści}
+\tableofcontents
+\clearpage
+```
+
+```{r, echo = FALSE}
+library(kableExtra)
+library(sf)
+library(osrm)
+library(dplyr)
+library(readxl)
+library(ggrepel)
+library(showtext)
+czcionka <- c("/Library/Fonts/Times New Roman.ttf",
+              "/System/Library/Fonts/Supplemental/Times New Roman.ttf")
+czcionka <- czcionka[file.exists(czcionka)]
+if (length(czcionka) > 0) {
+  font_add("Times New Roman", czcionka[1])
+}
+showtext_auto() 
+```
+# Wstęp
+
+Obecnie, w pracach mających na celu analizę rynku lub na przykład migracji wewnętrznych w danym kraju, stosuje się analizę przestrzenną i modele grawitacji. Toteż, oprócz uwzględniania w badaniach jedynie badanych cech przedstawicieli rynku lub branie pod uwagę jedynie numerycznych lub kategorycznych zmiennych w modelach, bada się również odległości pomiędzy obiektami (na przykład centroidami jednostek administracyjnych), a interesującymi w badaniu obiektami, takimi jak miejsca handlu lub centra usługowe. Wybór jednego z obiektów przez klientów, zależy od odległości, czasu dojazdu, a także atrakcyjności oferowanego asortymentu lub usług.  
+  
+  
+Kina od lat są miejscem spotkań, miejscem integracji, a przede wszystkim przeżywania emocji. Mimo ogromnego zamieszania w ostatnich latach, związanego z pandemią i wejściem na rynek platform streamingowych, kina dzięki hitom takim jak „Top Gun: Maverick”, „Barbie”, „Oppenheimer” lub „Deadpool i Wolverine” wciąż przyciągają tysiące widzów, skłonnych zapłacić nie tylko za bilety, ale również za główne źródło dochodu kin czyli przekąski. Mimo istnienia wielu niewielkich, kameralnych kin, głównym miejscem do przeżywania filmów, są duże kompleksy w miastach, posiadające w swoim asortymencie kilkanaście sal, projektory 3D, a nawet IMAX.  
+  
+  
+Celem opracowania jest próba odpowiedzi na pytanie, czy Kraków potrzebuje nowego kina, a jeśli tak, to w której dzielnicy byłej stolicy Polski. W badaniu uwzględniono istniejące kina (konkurencję), które opisane wskaźnikiem atrakcyjności, za który przyjęto ocenę na Google, liczbę sal, fakt czy kino znajduje się w galerii, czy oferuje format IMAX oraz ceny biletów normalnych. W analizie przestrzennej wykorzystano także odległości od dzielnic Krakowa do każdego z badanych kin oraz liczbę mieszkańców każdej z dzielnic. We właściwej analizie wykorzystano model Huffa.
+
+
+# Opis zmiennych
+
+```{r, echo = FALSE}
+kina <- read_excel("data/kina.xlsx", col_names = TRUE)
+```
+W badaniu uwzględnionych zostało pięć zmiennych opisujących każde z kin. Dokonując wyboru kierowano się chęcią jak najbliższego odzwierciedlenia stymulant wpływających na konsumentów, czyli osób uczęszczających na spektakle filmowe. Ostatecznie zbiór cech brany pod uwagę w pracy prezentuje się następująco:  
+  
+- *Ocena_Google* - zmienna numeryczna odpowiadająca za satysfakcję klientów poszczególnych kin pobrana z przeglądarki internetowej Google.  
+  
+- *Liczba_sal* - zdecydowano się na wybór liczby sal dostępnych pod projekcje filmowe, dla każdego z kin, zamiast powierzchni wyrażonej w metrach kwadratowych, gdyż to ona ma większy wpływ na potencjalny wybór konsumentów.  
+  
+- *Czy_galeria* - zmienna binarna odpowiadająca na pytanie - czy kino znajduje się w lub w bliskiej okolicy centrum handlowego (1 - tak, 0 - nie).  
+  
+- *IMAX* - cecha binarna reprezentująca kina posiadające sale projekcyjne z technologią IMAX (1 - tak, 0 - nie).  
+  
+- *Cena* - zmienna reprezentująca cenę biletu normalnego na seans filmowy.
+
+# Przekształcenia zmiennych
+
+```{r, echo = FALSE}
+kina_surowe <- kina
+kina$Ocena_Google <- (kina$Ocena_Google-min(kina$Ocena_Google)) / (max(kina$Ocena_Google)-min(kina$Ocena_Google)) * 9 +1
+kina$Liczba_sal <- (kina$Liczba_sal-min(kina$Liczba_sal)) / (max(kina$Liczba_sal)-min(kina$Liczba_sal)) * 9 +1
+kina$Cena <- (max(kina$Cena)-kina$Cena) / (max(kina$Cena)-min(kina$Cena)) * 9 +1
+kina$Czy_galeria <- kina$Czy_galeria * 9 + 1
+kina$IMAX <- kina$IMAX * 9 + 1
+```
+
+Dla wszystkich zmiennych numerycznych, tj. *Ocena_Google*, *Liczba_sal* i *Cena*, zdecydowano się na normalizację ich rekordów do skali ocen od 1 do 10. W tym celu zastosowano standardowy wzór min-max z odpowiednim pomnożeniem oraz przesunięciem wartości.
+
+\begin{equation}
+value_{i,j}' = \left( \frac{value_{i,j} - \min(value_i)}{\max(value_i) - \min(value_i)} \right) \cdot 9 + 1
+\end{equation}
+\addcontentsline{equ}{myequations}{Normalizacja min-max stymulant}
+gdzie:  
+  
+$value_{i,j}'$ - wartość *i*-tej zmiennej dla *j*-tego kina po przekształceniu,  
+  
+$value_{i,j}$ - wartość *i*-tej zmiennej dla *j*-tego kina przed przekształceniem.  
+  
+
+Wyjątkiem dla tego wzoru była zmienna *Cena*, gdyż jako jedyna z uwzględnionych w badaniu była destymulantą, czyli im wyższa jej oryginalna wartość tym atrakcyjność danego kina dla potencjalnego konsumenta spada. Ze względu na to cecha ta została przekształcona za pomocą lekko zmodyfikowanego wzoru.
+
+\begin{equation}
+value_{i,j}' = \left( \frac{\max(value_i) - value_{i,j}}{\max(value_i) - \min(value_i)} \right) \cdot 9 + 1
+\end{equation}
+\addcontentsline{equ}{myequations}{Normalizacja min-max destymulant}
+gdzie:  
+  
+$value_{i,j}'$ - wartość *i*-tej zmiennej dla *j*-tego kina po przekształceniu,  
+  
+$value_{i,j}$ - wartość *i*-tej zmiennej dla *j*-tego kina przed przekształceniem.  
+  
+
+Interpretacja otrzymanych w ten sposób nowych rekordów w obrębie wybranej zmiennej jest następująca - 1 to kino najgorsze w zakresie danej stymulanty, natomiast 10 to najlepsze.  
+  
+W przypadku zmiennych binarnych, czyli *Czy_galeria* oraz *IMAX*, wartości również muszą zostać dostosowane, gdyż w późniejszych krokach badania na cechy nałożone zostaną wagi, które byłyby zaburzone dla rekordów ze zbioru {0, 1}. W tym celu zastosowane zostanie przekształcenie dane poniższym wzorem.
+
+\begin{equation}
+value_{i,j}' = value_{i,j} \cdot 9 + 1
+\end{equation}
+\addcontentsline{equ}{myequations}{Normalizacja zmiennych binarnych}
+gdzie:  
+  
+$value_{i,j}'$ - wartość *i*-tej zmiennej dla *j*-tego kina po przekształceniu,  
+  
+$value_{i,j}$ - wartość *i*-tej zmiennej dla *j*-tego kina przed przekształceniem.  
+  
+
+# Zakres rynku
+
+Badanie przeprowadzono na przykładzie miasta Kraków. Jako podstawowe jednostki przestrzenne reprezentujące rozmieszczenie potencjalnych klientów wykorzystano jego dzielnice. W tym samym celu pobrano również [*liczbę ich mieszkańców wg. stanu na 31 grudnia 2024 r. z Biuletynu Informacji Publicznej*](https://www.bip.krakow.pl/?dok_id=212104).
+
+```{r, echo = FALSE}
+ludnosc <- c(
+  "Stare Miasto" = 27157,
+  "Grzegórzki"= 29490,
+  "Prądnik Czerwony" = 44780,
+  "Prądnik Biały" = 73104,
+  "Krowodrza" = 28799,
+  "Bronowice" = 24446,
+  "Zwierzyniec" = 20187,
+  "Dębniki" = 65397,
+  "Łagiewniki-Borek Fałęcki" = 15206,
+  "Swoszowice" = 29047,
+  "Podgórze Duchackie" = 53651,
+  "Bieżanów-Prokocim" = 62468,
+  "Podgórze" = 41220,
+  "Czyżyny" = 34023,
+  "Mistrzejowice" = 50125,
+  "Bieńczyce" = 36383,
+  "Wzgórza Krzesławickie" = 19906,
+  "Nowa Huta" = 45869
+)
+
+ludnosc_df <- data.frame(
+  Dzielnica = names(ludnosc),
+  Ludność = as.numeric(ludnosc)
+)
+
+kable(ludnosc_df, caption = "Liczba ludności w dzielnicach Krakowa") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Oprócz liczby mieszkańców dla każdej dzielnicy pobrano również szerokości i długości geograficzne ich centrów z [*portalu internetowego GitHub*](https://raw.githubusercontent.com/andilabs/krakow-dzielnice-geojson/master/krakow-dzielnice.geojson), gdyż były one potrzebne jako punkty startowe do obliczeń odległości. W przypadku dzielnicy Nowa Huta zdecydowano się jednak na podmianę ich wartości ze względu na lepszą reprezentowalność.
+
+```{r wykres_dzielnic, fig.cap="Położenie centrów dzielnic w Krakowie", echo = FALSE}
+sf_use_s2(FALSE) 
+dzielnice <- st_read("https://raw.githubusercontent.com/andilabs/krakow-dzielnice-geojson/master/krakow-dzielnice.geojson", quiet = TRUE)
+dzielnice$krotka_nazwa <- gsub("Dzielnica [IVXLCDM]+ ", "", dzielnice$name)
+suppressWarnings(srodki <- st_point_on_surface(dzielnice))
+
+wyniki <- data.frame(Dzielnica = dzielnice$krotka_nazwa, Lon = st_coordinates(srodki)[,1], Lat = st_coordinates(srodki)[,2])
+wyniki$Dzielnica[wyniki$Dzielnica == "Biezanow-Prokocim"] <- "Bieżanów-Prokocim"
+wyniki$Dzielnica[wyniki$Dzielnica == "Wzgórza Krzeszławickie"] <- "Wzgórza Krzesławickie"
+wyniki$Lon[wyniki$Dzielnica == "Nowa Huta"] <- 20.037226196207957
+wyniki$Lat[wyniki$Dzielnica == "Nowa Huta"] <- 50.07307039965727
+
+
+ggplot() +
+  geom_sf(data = dzielnice, fill = "white", color = "black") +
+  geom_sf(data = srodki, shape = 16, color = "red", size = 3) +
+  geom_text_repel(
+    data = as.data.frame(st_coordinates(srodki)) %>%
+      mutate(nazwa = wyniki$Dzielnica),
+    aes(X, Y, label = nazwa),
+    size = 3,
+    max.overlaps = 20
+  ) +
+  labs(
+    x = "Długość geograficzna",
+    y = "Szerokość geograficzna"
+  ) +
+  theme(text = element_text(family = "Times New Roman"))
+
+wyniki$Ludnosc <- ludnosc[wyniki$Dzielnica]
+```
+```{=latex}
+\clearpage
+```
+# Charakterystyka konkurencji
+
+Jako konkurencję zdecydowano się na wybór dziewięciu kin na terenie miasta Krakowa. Wyselekcjonowane kina wraz z wartościami ich zmiennych po przekształceniu przedstawiono w tabeli poniżej.
+
+```{r, echo=FALSE}
+kina_df <- data.frame(
+  Nazwa = kina$Nazwa,
+  Ocena_Google = as.numeric(kina$Ocena_Google),
+  Liczba_sal = as.numeric(kina$Liczba_sal),
+  Czy_galeria = as.numeric(kina$Czy_galeria),
+  IMAX = as.numeric(kina$IMAX),
+  Cena = as.numeric(kina$Cena)
+)
+
+kable(kina_df, caption = "Konkurencja w postaci kin na terenie miasta Krakowa") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Dodatkowo w celu reprezentacji przestrzennej dla każdego kina pobrana została jego szerokość oraz długość geograficzna z serwisu [*Google Maps*](https://www.google.com/maps). Ich położenie widoczne jest na wykresie poniżej.
+
+```{r wykres_kin, fig.cap="Położenie kin w Krakowie", echo = FALSE}
+kina_sf <- st_as_sf(kina, coords = c("Lon", "Lat"), crs = 4326)
+
+ggplot() +
+  geom_sf(data = dzielnice, fill = "white", color = "black") +
+  geom_sf(data = kina_sf, shape = 16, color = "red", size = 3) +
+  geom_text_repel(
+    data = kina_sf,
+    aes(geometry = geometry, label = Nazwa),
+    stat = "sf_coordinates",
+    size = 3,
+    max.overlaps = 20
+  ) +
+  labs(x = "Długość geograficzna", y = "Szerokość geograficzna") +
+  theme(text = element_text(family = "Times New Roman"))
+```
+
+# Macierze czasów
+
+Następnym krokiem w badaniu było obliczenie macierzy czasów dojazdu samochodem (w minutach) dla każdego kina i centrum dzielnicy.
+
+```{r, echo=FALSE}
+dzielnice_mapa <- st_as_sf(wyniki,coords=c("Lon","Lat"), crs = 4326)
+kina_mapa <- st_as_sf(kina,coords=c("Lon","Lat"), crs = 4326)
+options(osrm.server = "https://router.project-osrm.org/")
+options(osrm.profile = "car")
+if (file.exists("data/czasy_kina.csv")) {
+  macierz_czasow <- as.matrix(read.csv("data/czasy_kina.csv", row.names = 1,
+                                       check.names = FALSE, fileEncoding = "UTF-8"))
+} else {
+  res <- osrmTable(
+    src = dzielnice_mapa,
+    dst = kina_mapa
+  )
+  macierz_czasow <- res$durations
+  rownames(macierz_czasow) <- wyniki$Dzielnica
+  colnames(macierz_czasow) <- kina$Nazwa
+  write.csv(macierz_czasow, "data/czasy_kina.csv", fileEncoding = "UTF-8")
+}
+
+macierz_czasow %>%
+  kable("latex", booktabs = TRUE, longtable = TRUE,
+        caption = "Macierz czasów dla konkurencyjnych kin i centrów dzielnic") %>%
+  kable_styling(
+  latex_options = "striped",
+  font_size = 4
+)
+```
+
+Na podstawie powyższej tabeli sprawdzone zostały minimalne czasy dojazdu do najbliższego konkurencyjnego kina, zarówno należącego do dużej sieci jak i kameralnego, z każdego centrum i wybrano 4 lokalizacje z najdalszym dostępem do seansów filmowych. Miało to na celu wyznaczenie potencjalnej lokalizacji nowego kina w mieście Krakowie.
+
+```{r, echo=FALSE}
+kina$Kompleks <- c(1,1,1,1,0,0,0,0,0)
+
+duze_kina <- kina$Nazwa[kina$Kompleks == 1]
+male_kina <- kina$Nazwa[kina$Kompleks == 0]
+macierz_duze <- macierz_czasow[, duze_kina]
+macierz_male <- macierz_czasow[, male_kina]
+wyniki$min_czas_duze <- apply(macierz_duze, 1, min)
+wyniki$min_czas_male <- apply(macierz_male, 1, min)
+wyniki_sorted <- wyniki %>%
+  arrange(min_czas_duze)
+
+top_duze <- wyniki %>%
+  arrange(desc(min_czas_duze)) %>%
+  slice(1:4)
+top_male <- wyniki %>%
+  arrange(desc(min_czas_male)) %>%
+  slice(1:4)
+colnames(top_duze) <- c("Dzielnica", "Długość", "Szerokość", "Ludność", "Czas do dużego kina", "Czas do małego kina")
+
+colnames(top_male) <- c("Dzielnica", "Długość", "Szerokość", "Ludność", "Czas do dużego kina", "Czas do małego kina")
+
+kable(top_duze, caption = "Dzielnice z najdalszym dojazdem do najbliższego dużego kina")  %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+kable(top_male, caption = "Dzielnice z najdalszym dojazdem do najbliższego małego kina")  %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Na tej podstawie zdecydowano się na zbadanie ośmiu potencjalnych lokalizacji nowego kina na Wzgórzach Krzesławickich, w Bronowicach, w Nowej Hucie oraz w dzielnicy Bieżanów-Prokocim, w każdej z nich w wariancie kompleksu kinowego oraz kina kameralnego. Przedstawione one zostały na wykresie poniżej.
+
+```{r wykres_nowe_kina, fig.cap="Potencjalne położenie nowych kin w Krakowie", echo=FALSE}
+nowe_kina <- data.frame(
+  Nazwa = c("Wzgórza_Kompleks", 
+            "Wzgórza_Kameralne",
+            "Bronowice_Kompleks", 
+            "Bronowice_Kameralne", 
+            "Nowa_Huta_Kompleks", 
+            "Nowa_Huta_Kameralne",
+            "Bieżanów-Prokocim_Kompleks",
+            "Bieżanów-Prokocim_Kameralne"
+            ),
+  Lat = c(50.105232855284044, 50.08781496349771, 50.09255829734897, 50.07907516186173, 
+          50.07717695372339, 50.07071762651475, 50.01436741981552, 50.01146457579173),
+  Lon = c(20.07540834429891, 20.04131139562289, 19.898023162651075, 19.879192540995763, 
+          20.017186028860507, 20.0347928923407, 19.99560397157104, 20.008762980265026),
+  Ocena_Google = c(9.4, 9.4, 8.8, 9.2, 9.0, 9.2, 8.6, 8.8), 
+  Liczba_sal = c(20, 5, 10, 3, 10, 7, 10, 4),
+  Czy_galeria = c(1, 0, 1, 0, 0, 0, 0, 0), 
+  IMAX = c(1, 0, 0, 0, 0, 0, 0, 0),
+  Cena = c(35, 27, 35, 29, 32, 29, 35, 22)
+)
+
+nowe_kina$Kompleks <- c(1,0,1,0,1,0,1,0)
+nowe_kina$Ocena_Google <- (nowe_kina$Ocena_Google-min(kina_surowe$Ocena_Google)) / (max(kina_surowe$Ocena_Google)-min(kina_surowe$Ocena_Google)) * 9 +1
+nowe_kina$Liczba_sal <- (nowe_kina$Liczba_sal-min(kina_surowe$Liczba_sal)) / (max(kina_surowe$Liczba_sal)-min(kina_surowe$Liczba_sal)) * 9 +1
+nowe_kina$Cena <- (max(kina_surowe$Cena)-nowe_kina$Cena) / (max(kina_surowe$Cena)-min(kina_surowe$Cena)) * 9 +1
+nowe_kina$Czy_galeria <- nowe_kina$Czy_galeria * 9 + 1
+nowe_kina$IMAX <- nowe_kina$IMAX * 9 + 1
+
+nowe_kina_sf <- st_as_sf(nowe_kina, coords = c("Lon", "Lat"), crs = 4326)
+
+ggplot() +
+  geom_sf(data = dzielnice, fill = "white", color = "black") +
+  geom_sf(data = nowe_kina_sf, shape = 16, color = "red", size = 3) +
+  geom_text_repel(
+    data = nowe_kina_sf,
+    aes(geometry = geometry, label = Nazwa),
+    stat = "sf_coordinates",
+    size = 3,
+    max.overlaps = 20
+  ) +
+  labs(x = "Długość geograficzna", y = "Szerokość geograficzna") +
+  theme(text = element_text(family = "Times New Roman"))
+```
+
+Zmienne opisujące potencjalne kina przekształcono tymi samymi wzorami, przy czym wartości minimalne i maksymalne wyznaczono na podstawie kin konkurencyjnych. Dzięki temu współczynniki atrakcyjności obu grup kin są porównywalne.
+
+```{r, echo=FALSE}
+nowe_kina_df <- data.frame(
+  Nazwa = nowe_kina$Nazwa,
+  Ocena_Google = as.numeric(nowe_kina$Ocena_Google),
+  Liczba_sal = as.numeric(nowe_kina$Liczba_sal),
+  Czy_galeria = as.numeric(nowe_kina$Czy_galeria),
+  IMAX = as.numeric(nowe_kina$IMAX),
+  Cena = as.numeric(nowe_kina$Cena)
+)
+
+kable(nowe_kina_df, caption = "Potencjalne nowe kina na terenie miasta Krakowa") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+# Współczynniki atrakcyjności
+
+Na początku dla każdego konkurencyjnego oraz potencjalnego kina obliczono wskaźniki atrakcyjności. W tym celu ustalone zostały wagi dla każdej ze zmiennych.
+
+```{r, echo=FALSE}
+wagi <- c(
+  "Ocena_Google" = 0.25,
+  "Liczba_sal"= 0.25,
+  "Czy_galeria" = 0.1,
+  "IMAX" = 0.05,
+  "Cena" = 0.35
+)
+
+wagi_df <- data.frame(
+  Zmienna = names(wagi),
+  Waga = as.numeric(wagi)
+)
+
+kable(wagi_df, caption = "Wagi ustalone dla zmiennych") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Następnie na podstawie powyższych współczynników obliczono wcześniej wspomniane wskaźniki atrakcyjności.
+
+\begin{equation}
+S_{j} = \sum_{i=1}^{n}{weight_i \cdot value_{i,j}}
+\end{equation}
+\addcontentsline{equ}{myequations}{Współczynnik atrakcyjności}
+gdzie:  
+  
+$S_j$ - współczynnik atrakcyjności kina *j*,  
+  
+$weight_i$ - waga *i*-tej zmiennej,  
+  
+$value_{i,j}$ - wartość *i*-tej zmiennej dla *j*-tego kina.  
+  
+
+```{r, echo=FALSE}
+kina$Sj <-(
+  0.25 * kina$Ocena_Google +
+  0.35 * kina$Cena +
+  0.1 * kina$Czy_galeria +
+  0.05 * kina$IMAX +
+  0.25 * kina$Liczba_sal
+)
+
+nowe_kina$Sj <- (
+  0.25 * nowe_kina$Ocena_Google +
+    0.35 * nowe_kina$Cena +
+    0.1 * nowe_kina$Czy_galeria +
+    0.05 * nowe_kina$IMAX +
+    0.25 * nowe_kina$Liczba_sal
+)
+
+kina_sj <- data.frame(Nazwa = kina$Nazwa, "Współczynnik atrakcyjności" = kina$Sj)
+colnames(kina_sj) <- c("Nazwa", "Współczynnik atrakcyjności")
+
+kina_sj <- kina_sj %>%
+  arrange(desc(`Współczynnik atrakcyjności`))
+
+nowe_kina_sj <- data.frame(Nazwa = nowe_kina$Nazwa, "Współczynnik atrakcyjności" = nowe_kina$Sj)
+colnames(nowe_kina_sj) <- c("Nazwa", "Współczynnik atrakcyjności")
+nowe_kina_sj <- nowe_kina_sj %>%
+  arrange(desc(`Współczynnik atrakcyjności`))
+
+kable(kina_sj, caption = "Współczynniki atrakcyjności obliczone dla konkurencyjnych kin") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+
+kable(nowe_kina_sj, caption = "Współczynniki atrakcyjności obliczone dla potencjalnych kin") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+# Model Huffa
+
+W celu stworzenia modeli Huffa wybrane zostały wartości potrzebnych parametrów.  
+  
+- Współczynnik siły wpływu odległości $\lambda = 2$
+
+Wartość ta jest często stosowana w literaturze dotyczącej modeli grawitacyjnych oraz modelu Huffa, ponieważ oznacza kwadratowy spadek atrakcyjności wraz z odległością,  
+  
+- Współczynnik penetracji $f = 0.1$   
+
+Na podstawie [*raportu o segmentacji widzów kina z czerwca 2024 r. przygotowanego przez Polski Instytut Sztuki Filmowej*](https://pisf.pl/wp-content/uploads/2024/06/PISF_Segmentacja-Q6_part1p-kontakt-z-kultura.pdf) ok. 28% Polaków 1-3 razy w miesiącu wybiera się do kina na film. Jednak ze względu na zawężenie grupy odbiorców do dzielnic miasta Krakowa oraz dynamiczny wzrost popularności serwisów streamingowych zdecydowano się na zmniejszoną wartość współczynnika penetracji.
+
+```{r, echo=FALSE}
+lambda <- 2
+wsp_penetracji <- 0.1 
+```
+
+```{r, echo=FALSE}
+wyniki_udzialow <- data.frame(
+  Dzielnica = wyniki$Dzielnica,
+  Populacja = wyniki$Ludnosc
+)
+podsumowanie_biznesowe <- data.frame(
+  Scenariusz = character(),
+  Szacowani_Klienci = numeric(),
+  stringsAsFactors = FALSE
+)
+czasy_lista <- list()
+
+if (file.exists("data/czasy_nowe_kina.csv")) {
+  czasy_nowe_kina <- as.matrix(read.csv("data/czasy_nowe_kina.csv", row.names = 1,
+                                        check.names = FALSE, fileEncoding = "UTF-8"))
+} else {
+  res_new <- osrmTable(
+    src = dzielnice_mapa,
+    dst = st_as_sf(nowe_kina, coords = c("Lon","Lat"), crs = 4326)
+  )
+  czasy_nowe_kina <- res_new$durations
+  rownames(czasy_nowe_kina) <- wyniki$Dzielnica
+  colnames(czasy_nowe_kina) <- nowe_kina$Nazwa
+  write.csv(czasy_nowe_kina, "data/czasy_nowe_kina.csv", fileEncoding = "UTF-8")
+}
+
+for(i in 1:nrow(nowe_kina)){
+  
+  nowe <- nowe_kina[i, ]
+  
+  nowe_czasy <- cbind(macierz_czasow, czasy_nowe_kina[, nowe$Nazwa])
+  czasy_lista[[nowe$Nazwa]] <- nowe_czasy
+  
+  S_j_nowe <- c(kina$Sj, nowe$Sj) 
+  
+  liczniki <- matrix(0, nrow = nrow(nowe_czasy), ncol = ncol(nowe_czasy))
+  
+  for (r in 1:nrow(nowe_czasy)) {
+    for (c in 1:ncol(nowe_czasy)) {
+      liczniki[r,c] <- S_j_nowe[c] / (nowe_czasy[r,c]^lambda)
+    }
+  }
+  
+  P <- liczniki / rowSums(liczniki)
+  prawd_nowe <- P[, ncol(P)]
+  
+  wyniki_udzialow[[nowe$Nazwa]] <- round(prawd_nowe * 100, 1)
+  
+  klienci <- prawd_nowe * (wyniki$Ludnosc * wsp_penetracji)
+  
+  podsumowanie_biznesowe <- rbind(
+    podsumowanie_biznesowe,
+    data.frame(
+      Scenariusz = nowe$Nazwa,
+      Szacowani_Klienci = round(sum(klienci, na.rm = TRUE))
+    )
+  )
+}
+```
+
+Po obliczeniu wskaźników atrakcyjności stworzone zostały modele Huffa dla każdego z nowych potencjalnych kin. Proces ten był iteracyjny. Na każdym etapie przeprowadzono te same kroki.  
+  
+1. Kalkulacja macierzy czasów z uwzględnieniem jednego z nowych potencjalnych kin.  
+  
+2. Obliczenie licznika modelu Huffa.
+
+\begin{equation}
+A_{i,j} = \frac{S_j}{T_{i,j}^\lambda}
+\end{equation}
+\addcontentsline{equ}{myequations}{Licznik modelu Huffa}
+gdzie:  
+
+$A_{i,j}$ - licznik modelu Huffa,  
+  
+$S_j$ - współczynnik atrakcyjności kina *j*,  
+  
+$T_{i,j}$ - czas dojazdu z dzielnicy *i* do kina *j*,  
+  
+$\lambda$ - eksponent odległości.  
+  
+3. Wyznaczenie prawdopodobieństwa wyboru każdego kina przez mieszkańców każdej z dzielnic.  
+  
+\begin{equation}
+P_{i,j} = \frac{A_{i,j}}{\sum_{k=1}^{n}{A_{i,k}}}
+\end{equation}
+\addcontentsline{equ}{myequations}{Prawdopodobieństwa modelu Huffa}
+gdzie:  
+  
+$P_{i,j}$ - prawdopodobieństwo wyboru *j*-tego kina przez mieszkańców dzielnicy *i*,  
+
+$A_{i,j}$ - licznik modelu Huffa,  
+  
+$n$ - liczba kin w modelu Huffa,  
+  
+$\sum_{k=1}^{n}{A_{i,k}}$ - suma liczników modelu Huffa dla wszystkich kin.  
+  
+4. Oszacowanie potencjalnej liczby klientów z każdej dzielnicy.  
+  
+\begin{equation}
+N_{i,j} = P_{i,j} \cdot \left(C_i \cdot f \right) 
+\end{equation}
+\addcontentsline{equ}{myequations}{Potencjalna liczba klientów z każdej dzielnicy}
+gdzie:  
+  
+$N_{i,j}$ - liczba potencjalnych klientów *j*-tego kina z *i*-tej dzielnicy,  
+  
+$P_{i,j}$ - prawdopodobieństwo wyboru *j*-tego kina przez mieszkańców dzielnicy *i*,  
+  
+$C_i$ - liczba mieszkańców *i*-tej dzielnicy,  
+  
+$f$ - współczynnik penetracji.  
+  
+5. Sumowanie klientów ze wszystkich dzielnic dla każdego kina.  
+  
+\begin{equation}
+N_{j} = \sum_{i=1}^m{N_{i,j}} 
+\end{equation}
+\addcontentsline{equ}{myequations}{Suma potencjalnych klientów nowego kina}
+gdzie:  
+  
+$N_j$ - suma potencjalnych klientów ze wszystkich dzielnic dla *j*-tego kina,  
+  
+$m$ - liczba dzielnic miasta Krakowa,  
+  
+$N_{i,j}$ - liczba potencjalnych klientów *j*-tego kina z *i*-tej dzielnicy.  
+
+# Wyniki udziałów
+
+Na podstawie modeli Huffa obliczono potencjalne udziały w poszczególnych dzielnicach dla każdej rozważanej lokalizacji nowego kina.
+
+```{r, echo=FALSE}
+wyniki_udzialow %>%
+kable("latex", booktabs = TRUE, longtable = TRUE, caption = "Wyniki udziału w poszczególnych dzielnicach dla każdej rozważanej lokalizacji nowego kina") %>%
+  kable_styling(
+  latex_options = "striped",
+  font_size = 4)
+```
+
+# Szacowane liczby klientów
+
+Dodatkowo oszacowano liczbę potencjalnych klientów dla każdej rozważanej lokalizacji nowego kina.
+
+```{r, echo=FALSE}
+podsumowanie_biznesowe <- podsumowanie_biznesowe %>%
+  arrange(desc(Szacowani_Klienci))
+
+kable(podsumowanie_biznesowe, caption = "Liczba potencjalnych klientów dla każdej rozważanej lokalizacji nowego kina") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Zgodnie z przewidywaniami kina na północnym wschodzie miasta Krakowa cechują się największą liczbą potencjalnych klientów. Spowodowane jest to ewidentnym brakiem konkurencji na terenie Nowej Huty i Wzgórz Krzesławickich. Najwięcej potencjalnych klientów przyciągnęłoby kameralne kino na Wzgórzach Krzesławickich, a niewiele mniej kameralne kino w Nowej Hucie. W obu lokalizacjach warianty kameralne wypadły lepiej od kompleksów kinowych, głównie ze względu na niższą cenę biletu, której przypisano największą wagę. Wynik dla Wzgórz Krzesławickich jest w szczególności ciekawy, gdyż w czasie powstawania tego opracowania trwały na ich terenach prace budowlane związane z nowym centrum handlowym, a co za tym idzie potencjalnym nowym kinem.
+
+# Symulacja Monte-Carlo
+
+W celu zwiększenia odporności badania na dobór współczynników siły wpływu odległości oraz penetracji zdecydowano się na 1000 symulacji metodą Monte Carlo z losowaniem ich wartości z rozkładów jednostajnych, odpowiednio z zakresów - [1,5 - 2,5] i [0,05 - 0,2].
+
+```{r, echo=FALSE}
+symulacje <- 1000
+
+
+wyniki_MC <- data.frame(
+  Scenariusz = character(),
+  Klienci = numeric()
+)
+
+for(sim in 1:symulacje){
+  
+  lambda_mc <- runif(1, 1.5, 2.5)
+  penetracja_mc <- runif(1, 0.05, 0.2)
+  
+  for(i in 1:nrow(nowe_kina)){
+    
+    nowe <- nowe_kina[i, ]
+
+    Sj_mc <- nowe$Sj
+    
+    nowe_czasy <- czasy_lista[[nowe$Nazwa]]
+    
+    S_j_nowe <- c(kina$Sj, Sj_mc)
+    
+    liczniki <- matrix(0, nrow = nrow(nowe_czasy), ncol = ncol(nowe_czasy))
+    
+    for (r in 1:nrow(nowe_czasy)) {
+      for (c in 1:ncol(nowe_czasy)) {
+        liczniki[r,c] <- S_j_nowe[c] / (nowe_czasy[r,c]^lambda_mc)
+      }
+    }
+    
+    P <- liczniki / rowSums(liczniki)
+    prawd_nowe <- P[, ncol(P)]
+    
+    klienci <- prawd_nowe * (wyniki$Ludnosc * penetracja_mc)
+    
+    wyniki_MC <- rbind(
+      wyniki_MC,
+      data.frame(
+        Scenariusz = nowe$Nazwa,
+        Klienci = sum(klienci, na.rm = TRUE)
+      )
+    )
+  }
+}
+
+srednie <- aggregate(Klienci ~ Scenariusz, wyniki_MC, mean)
+odchylenia <- aggregate(Klienci ~ Scenariusz, wyniki_MC, sd)
+
+wyniki_podsumowanie <- merge(
+  srednie,
+  odchylenia,
+  by = "Scenariusz"
+)
+
+wyniki_podsumowanie$wsp <- wyniki_podsumowanie$Klienci.y / wyniki_podsumowanie$Klienci.x
+
+colnames(wyniki_podsumowanie) <- c(
+  "Nazwa nowego kina",
+  "Średnia liczba klientów",
+  "Odchylenie standardowe",
+  "Współczynnik zmienności"
+)
+
+wyniki_podsumowanie <- wyniki_podsumowanie %>%
+  arrange(desc(`Średnia liczba klientów`))
+
+
+wyniki_podsumowanie %>%
+  kable(
+    "latex",
+    booktabs = TRUE,
+    longtable = TRUE,
+    caption = "Statystyki opisowe liczby potencjalnych klientów dla każdej lokalizacji kina na podstawie symulacji Monte Carlo"
+  ) %>%
+  kable_styling(latex_options = "striped", font_size = 7)
+```
+
+Po zastosowaniu tysiącu symulacji wartości parametrów opisujących charakterystykę rynku docelowego, ponownie najlepszymi potencjalnymi lokalizacjami okazały się Wzgórza Krzesławickie oraz Nowa Huta w wariancie kina kameralnego. Warto również dodać, że specyfikacja lokalu ma wyraźny wpływ na wyniki, gdyż kompleks kinowy na Wzgórzach Krzesławickich przyciągnąłby znacznie mniej klientów niż kino kameralne w tej samej dzielnicy.  
+  
+W przypadku wartości odchyleń standardowych widoczny jest trend, który wraz ze wzrostem średniej liczby potencjalnych klientów zwiększa również jej wahania. Jednak relacja ta jest proporcjonalna, gdyż dla każdego z kin współczynnik zmienności wynosi ok. 0,35.
+
+```{=latex}
+\clearpage
+\listoftables
+\clearpage
+
+\listoffigures
+\clearpage
+
+\listofmyequations
+\clearpage
+```
