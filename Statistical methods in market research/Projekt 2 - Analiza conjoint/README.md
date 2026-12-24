@@ -1,11 +1,8 @@
 # Project 2: Conjoint analysis of video game preferences
 
+[View the full PDF report](Analiza-preferencji-specyfikacji-gier.pdf)
+
 A conjoint analysis in R Markdown based on an own survey. Respondents rated 18 video game profiles built from four attributes. The project estimates part-worth utilities and attribute importance, segments the respondents with k-means and simulates the preference shares of new game profiles.
-
-**Authors:** Wojciech Kantor, Wiktor Wójcik
-**Course:** Statistical Methods in Market Research (Metody analizy statystycznej w badaniach rynku), AGH University of Krakow, Faculty of Management, May 2026
-
-📄 **Report (Polish):** [Analiza-preferencji-specyfikacji-gier.pdf](Analiza-preferencji-specyfikacji-gier.pdf)
 
 ## Data
 
@@ -62,3 +59,11 @@ The report needs R with the packages `rmarkdown`, `knitr`, `tinytex`, `kableExtr
 ```r
 rmarkdown::render("Analiza-preferencji-specyfikacji-gier.Rmd")
 ```
+
+## Course
+
+Statistical Methods in Market Research (Metody analizy statystycznej w badaniach rynku), AGH University of Krakow, Faculty of Management, May 2026
+
+## Authors
+
+Wojciech Kantor, Wiktor Wójcik
