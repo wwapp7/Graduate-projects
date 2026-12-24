@@ -2,8 +2,6 @@
 
 Projects completed for the **Data mining in business** (*Eksploracja danych w biznesie*) course at the AGH University of Krakow, Faculty of Management (Computer Science and Econometrics, Master's studies, 2nd semester, June 2026). The first project forecasts a monthly sales series, and the second segments customers by their purchase behaviour. Both analyses are written in R Markdown and published as interactive HTML reports with a light and dark mode.
 
-**Authors:** Wojciech Kantor, Wiktor Wójcik
-
 The reports are written in Polish.
 
 ## Projects
@@ -60,3 +58,7 @@ Then open the project folder and run:
 ```r
 rmarkdown::render("<name>.Rmd")
 ```
+
+## Authors
+
+Wojciech Kantor, Wiktor Wójcik
