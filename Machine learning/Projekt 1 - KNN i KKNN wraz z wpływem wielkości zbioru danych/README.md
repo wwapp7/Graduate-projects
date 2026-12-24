@@ -13,7 +13,9 @@ The report is written in Polish.
 - Because of the strong class imbalance, both methods reached high accuracy and specificity, but very low sensitivity. They rarely detected strokes.
 - The highest test-set sensitivity came from KKNN with `k = 1` on the full dataset, but it was still unacceptably low.
 - Dataset size had no clear effect on the results. For larger `k`, there was a slight upward trend with more data, but it was not consistent.
-- Means and standard deviations of the training and test sets were very similar, so standardizing them separately was justified.
+- Means and standard deviations of the training and test sets were very similar, so standardizing them separately should have only a limited effect on the results.
+
+> **Methodological note:** Following the course guidelines, the training and test sets were standardized separately. In practice, the test set should be scaled with the training-set parameters, as in the [final project](../Projekt%20zaliczeniowy%20-%20Predykcja%20wygranej%20gospodarzy%20w%20La%20Liga/).
 
 ## Project scope
 
@@ -26,7 +28,7 @@ The report is written in Polish.
 2. **Data subsets and splitting**
    - subsets containing 25%, 50%, 75% and 100% of the records,
    - a stratified 80/20 split into training and test sets for each subset,
-   - a comparison of means and standard deviations between the training and test sets, to confirm they can be standardized separately.
+   - a comparison of means and standard deviations between the training and test sets, to check how similar they are before standardizing them separately.
 
 3. **Models**
    - **KNN** (`class::knn`) and **weighted KKNN** (`kknn`), where closer neighbors have more influence,

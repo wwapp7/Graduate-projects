@@ -16,6 +16,11 @@ The report is written in Polish.
 - The polynomial kernel scored best on the training set, but not on the test set, which suggests overfitting.
 - KNN gave results similar to SVM with the polynomial and radial kernels.
 
+> **Methodological notes**
+>
+> - **Model selection:** Following the course guidelines, hyperparameters were compared directly on the test set, so the best reported scores are likely optimistic. The [final project](../Projekt%20zaliczeniowy%20-%20Predykcja%20wygranej%20gospodarzy%20w%20La%20Liga/) uses cross-validation and a separate test season instead.
+> - **Scaling:** Following the course guidelines, the training and test sets used for KNN were standardized separately. In practice, the test set should be scaled with the training-set parameters.
+
 ## Project scope
 
 1. **Data preparation**

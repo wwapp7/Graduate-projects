@@ -701,7 +701,7 @@ Drugą częścią projektu, było zbadanie wpływu stopnia niezbalansowania, czy
 
 ## Symulacja
 
-Następnie przeprowadzono symulację, której wyniki zaprezentowano w poniższej tabeli. Stworzono zbiory danych z określonym udziałem klasy pozytywnej (losowanie ze zwracaniem), zastosowano metodę KNN w zależności od liczby sąsiadów, sprawdzono efekty braku samplingu, undersamplingu i oversamplingu dla zbiorów treningowego i testowego.
+W kolejnym kroku przeprowadzono symulację, której wyniki zaprezentowano w poniższej tabeli. Dane podzielono najpierw na część treningową i testową, a następnie z każdej z nich osobno wylosowano ze zwracaniem zbiór o określonym udziale klasy pozytywnej. Dzięki temu ta sama osoba nie mogła znaleźć się jednocześnie w obu zbiorach. Następnie zastosowano metodę KNN w zależności od liczby sąsiadów, sprawdzono efekty braku samplingu, undersamplingu i oversamplingu dla zbiorów treningowego i testowego.
 
 ```{r}
 proporcje <- c(0.1, 0.2, 0.3, 0.4)
@@ -722,15 +722,12 @@ oblicz_metryki <- function(pred, real, metoda, proporcja, zbior, k) {
   )
 }
 
-wyniki_symulacji <- data.frame()
-
-for (p in proporcje) {
+losuj_z_proporcja <- function(zbior, p) {
+  pozytywne <- zbior %>% filter(stroke == "1")
+  negatywne <- zbior %>% filter(stroke == "0")
   
-  pozytywne <- stroke %>% filter(stroke == "1")
-  negatywne <- stroke %>% filter(stroke == "0")
-  
-  n_pos <- round(nrow(stroke) * p)
-  n_neg <- round(nrow(stroke) * (1-p))
+  n_pos <- round(nrow(zbior) * p)
+  n_neg <- round(nrow(zbior) * (1-p))
   
   zbior_sim <- rbind(
     pozytywne[sample(1:nrow(pozytywne), n_pos, replace = TRUE), ],
@@ -738,10 +735,21 @@ for (p in proporcje) {
   )
   
   zbior_sim$stroke <- factor(zbior_sim$stroke, levels=c("0","1"))
+  zbior_sim
+}
 
-  indeksy <- createDataPartition(zbior_sim$stroke, p = 0.8, list = FALSE)
-  train <- zbior_sim[indeksy, ]
-  test  <- zbior_sim[-indeksy, ]
+# Podział na zbiory przed losowaniem ze zwracaniem, aby ta sama osoba
+# nie trafiła jednocześnie do zbioru treningowego i testowego
+indeksy_sim <- createDataPartition(stroke$stroke, p = 0.8, list = FALSE)
+pula_treningowa <- stroke[indeksy_sim, ]
+pula_testowa    <- stroke[-indeksy_sim, ]
+
+wyniki_symulacji <- data.frame()
+
+for (p in proporcje) {
+  
+  train <- losuj_z_proporcja(pula_treningowa, p)
+  test  <- losuj_z_proporcja(pula_testowa, p)
   
   train_num <- train[, stroke_zmienne_numeryczne]
   test_num  <- test[, stroke_zmienne_numeryczne]
@@ -898,4 +906,10 @@ srednie_testowy %>%
   )
 ```
 
-Wraz ze zwiększeniem stosunku klasy pozytywnej do negatywnej, dla każdego ze sposobów balansowania zestawu danych zaobserwowano wzrost wartości czułości. Dla najwyższej wartości proporcji klasy pozytywnej 40%, średnia czułość wynosiła niemalże 100% dla każdej z technik. Mimo tak wysokich wyników, pozwalających na poprawną identyfikację osoby narażonej na udar, prawie z każdym wzrostem wartości czułości, spadek notowała swoistość. Miało to miejsce przy niezbalansowanym zbiorze danych i tym na którym zastosowano oversampling. Stosując undersampling, nie było jasnych przesłanek, pozwalających stwierdzić ciągły spadek, gdyż na początku wartość swoistości wzrosła, spadła po czym znowu wzrosła. Należy odnotować, że mimo wyraźnych spadków, ostatecznie swoistość przyjęła wartość rzędu co najmniej 75% dla każdej techniki. Najlepszą trafnością prognoz uzyskano bez zastosowania żadnej z technik balansowania zestawu danych, wynosiła ona niemal 90% jednak wraz ze wzrostem procentowego udziału klasy mniejszościowej, spadała. Korzystają z oversamplingu, dokładność, niezależnie od stosunku klas utrzymywała się na stałym poziomie, wynoszącym około 80%, a wykorzystując undersampling, wraz ze zwiększaniem się udziału klasy dyskryminowanej w całym zbiorze danych, dokładność także wzrastała, wynosząc niemalże tyle samo co pozostałe metody (~80%).
+Wraz ze zwiększeniem udziału klasy pozytywnej wyraźny wzrost czułości na zbiorze testowym zaobserwowano jedynie przy braku balansowania: z około 17% dla proporcji 10% do około 62% dla proporcji 40%. Dla oversamplingu wzrost był niewielki (z około 60% do 63%), a przy undersamplingu czułość nie rosła i wynosiła od około 76% do 86%. Undersampling osiągnął przy tym najwyższą czułość dla każdej z badanych proporcji.  
+  
+  
+Wzrostowi czułości towarzyszył spadek swoistości: bez balansowania z około 93% do 72%, a dla oversamplingu z około 80% do 71%. Przy undersamplingu swoistość utrzymywała się na zbliżonym poziomie, wynoszącym około 64–66%. Dokładność bez balansowania oraz przy oversamplingu malała do około 68%, natomiast przy undersamplingu wynosiła od około 67% do 70%. Im bardziej zbalansowany był zbiór, tym mniejsze były więc różnice między metodami.  
+  
+  
+Na zbiorze treningowym czułość była znacznie wyższa niż na testowym, a dla oversamplingu wynosiła niemal 100%. Wynika to z wielokrotnego powielania tych samych obserwacji i wskazuje na przeuczenie. Należy również pamiętać, że w części testowej znajdowało się jedynie około 50 różnych osób po udarze, dlatego wartości czułości są obarczone sporą niepewnością.

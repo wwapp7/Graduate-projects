@@ -16,6 +16,8 @@ The report is written in Polish.
 - On the training set, bagging was almost perfect (about 0.97–0.98 on every measure), which points to overfitting.
 - On the test set, simple decision trees did slightly better than bagging on average: 0.867 sensitivity vs 0.839, with similar accuracy (about 0.75).
 
+> **Methodological note:** Following the course guidelines, hyperparameters were compared directly on the test set, so the best reported scores are likely optimistic. The [final project](../Projekt%20zaliczeniowy%20-%20Predykcja%20wygranej%20gospodarzy%20w%20La%20Liga/) uses cross-validation and a separate test season instead.
+
 ## Project scope
 
 1. **Data preparation**

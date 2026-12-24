@@ -13,7 +13,10 @@ The report is written in Polish.
 - Without balancing, the model achieves high accuracy and specificity, but its sensitivity is close to zero, so it almost never detects strokes.
 - **Undersampling** gave the highest and most stable sensitivity (about 80% on the test set) at the cost of a small drop in accuracy. It proved to be the best approach for predicting stroke.
 - With **oversampling**, sensitivity increased with the number of neighbors, while accuracy and specificity decreased.
-- The larger the share of the positive class, the higher the sensitivity for every method. In most cases this came at the cost of specificity.
+- As the share of the positive class grew from 10% to 40%, sensitivity without balancing rose clearly (from about 17% to 62%), at the cost of specificity. With oversampling the increase was small.
+- Undersampling had the highest sensitivity for every proportion (about 76–86%).
+
+> **Methodological note:** Following the course guidelines, the training and test sets were standardized separately. In practice, the test set should be scaled with the training-set parameters, as in the [final project](../Projekt%20zaliczeniowy%20-%20Predykcja%20wygranej%20gospodarzy%20w%20La%20Liga/).
 
 ## Project scope
 
@@ -27,7 +30,7 @@ The report is written in Polish.
    - evaluation on the training and test sets (80/20 split) using **accuracy, sensitivity and specificity**.
 
 3. **Impact of the degree of imbalance**
-   - simulated datasets with a positive class share of 10%, 20%, 30% and 40%,
+   - simulated datasets with a positive class share of 10%, 20%, 30% and 40%, drawn with replacement separately from the training and test parts, so that no patient appears in both,
    - the sampling method comparison repeated for each of these proportions.
 
 ## Data Sources and Licensing

@@ -15,6 +15,8 @@ The report is written in Polish.
 - **stroke:** both models worked best with mean imputation for numeric variables and KNN for non-numeric ones. KNN reached sensitivity above 0.9. For the KNN model, proportional sampling of categories gave clearly worse results.
 - **heart:** all combinations gave high results. Logistic regression with KNN for numeric variables and proportional sampling for categories exceeded 0.9 on almost every measure. Mean imputation of numeric variables performed worst.
 
+> **Methodological note:** Following the course guidelines, the training and test sets were standardized separately. In practice, the test set should be scaled with the training-set parameters, as in the [final project](../Projekt%20zaliczeniowy%20-%20Predykcja%20wygranej%20gospodarzy%20w%20La%20Liga/).
+
 ## Project scope
 
 1. **Exploratory analysis**

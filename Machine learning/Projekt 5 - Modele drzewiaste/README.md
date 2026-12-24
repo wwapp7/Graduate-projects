@@ -16,6 +16,8 @@ The report is written in Polish.
 - Smaller trees gave higher sensitivity and lower specificity. In boosting, the lowest learning rate (0.001) gave the best results.
 - On the test set, the random forest achieved the highest average sensitivity (0.89) and accuracy (0.754), but the lowest specificity. Bagging scored best on the training set, which suggests overfitting.
 
+> **Methodological note:** Following the course guidelines, hyperparameters were compared directly on the test set, so the best reported scores are likely optimistic. The [final project](../Projekt%20zaliczeniowy%20-%20Predykcja%20wygranej%20gospodarzy%20w%20La%20Liga/) uses cross-validation and a separate test season instead.
+
 ## Project scope
 
 1. **Data preparation**
