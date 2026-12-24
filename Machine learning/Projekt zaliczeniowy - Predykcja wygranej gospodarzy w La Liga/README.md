@@ -10,9 +10,9 @@ The report is written in Polish.
 
 ## Key findings
 
-- All models reached similar accuracy of about **60%** on the 2024/2025 test season. Predicting match results remains difficult.
-- **Logistic regression** (threshold 0.4) offered the best balance: 62% accuracy, 70% sensitivity, 56% specificity and the highest F1 score (0.62).
-- Tree-based models were better at predicting that the home team would *not* win (specificity of about 73%), but missed many actual home wins. KNN performed worst overall.
+- All models reached similar accuracy of about **60–65%** on the 2024/2025 test season, compared with **56%** for a naive rule that never predicts a home win. Predicting match results remains difficult.
+- **Logistic regression** (threshold 0.4) offered the best balance: 62% accuracy, 70% sensitivity, 56% specificity and the highest F1 score (0.62). The F1 advantage is marginal, though: always predicting a home win gives 0.61.
+- Tree-based models were better at predicting that the home team would *not* win (specificity of 73% for the decision tree), but missed many actual home wins. KNN reached 61% accuracy and did not stand out in any metric.
 - The best decision tree used a single split on `Diff_AvgPlace`. Home teams win most often when they finished at least about three places higher on average over the previous five seasons.
 - Interpretation confirmed that **long-term team quality** (`Diff_AvgPlace`) dominates the predictions, followed by attacking statistics (goals, shots, shots on target). Short-term form and promotion status had only a minor effect.
 
@@ -32,7 +32,9 @@ The report is written in Polish.
    - **decision tree** (`rpart`) – Gini or entropy, maximum depth `2, 5, 7, 9`,
    - **random forest** (`randomForest`) – `ntree = 100, 160, 200`, `mtry = 3, 4, 5`, `maxnodes = 2, 5, 9`,
    - **logistic regression** (`glm`) – thresholds `0.2, 0.4, 0.6, 0.8`,
-   - **KNN** (`class::knn`) – `k = 3, 5, 7, 9`.
+   - **KNN** (`class::knn`) – `k = 3, 5, 7, 9`, with features standardised using training-set means and standard deviations only.
+
+   The final models are compared on the test season with two **naive baselines**: never and always predicting a home win.
 4. **Interpretation** of the best model with `DALEX` and `ingredients`: **partial dependence plots (PDP)**, **ceteris paribus profiles** and **SHAP** values for a single match.
 
 ## Data Sources and Licensing

@@ -51,6 +51,13 @@ h1 {
 }
 ```
 
+```{js, echo=FALSE}
+document.addEventListener("DOMContentLoaded", function () {
+  const toggler = document.querySelector(".dark-theme-toggler .toggle");
+  if (toggler) toggler.classList.add("checked");
+});
+```
+
 ```{r, echo=FALSE}
 library(readxl)
 library(dplyr)
@@ -86,6 +93,8 @@ theme_dynamic <- function() {
     )
 }
 
+procent <- function(x) paste0(round(100 * x), "%")
+
 set.seed(123)
 
 statystyki <- read_excel("Dane_Wojcik_Kantor.xlsx", sheet = 1)
@@ -102,18 +111,18 @@ colnames(statystyki) <- c(
 
 # Wstęp
 
-Zakłady na pieniądze tudzież inne wartościowe przedmioty istnieją od zamierzchłych czasów. Nawet w trakcie walk gladiatorów możliwe było postawienie pieniędzy na zwycięstwo tych „zawodników”. Najbardziej współczesna znana nam wersja zakładów bukmacherskich narodziła się oczywiście w Anglii. W XVIII wieku popularnością cieszyły się gonitwy koni oraz co najważniejsze w kontekście niniejszego opracowania, mecze piłki nożnej. W XX wieku, powstał pierwszy legalny bukmacher w mieście Liverpool. Od tamtej pory na świecie istnieje wiele legalnych i nielegalnych bukmacherów, takich jak *bet365*, *Stake* czy *Betway*. W Polsce serwisy te również cieszą się sporą popularnością. Oferują one zakłady dla niemal każdego ze sportów od piłki nożnej, przez tenis i dart aż po e-sport. Dlaczego ludzie stawiają swoje pieniądze, nieraz niełatwo zarobione, na przykładowo zwycięstwo danej drużyny? Czy obstawianie to sposób na zarobek czy tylko chęć poczucia dreszczyku emocji i adrenaliny? Niezależnie od odpowiedzi na te pytania, rozsądnie jest wiedzieć na kogo stawiać i dlaczego. Rozsądnym pomysł jest przeanalizowanie odsetka wygranych w poprzednich meczach, historię potyczek z danym rywalem, statystyk piłkarzy, średniej liczby goli czy strzałów. Jednakże wielorakich i różnych czynników jest niemalże tyle co ziarenek piasku na świecie. Wraz z postępem technologii i nauki, obecnie do obstawiania używane są zaawansowane algorytmy uczenia maszynowego lub sieci neuronowe. Pomagają one w przewidywaniu zwycięzcy, a co za tym idzie maksymalizacją zarobku lub minimalizacją straty. W tej pracy opartej o dane piłkarskie, zmienna wynikowa określa zwycięstwo lub brak zwycięstwa gospodarzy. Gospodarze z powodu atutu własnego terenu, kibiców i niekiedy pobłażliwości sędziów, posiadają znaczną przewagę mentalną nad przyjezdnymi, dlatego też, kiedy mecz jest rozgrywany pomiędzy drużynami w podobnej formie i umiejętnościach, logicznie to gospodarze powinni być faworytem. Celem opracowania jest sprawdzenie, który z algorytmów uczenia maszynowego jest najbardziej przydatny przy obstawianiu pieniędzy na zwycięzcę meczu.
+Zakłady na pieniądze tudzież inne wartościowe przedmioty istnieją od zamierzchłych czasów. Nawet w trakcie walk gladiatorów możliwe było postawienie pieniędzy na zwycięstwo tych „zawodników”. Najbardziej współczesna znana nam wersja zakładów bukmacherskich narodziła się oczywiście w Anglii. W XVIII wieku popularnością cieszyły się gonitwy koni oraz co najważniejsze w kontekście niniejszego opracowania, mecze piłki nożnej. W XX wieku, powstał pierwszy legalny bukmacher w mieście Liverpool. Od tamtej pory na świecie istnieje wiele legalnych i nielegalnych bukmacherów, takich jak *bet365*, *Stake* czy *Betway*. W Polsce serwisy te również cieszą się sporą popularnością. Oferują one zakłady dla niemal każdego ze sportów od piłki nożnej, przez tenis i dart aż po e-sport. Dlaczego ludzie stawiają swoje pieniądze, nieraz niełatwo zarobione, na przykładowo zwycięstwo danej drużyny? Czy obstawianie to sposób na zarobek czy tylko chęć poczucia dreszczyku emocji i adrenaliny? Niezależnie od odpowiedzi na te pytania, rozsądnie jest wiedzieć na kogo stawiać i dlaczego. Rozsądnym pomysłem jest przeanalizowanie odsetka wygranych w poprzednich meczach, historii potyczek z danym rywalem, statystyk piłkarzy, średniej liczby goli czy strzałów. Jednakże wielorakich i różnych czynników jest niemalże tyle co ziarenek piasku na świecie. Wraz z postępem technologii i nauki, obecnie do obstawiania używane są zaawansowane algorytmy uczenia maszynowego lub sieci neuronowe. Pomagają one w przewidywaniu zwycięzcy, a co za tym idzie maksymalizacji zarobku lub minimalizacji straty. W tej pracy opartej o dane piłkarskie, zmienna wynikowa określa zwycięstwo lub brak zwycięstwa gospodarzy. Gospodarze z powodu atutu własnego terenu, kibiców i niekiedy pobłażliwości sędziów, posiadają znaczną przewagę mentalną nad przyjezdnymi, dlatego też, kiedy mecz jest rozgrywany pomiędzy drużynami w podobnej formie i umiejętnościach, logicznie to gospodarze powinni być faworytem. Celem opracowania jest sprawdzenie, który z algorytmów uczenia maszynowego jest najbardziej przydatny przy obstawianiu pieniędzy na zwycięzcę meczu.
 
 # Opis danych początkowych
 
-Przy tworzeniu zbioru danych wykorzystaniu trzy arkusze kalkulacyjne. W pierwszym z nich znajdują się statystyki meczowe spotkań piłkarskich najwyższej klasy rogrywkowej w Hiszpanii, czyli Primera División. Badany okres obejmuje sezony 2019/2020 - 2024/2025. Statystyki zostały pobrane ze strony [Football-Data](https://www.football-data.co.uk/spainm.php). Drugi z arkuszy, zawiera informacje mówiące o średnich miejscach drużyny w tabeli ligowej na przestrzeni poprzednich 5 sezonów. Został on stworzony manualnie na podstawie informacji zebranych z serwisów internetowych: [Flashscore](https://www.flashscore.pl/) - w przypadku wyników z Primera División - oraz [Transfermarktu](https://www.transfermarkt.pl/) - dla niższych klas rozgrywkowych. Ostatni arkusz również przygotowano ręcznie, a zawiera on dane dotyczące beniamników, czyli zespołów, które dopiero awansowały na najwyższy poziom ligowy, w każdym z analizowanych sezonów.  
+Przy tworzeniu zbioru danych wykorzystano trzy arkusze kalkulacyjne. W pierwszym z nich znajdują się statystyki meczowe spotkań piłkarskich najwyższej klasy rozgrywkowej w Hiszpanii, czyli Primera División. Badany okres obejmuje sezony 2019/2020 - 2024/2025. Statystyki zostały pobrane ze strony [Football-Data](https://www.football-data.co.uk/spainm.php). Drugi z arkuszy, zawiera informacje mówiące o średnich miejscach drużyny w tabeli ligowej na przestrzeni poprzednich 5 sezonów. Został on stworzony manualnie na podstawie informacji zebranych z serwisów internetowych: [Flashscore](https://www.flashscore.pl/) - w przypadku wyników z Primera División - oraz [Transfermarktu](https://www.transfermarkt.pl/) - dla niższych klas rozgrywkowych. Ostatni arkusz również przygotowano ręcznie, a zawiera on dane dotyczące beniaminków, czyli zespołów, które dopiero awansowały na najwyższy poziom ligowy, w każdym z analizowanych sezonów.  
   
   
-Dane w takim formacie nie mogą posłużyć bezpośrednio do trenowania oraz ewaluacji modeli uczenia maszynowego, Opisują one statystyki z konkretnych meczów, a predykcja wyników spotkań znając ich przebieg byłaby nierozsądna. Z tego powodu przed zastosowaniem jakichkolwiek algorytmów konieczny był tzw. *feature engineering*.
+Dane w takim formacie nie mogą posłużyć bezpośrednio do trenowania oraz ewaluacji modeli uczenia maszynowego. Opisują one statystyki z konkretnych meczów, a predykcja wyników spotkań znając ich przebieg byłaby nierozsądna. Z tego powodu przed zastosowaniem jakichkolwiek algorytmów konieczny był tzw. *feature engineering*.
 
 # Feature engineering
 
-Na tym etapie przekształcone zostały dane opisujące statystyki meczowe z pierwszego z arkuszy. Najpierw wartości statystyk dla każdego ze spotkań zostały zastąpione średnimi arytmetycznymi obliczonymi na podstawie pięciu chronologicznie poprzednich rywalizacji boiskowych. Kalkulacje zostały obarczone dodatkowym ograniczeniem, które uniemożliwiło dopuszczanie rekordów pochodzących z poprzednich sezonów. Ma to szczególnie duże znaczenie, gdyż skład klubów grających w Primiera División nie jest statyczny, gdyż możliwe są awanse oraz spadki. Bez tego zabezpieczenia statystyki drużyny uczestniczącej w pierwszym sezonie występującym w danych, która następnie spadła a po roku znowu awansowała na najwyższy szczebel rozgrywek, obliczonoby na podstawie meczów sprzed poprzedniego okresu, co nie charakteryzowałby jej aktualnej formy. Ponadto stosując taki zabieg, dla każdej kampanii ligowej, co najmniej pięć pierwszych kolejek po dziesięć meczów będzie zawierało braki, co i tak niesie za sobą korzyści w postaci usunięcia potencjalnych zależności między sezonami.
+Na tym etapie przekształcone zostały dane opisujące statystyki meczowe z pierwszego z arkuszy. Najpierw wartości statystyk dla każdego ze spotkań zostały zastąpione średnimi arytmetycznymi obliczonymi na podstawie pięciu chronologicznie poprzednich rywalizacji boiskowych. Kalkulacje zostały obarczone dodatkowym ograniczeniem, które uniemożliwiło dopuszczanie rekordów pochodzących z poprzednich sezonów. Ma to szczególnie duże znaczenie, gdyż skład klubów grających w Primera División nie jest statyczny, gdyż możliwe są awanse oraz spadki. Bez tego zabezpieczenia statystyki drużyny uczestniczącej w pierwszym sezonie występującym w danych, która następnie spadła a po roku znowu awansowała na najwyższy szczebel rozgrywek, obliczono by na podstawie meczów sprzed poprzedniego okresu, co nie charakteryzowałoby jej aktualnej formy. Ponadto stosując taki zabieg, dla każdej kampanii ligowej, co najmniej pięć pierwszych kolejek po dziesięć meczów będzie zawierało braki, co i tak niesie za sobą korzyści w postaci usunięcia potencjalnych zależności między sezonami.
 
 ```{r}
 statystyki <- statystyki %>%
@@ -249,8 +258,8 @@ Na końcu do przekształconych statystyk meczowych dołączone zostały dane zaw
 | Poziom rozgrywkowy        | Liczba drużyn w lidze                         | Sposób obliczania wartości |
 |---------------------------|-----------------------------------------------|----------------------------|
 | Primera División          | 20                                            | \( value = place \), gdzie \( place \in [1, 20] \) |
-| Segunda División          | 22                                            | \( value = 20 + place \), gdzie \( place \in [21, 42] \) |
-| Segunda División B        | 80 zespołów podzielonych na 4 grupy            | \( value = 42 + place \), gdzie \( place \in [43, 62] \) |
+| Segunda División          | 22                                            | \( value = 20 + place \), gdzie \( place \in [1, 22] \) |
+| Segunda División B        | 80 zespołów podzielonych na 4 grupy            | \( value = 42 + place \), gdzie \( place \in [1, 20] \) (miejsce w grupie) |
 
 Dodatkowo warto tutaj wyszczególnić system oznaczania miejsc w niższych poziomach rozgrywkowych, który przedstawiono w powyższej tabeli.
 
@@ -353,7 +362,7 @@ Po odpowiednim przygotowaniu zbioru danych do treningu modeli uczenia maszynoweg
 
 ## Zmienne kategoryczne
 
-W związku z procesem przekształcania cech w zbiorze danych nie występuje wprost żadna zmienna kategoryczna. Jednak z uwagi na ograniczoną liczbę wartości przyjmowanych przez predyktor *Diff_Last5Win* (11), zdecydowano się na konwersje jej obserwacji na kategorie. 
+W związku z procesem przekształcania cech w zbiorze danych nie występuje wprost żadna zmienna kategoryczna. Jednak z uwagi na ograniczoną liczbę wartości przyjmowanych przez predyktor *Diff_Last5Win* (11), zdecydowano się na konwersję jej obserwacji na kategorie. 
 
 ```{r}
 dane_do_modeli$Diff_Last5Win <- as.factor(dane_do_modeli$Diff_Last5Win)
@@ -377,7 +386,7 @@ for (zmienna in zmienne_binarne) {
   
 ## Zmienna predykowana
 
-W przypadku zmiennej objaśnianej zdecydowano się na redukcję liczby występujących naturalnie możliwych wyników meczów z trzech - wygrana gospodarza, remis i wygrana przyjezdnego - do dwóch, czyli zwycięstwa drużyna grającej u siebie (*Outcome* = 1) bądź jego braku (*Outcome* = 0).
+W przypadku zmiennej objaśnianej zdecydowano się na redukcję liczby występujących naturalnie możliwych wyników meczów z trzech - wygrana gospodarza, remis i wygrana przyjezdnego - do dwóch, czyli zwycięstwa drużyny grającej u siebie (*Outcome* = 1) bądź jego braku (*Outcome* = 0).
 
 # Eksploracyjna analiza danych
 
@@ -437,9 +446,9 @@ kable(brakujace_dane,
       format = "html")
 ```
 
-Powyższy wynik oznacza, że na przestrzeni badanych sezonów występowały braki związane tylko z jedną z dwóch rozgrywających mecz drużyną. Jednak nie jest to wynik błędu w przygotowaniu zmiennych objaśniających, a charakterystyka rozgrywek piłkarskich, w których to niektóre mecze mogą być przekładane chociażby z powodu klęsk żywiołowych (tak jak w przypadku spotkania Valencii z Realem Oviedo w obecnie trwającym sezonie 2025/2026 przesuniętym z uwagi na ulewy oraz związane z nimi ryzyko powodziowe) lub napiętości terminarza - szczególnie w przypadku topowych klubów biorących również udział w turniejach międzynarodowych takich jak np. Liga Mistrzów UEFA.  
+Powyższy wynik oznacza, że na przestrzeni badanych sezonów występowały braki związane tylko z jedną z dwóch rozgrywających mecz drużyn. Jednak nie jest to wynik błędu w przygotowaniu zmiennych objaśniających, a charakterystyki rozgrywek piłkarskich, w których to niektóre mecze mogą być przekładane chociażby z powodu klęsk żywiołowych (tak jak w przypadku spotkania Valencii z Realem Oviedo w obecnie trwającym sezonie 2025/2026 przesuniętym z uwagi na ulewy oraz związane z nimi ryzyko powodziowe) lub napiętości terminarza - szczególnie w przypadku topowych klubów biorących również udział w turniejach międzynarodowych takich jak np. Liga Mistrzów UEFA.  
   
-Z uwagi niemożność uzupełnienia tych danych, gdyż braki występują, aż w 13 zmiennych objaśniających rekordy je zawierające zostaną usunięte.
+Z uwagi na niemożność uzupełnienia tych danych, gdyż braki występują aż w 13 zmiennych objaśniających, rekordy je zawierające zostaną usunięte.
 
 ```{r, dev='png', bg='transparent'}
 dane_do_modeli <- na.omit(dane_do_modeli)
@@ -466,7 +475,7 @@ ggplot(wartosci_brakujace, aes(x = variable, y = n_miss)) +
 
 ## Statystyki opisowe i rozkłady
 
-W tej części skupiono się zaprezentowaniu na wykresach rozkładów zmiennych oraz przedstawieniu statystyk opisowych zmiennych w tabelach.
+W tej części skupiono się na zaprezentowaniu na wykresach rozkładów zmiennych oraz przedstawieniu statystyk opisowych zmiennych w tabelach.
 
 ### Zmienne numeryczne
 
@@ -501,7 +510,7 @@ ggplot(long_zmienne_numeryczne, aes(x = "", y = Value)) +
   )
 ```
 
-Wykresy zmiennych numerycznych niemal w każdym przypadku odwzorowują rozkład normalny. Większość różnic statystyk pomiędzy drużynami koncentruje się blisko średnich, niemal w każdym przypadku wynoszących 0. Oznacza to brak znaczącej różnicy w kontekście formy drużyn w badanym meczu. Najmocniej odznacza się wykres przedstawiający różnicę w średnich czerwonych kartka w ostatnich pięciu meczach, gdzie obserwacje są najsilniej skoncentrowane przy zerze, z niewielkimi wartościami maksymalną i minimalną niejako potwierdzając rzadkość tego zjawiska. 
+Wykresy zmiennych numerycznych niemal w każdym przypadku odwzorowują rozkład normalny. Większość różnic statystyk pomiędzy drużynami koncentruje się blisko średnich, niemal w każdym przypadku wynoszących 0. Oznacza to brak znaczącej różnicy w kontekście formy drużyn w badanym meczu. Najmocniej odznacza się wykres przedstawiający różnicę w średnich czerwonych kartkach w ostatnich pięciu meczach, gdzie obserwacje są najsilniej skoncentrowane przy zerze, z niewielkimi wartościami maksymalną i minimalną niejako potwierdzając rzadkość tego zjawiska. 
 
 ```{r}
 oblicz_statystyki_opisowe <- function(x) {
@@ -530,15 +539,15 @@ kable(statystyki_zmiennych_numerycznych,
   row_spec(0, background = "black", color = "white", bold = TRUE)
 ```
 
-Jak wspominano powyżej, wartości średnich oraz mediany dla każdej ze statystyk wynoszą 0, przy czym wartości odchyleń standardowych znacząco się różnią. Największą wartość odchylenia standardowego zaobserwowano dla zmiennej opisującej średnią różnicę w miejscach pomiędzy zespołami, gdyż wartość ta jest wysoka, jeżeli średnio bardzo dobra drużyna gra z średnio bardzo słabą drużyną. Z tego samego powodu wartości współczynników zmienności są niekiedy bardzo wysokie. Najwyższa wartość tej statystyki objawiła się dla zmiennej opisującej różnicę w faulach popełnione przez drużynę, często w meczach drużyn z górnej części tabeli z drużynami z dolnej części ma miejsce wiele fauli drużyny na papierze gorszej przez przykładowo brak umiejętności, frustrację itp.  
+Jak wspominano powyżej, wartości średnich oraz mediany dla każdej ze statystyk są bliskie 0, przy czym wartości odchyleń standardowych znacząco się różnią. Największą wartość odchylenia standardowego zaobserwowano dla zmiennej opisującej średnią różnicę w miejscach pomiędzy zespołami, gdyż wartość ta jest wysoka, jeżeli średnio bardzo dobra drużyna gra z średnio bardzo słabą drużyną. Bardzo wysokie wartości współczynników zmienności wynikają natomiast z tego, że średnie, przez które dzielone są odchylenia standardowe, są bliskie zeru. Najwyższą wartość uzyskała zmienna *Diff_FoulsFor*, której średnia leży najbliżej zera. Z tego powodu statystyka ta nie nadaje się w tym przypadku do porównywania zmienności cech.  
   
   
-Warto zwrócić uwagę na kilka kluczowych, w kontekście meczów, zmiennych. Zmienne *Diff_GoalsFor* i *Diff_GoalsAgainst* przyjmują wartości średnie wynoszące zero co wskazuje na to, iż różnice w ofensywnie i defensywie pomiędzy drużynami są niewielkie. Nie można jasno stwierdzić, że drużyna gospodarzy lub gości w danym meczu strzelała w poprzednich spotkaniach więcej goli, ani czy tracili więcej goli. Ujemne wartości *Diff_ShotsFor* oraz *Diff_ShotsOnTargetFor* wskazują, że to drużyna gości w swoich ostatnich pięciu spotkaniach oddawała więcej prób na bramkę. Wartość wcześniej wspomnianej *Diff_GoalsFor* też jest nieznacznie ujemne, co oznacza, że drużyna gości nie tylko strzelała średnio częściej w poprzednich meczach, ale też zdobywała więcej goli. Dodatnie wartości *Diff_ShotsOnTargetAgainst*, *Diff_FoulsAgainst*, *Diff_CornersAgainst* wskazują, iż gospodarze pozwalali przeciwnikom na średnio większą ilość zagrożeń w polu karnym i to właśnie rywale popełniali więcej fauli. Należy pamiętać, że wartości różnic są niewielkie, ale warte uwzględnienia w analizie.
+Warto zwrócić uwagę na kilka kluczowych, w kontekście meczów, zmiennych. Zmienne *Diff_GoalsFor* i *Diff_GoalsAgainst* przyjmują wartości średnie wynoszące zero co wskazuje na to, iż różnice w ofensywie i defensywie pomiędzy drużynami są niewielkie. Nie można jasno stwierdzić, że drużyna gospodarzy lub gości w danym meczu strzelała w poprzednich spotkaniach więcej goli, ani czy traciła więcej goli. Ujemne wartości *Diff_ShotsFor* oraz *Diff_ShotsOnTargetFor* wskazują, że to drużyna gości w swoich ostatnich pięciu spotkaniach oddawała więcej prób na bramkę. Wartość wcześniej wspomnianej *Diff_GoalsFor* też jest nieznacznie ujemna, co oznacza, że drużyna gości nie tylko strzelała średnio częściej w poprzednich meczach, ale też zdobywała więcej goli. Dodatnie wartości *Diff_ShotsOnTargetAgainst*, *Diff_FoulsAgainst*, *Diff_CornersAgainst* wskazują, iż gospodarze pozwalali przeciwnikom na średnio większą ilość zagrożeń w polu karnym i to właśnie rywale popełniali więcej fauli. Należy pamiętać, że wartości różnic są niewielkie, ale warte uwzględnienia w analizie.
 
 
 ### Zmienne binarne
 
-W zbiorze danych znalazły się dwie zmienne binarne, które informują o tym czy drużyna gospodarzy lub gości jest beniaminkiem na początku danego sezonu. Niemożliwe było skondensowanie owych zmiennych w jedną, gdyż mogą przydarzyć się sytuację, w których grają ze sobą dwa beniaminki, lub sytuacją znacznie częstsza, czyli żaden z zespołów nie jest beniaminkiem.  
+W zbiorze danych znalazły się dwie zmienne binarne, które informują o tym czy drużyna gospodarzy lub gości jest beniaminkiem na początku danego sezonu. Niemożliwe było skondensowanie owych zmiennych w jedną, gdyż mogą przydarzyć się sytuacje, w których grają ze sobą dwa beniaminki, lub sytuacja znacznie częstsza, czyli żaden z zespołów nie jest beniaminkiem.  
   
 Rozkład tych zmiennych zaprezentowano na wykresach i w tabeli poniżej.
 
@@ -612,7 +621,7 @@ tabela_podsumowanie_zmiennych_binarnych %>%
             label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);") 
 ```
 
-Jak można zauważyć powyżej, w znaczącej liczbie meczów (85%) zespół nie jest beniaminkiem, a tylko w 15% spotkań jedna z drużyn dopiero awansowała do Primera Division. Jest to zgodne z faktem, iż co sezon na najwyższy szczebel rozgrywek awansują trzy drużyny.
+Jak można zauważyć powyżej, w znaczącej liczbie meczów (85%) gospodarz nie jest beniaminkiem, a tylko w 15% spotkań dopiero awansował do Primera División. Dla drużyn gości udziały te są takie same. Jest to zgodne z faktem, iż co sezon na najwyższy szczebel rozgrywek awansują trzy drużyny.
 
 ### Zmienne kategoryczne
 
@@ -644,7 +653,7 @@ tabela_podsumowanie_zmiennych_kategorycznych %>%
             label_row_css = "font-weight: bold; color: var(--text-color); background-color: var(--background-color);")
 ```
 
-Rozkład zmiennej jest normalny co bardzo dobrze widać na wykresie. Największe skupienie danych występuje wokół wartości zero, czyli identycznej lub nieznacznie różniącej się formy mierzących się ze sobą drużyn. Tylko dwa razy miała miejsca sytuacja, że w meczu mierzyły się ze sobą drużyny, z których gospodarze nie wygrali żadnego spotkania z ostatnich pięciu, a goście wygrali wszystkie. Odwrotna sytuacja miała miejsca dziesięć razy.
+Rozkład zmiennej jest symetryczny i kształtem przypomina rozkład normalny, co dobrze widać na wykresie. Największe skupienie danych występuje wokół wartości zero, czyli identycznej lub nieznacznie różniącej się formy mierzących się ze sobą drużyn. Tylko dwa razy miała miejsce sytuacja, że w meczu mierzyły się ze sobą drużyny, z których gospodarze nie wygrali żadnego spotkania z ostatnich pięciu, a goście wygrali wszystkie. Odwrotna sytuacja miała miejsce dziesięć razy.
 
 ### Zmienna predykowana
 
@@ -684,7 +693,7 @@ W następnej części analizy danych skupiono się na przedstawieniu zależnośc
 
 ### Zmienne objaśniające
 
-Przed przejściem do badania zależności między zmiennymi objaśniającymi, warto zaznaczyć, że w procesie tym pominięty został wpływ zmiennych binarnych na siebie, ponieważ nie dostarczałby on żadnej znaczącej interpretacji, gdyż statusu beniaminka u którejkolwiek z drużyn nie ma żadnego realnego znaczenia w kontekście występowania tego statusu u drugiego zespołu.
+Przed przejściem do badania zależności między zmiennymi objaśniającymi, warto zaznaczyć, że w procesie tym pominięty został wpływ zmiennych binarnych na siebie, ponieważ nie dostarczałby on żadnej znaczącej interpretacji, gdyż status beniaminka u którejkolwiek z drużyn nie ma żadnego realnego znaczenia w kontekście występowania tego statusu u drugiego zespołu.
 
 #### Zmienne numeryczne między sobą
 
@@ -707,7 +716,7 @@ ggplot(macierz_korelacji_melt, aes(x = Var2, y = Var1, fill = value)) +
 
 Na ogół nie zaobserwowano znaczących korelacji pomiędzy zmiennymi numerycznymi, co jest pożądane w przypadku uczenia maszynowego. Najwyższe korelacje wystąpiły pomiędzy zmiennymi opisującymi strzały oddane przez drużynę i przeciwko niej a zmiennymi opisującymi strzały celne oddane przez drużynę i przeciwko niej oraz golami strzelonymi przez drużynę i przeciwko niej. Właśnie w jednej z tych kombinacji wartość korelacji była najwyższa równa 0.71. Średni wpływ miała także zmienna opisująca średnie miejsce w tabeli pomiędzy większością zmiennych, korelacje te przyjmowały wartości do -0.43. Dla pozostałych kombinacji zmiennych wartości korelacji były niewielkie.
 
-#### Zmienne numeryczne z binarymi
+#### Zmienne numeryczne z binarnymi
 
 ```{r, fig.width=12, fig.height=10}
 wykres_zmienne_numeryczne_Away_Expansion_team <- cbind(zmienne_numeryczne_dane, dane_do_modeli["Away_Expansion_team"])
@@ -749,7 +758,7 @@ ggplot(wykres_zmienne_numeryczne_Home_Expansion_team_long, aes(x = factor(Home_E
         plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
 ```
 
-Status beniaminka u gospodarzy lub gości praktycznie w żadnym stopniu nie wpływa na żadną zmienną numeryczną. Mediany i długości pudełek są niemal identyczne w obu scenariuszach. Drużyny oznaczone jako 0 i 1 nie różnią się praktycznie żadną statystyką meczową.
+Status beniaminka u gospodarzy lub gości ma niewielki związek ze statystykami meczowymi. Mediany i długości pudełek są w obu scenariuszach zbliżone, a beniaminkowie wypadają jedynie nieco gorzej pod względem strzałów i goli. Wyraźną różnicę widać natomiast dla *Diff_AvgPlace*, co jest naturalne, gdyż beniaminkowie w poprzednich sezonach występowali w niższych ligach.
 
 #### Zmienne numeryczne z kategorycznymi
 
@@ -817,11 +826,11 @@ ggplot(cramer_macierz_melt, aes(x = Var2, y = Var1, fill = value)) +
         plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
 ```
 
-Do zbadania związku pomiędzy zmiennymi binarnymi określającymi, czy drużyna gospodarzy i czy drużyna gości jest beniaminkiem, a zmienną kategoryczną opisującą odsetek zwycięstw w ostatnich pięciu meczach. Wartości korelacji wynoszą kolejno, 0.17, jeśli gospodarz jest beniaminkiem i 0.15, jeśli gość jest beniaminkiem. Przez owe niskie wartości nie występuję wyraźna korelacja pomiędzy statusem beniaminka a odsetkiem zwycięstw w ostatnich pięciu meczach.
+Do zbadania związku pomiędzy zmiennymi binarnymi określającymi, czy drużyna gospodarzy i czy drużyna gości jest beniaminkiem, a zmienną kategoryczną opisującą odsetek zwycięstw w ostatnich pięciu meczach, wykorzystano V-Cramera. Wartości korelacji wynoszą kolejno 0.17, jeśli gospodarz jest beniaminkiem i 0.15, jeśli gość jest beniaminkiem. Przez owe niskie wartości nie występuje wyraźna korelacja pomiędzy statusem beniaminka a odsetkiem zwycięstw w ostatnich pięciu meczach.
 
 ### Zmienna objaśniana
 
-Po zbadania zależności pomiędzy zmiennymi objaśniającymi, w tej części zbadano zależności pomiędzy zmienną predykowaną, a predykantami. W tym celu ponownie wykorzystano wykresy pudełkowe, do zbadania zależności pomiędzy zmienną objaśnianą a zmiennymi numerycznymi oraz macierz V-Cramera do analiza związków pomiędzy zmienną objaśnianą a zmiennymi binarnymi i kategorycznymi.
+Po zbadaniu zależności pomiędzy zmiennymi objaśniającymi, w tej części zbadano zależności pomiędzy zmienną predykowaną a predyktorami. W tym celu ponownie wykorzystano wykresy pudełkowe, do zbadania zależności pomiędzy zmienną objaśnianą a zmiennymi numerycznymi oraz macierz V-Cramera do analizy związków pomiędzy zmienną objaśnianą a zmiennymi binarnymi i kategorycznymi.
 
 #### Zmienne numeryczne
 
@@ -845,7 +854,7 @@ ggplot(wykres_zmienne_numeryczne_Outcome_long, aes(x = factor(Outcome), y = Wart
         plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
 ```
 
-W zależności od zwycięstwa lub jego braku gospodarzy nie są zauważalne znaczne różnice pomiędzy statystykami. Kiedy to gospodarze końcowo triumfowali, statystycznie wyższe były wartości zmiennych opisujących ofensywę (strzały, strzały celne, gole, rzuty różne) oraz przejawiały niższe wartości statystyk defensywnych. Mimo że w przypadku zwycięstw gospodarze przejawiali lepsze statystyki meczowe, to nie były one znaczące a gra drużyn nie różniła się znacząco w zależności od końcowego rezultatu.
+W zależności od zwycięstwa lub jego braku gospodarzy nie są zauważalne znaczne różnice pomiędzy statystykami. Kiedy to gospodarze końcowo triumfowali, statystycznie wyższe były wartości zmiennych opisujących ofensywę (strzały, strzały celne, gole, rzuty rożne) oraz przejawiały niższe wartości statystyk defensywnych. Mimo że w przypadku zwycięstw gospodarze przejawiali lepsze statystyki meczowe, to nie były one znaczące a gra drużyn nie różniła się znacząco w zależności od końcowego rezultatu.
 
 #### Zmienne binarne
 
@@ -879,7 +888,7 @@ ggplot(cramer_macierz_melt, aes(x = Var2, y = Var1, fill = value)) +
         plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
 ```
 
-Przedostatnie badanie zależności to zestawienie zmiennych binarnych ze zmienną objaśnianą. Podobnie w przypadku badania zależności zmiennej kategorycznej ze zmiennymi binarnymi nie zaobserwowano znaczących korelacji pomiędzy zmienną predykowaną, a predykatem. Wartości korelacji wyniosły 0.15 i 0.06, co oznacza bardzo małą korelację.
+Przedostatnie badanie zależności to zestawienie zmiennych binarnych ze zmienną objaśnianą. Podobnie w przypadku badania zależności zmiennej kategorycznej ze zmiennymi binarnymi nie zaobserwowano znaczących korelacji pomiędzy zmienną predykowaną a tymi predyktorami. Wartości korelacji wyniosły 0.15 i 0.06, co oznacza bardzo małą korelację.
 
 #### Zmienne kategoryczne
 
@@ -908,15 +917,15 @@ ggplot(cramer_macierz_melt, aes(x = Var2, y = Var1, fill = value)) +
         plot.title = element_text(hjust = 0.5, face = "bold", size = 14))
 ```
 
-Wartość korelacji pomiędzy wynikiem meczu, czyli zwycięstwem lub jego brakiem dla gospodarzy, a zmienną opisującą odsetek zwycięstw w pięciu ostatnich meczach, wyniosła 0.23, co oznacza relatywnie niską korelację. Dowodzi to iż forma drużyny ma wpływ na wynik kolejnego meczu, jednak nie w tak znaczny sposób w jaki można by zakładać.  
+Wartość korelacji pomiędzy wynikiem meczu, czyli zwycięstwem lub jego brakiem dla gospodarzy, a zmienną opisującą odsetek zwycięstw w pięciu ostatnich meczach, wyniosła 0.23, co oznacza relatywnie niską korelację. Dowodzi to, iż forma drużyny ma wpływ na wynik kolejnego meczu, jednak nie w tak znaczny sposób w jaki można by zakładać.  
   
   
-Po dogłębnej eksploracyjnej analizie danych, w kolejnej części dokonano podziału danych na zbiory testowe i uczący oraz zastosowano kilka algorytmów uczenia maszynowego i zbadano miary jakości klasyfikacji.
+Po dogłębnej eksploracyjnej analizie danych, w kolejnej części dokonano podziału danych na zbiory testowy i uczący oraz zastosowano kilka algorytmów uczenia maszynowego i zbadano miary jakości klasyfikacji.
 
 
 # Modele uczenia maszynowego
 
-W kolejnej części pracy, podzielono dane na zbiory uczący i testowy. Na pierwszym z nich, oprócz zwykłego treningu modeli na wszystkich rekordach, zastosowana zostanie walidacja krzyżowa, która pozwoli na wybór optymalnej kombinacji wartości hiperparametrów przy pominięciu wpływu jakości podziału danych na wyniki wybranych miar. Zdecydowano się na wybór czterech takich statystyk: dokładności, czułości, swoistości oraz F1-Score'a, z czego ostatnia z nich była priorytetyzowany przy wyborze najlepszego modelu. Warto jednak dodać, że pozostałe z nich również mogły wpłynąć na decyzje dotyczące selekcji wartości hiperparametrów.  
+W kolejnej części pracy, podzielono dane na zbiory uczący i testowy. Na pierwszym z nich, oprócz zwykłego treningu modeli na wszystkich rekordach, zastosowana zostanie walidacja krzyżowa, która pozwoli na wybór optymalnej kombinacji wartości hiperparametrów przy pominięciu wpływu jakości podziału danych na wyniki wybranych miar. Zdecydowano się na wybór czterech takich statystyk: dokładności, czułości, swoistości oraz F1-Score'a, z czego ostatnia z nich była priorytetyzowana przy wyborze najlepszego modelu. Warto jednak dodać, że pozostałe z nich również mogły wpłynąć na decyzje dotyczące selekcji wartości hiperparametrów.  
   
 W badaniu sprawdzone zostały łącznie skuteczności predykcji wyników meczów piłkarskich czterech wybranych algorytmów uczenia maszynowego - drzewo decyzyjne, las losowy, regresja logistyczna, a także KNN.
 
@@ -924,13 +933,13 @@ W badaniu sprawdzone zostały łącznie skuteczności predykcji wyników meczów
 
 Zbiór uczący podzielono zgodnie z konceptem walidacji krzyżowej. Oznacza to, że rekordy w nim zawarte pogrupowano na kilka podzbiorów. Następnie proces odbywał się w sposób iteracyjny, tak aby dla każdej badanej kombinacji hiperparametrów, każda z podgrup była raz zbiorem walidacyjnym, podczas gdy pozostałe służyły do treningu modelu. Pozwala to na uśrednienie interesujących nas statystyk oraz poznanie ich wartości "spoza próby". Dzięki temu eliminowany jest wpływ jakości podziału danych na zbiory treningowy oraz testowy, co umożliwia uniwersalny wybór hiperparametrów najlepszy dla danego problemu.  
   
-Na końcu, po zakończeniu walidacji krzyżowej oraz selekcji wartości hiperparametrów trenowane są modele na pełnym zbiorze treningowym, a następnie poddawana ocenie na danych testowych, które nie były widziane przez algorytmy w poprzednich krokach.
+Na końcu, po zakończeniu walidacji krzyżowej oraz selekcji wartości hiperparametrów trenowane są modele na pełnym zbiorze treningowym, a następnie poddawane ocenie na danych testowych, które nie były widziane przez algorytmy w poprzednich krokach.
 
 ## Podział danych
 
-Na etapie podziału danych wykorzystana została dodatkowa zmienna pozostawiona w zbiorze rekordów odpowiadająca za sezon rozgrywek piłkarskich. Jako, że obserwacje były podzielone na sześć kampanii ligowych, każdą z nich potraktowano za osobny podzbiór, z czego pięć pierwszych weszło w skład danych treningowych (każda jako osobny zbiór walidacyjny), a najnowsza (2024/2025) posłużyła do testowania modeli. Było to możliwe dzięki braku zależności międzysezonowych zapewnionym na etapie inżynierii zmiennych poprzez usunięcie początkowych pięciu kolejek.  
+Na etapie podziału danych wykorzystana została dodatkowa zmienna pozostawiona w zbiorze rekordów odpowiadająca za sezon rozgrywek piłkarskich. Jako że obserwacje były podzielone na sześć kampanii ligowych, każdą z nich potraktowano za osobny podzbiór, z czego pięć pierwszych weszło w skład danych treningowych (każda jako osobny zbiór walidacyjny), a najnowsza (2024/2025) posłużyła do testowania modeli. Było to możliwe dzięki braku zależności międzysezonowych zapewnionym na etapie inżynierii zmiennych poprzez usunięcie początkowych pięciu kolejek.  
   
-Jednak podejście takie wymagało dodatkowego sprawdzenia odsetka zmiennej predykowanej oraz średniej i odchylenia standardowego predyktorów numerycznych wewnątrz każdego z sezonów. Pierwsza z weryfikacji zapewniała, że udział procentowy klas cechy objaśnianej nie będzie istotnie zróżnicowany pomiędzy iteracjami walidacji krzyżowej oraz ostatecznej ewaluacji modeli, natomiast drugi dopuszczał możliwość niezależnej standaryzacji zmiennych w zbiorach treningowych, walidacyjnych oraz testowych, co jest szczególnie przydatną opcją w przypadku algorytmów wrażliwych na skalę pojedynczych cech takich jak KNN.  
+Jednak podejście takie wymagało dodatkowego sprawdzenia odsetka zmiennej predykowanej oraz średniej i odchylenia standardowego predyktorów numerycznych wewnątrz każdego z sezonów. Pierwsza z weryfikacji zapewniała, że udział procentowy klas cechy objaśnianej nie będzie istotnie zróżnicowany pomiędzy iteracjami walidacji krzyżowej oraz ostatecznej ewaluacji modeli, natomiast druga pozwalała ocenić, czy rozkłady cech nie zmieniają się istotnie pomiędzy sezonami. Ma to szczególne znaczenie w przypadku algorytmów wrażliwych na skalę pojedynczych cech, takich jak KNN, dla których zbiory walidacyjne oraz testowy standaryzowano z użyciem średnich i odchyleń standardowych wyznaczonych wyłącznie na zbiorze treningowym.  
   
 Liczebność klas zmiennej wynikowej oraz stosunek klasy negatywnej do pozytywnej zaprezentowano w poniższej tabeli.
 
@@ -1005,7 +1014,7 @@ kable(
 )
 ```
 
-Statystyki w poszczególnych sezonach znacząco nie odbiegają od statystyk dla całości, ponownie dla większości zmiennych średnie różnice pomiędzy statystkami bliskie są zera, oprócz między innymi, jak opisano to w części poświęconej analizie statystyk meczowych, średniej różnicy w strzałach zarówno na korzyść jak i niekorzyść drużyny gospodarzy. Drużyny gospodarzy w każdym z sezonów oddawały średnio więcej strzałów oraz dopuszczały do mniejszej ich ilości niż przeciwnicy.
+Statystyki w poszczególnych sezonach znacząco nie odbiegają od statystyk dla całości, ponownie dla większości zmiennych średnie różnice pomiędzy statystykami bliskie są zera, oprócz między innymi, jak opisano to w części poświęconej analizie statystyk meczowych, średniej różnicy w strzałach zarówno na korzyść jak i niekorzyść drużyny gospodarzy. Drużyny gospodarzy w każdym z sezonów oddawały w poprzednich pięciu meczach średnio nieco mniej strzałów oraz dopuszczały do nieco większej ich liczby niż przeciwnicy.
 
 ```{r}
 dane_treningowe <- dane_do_modeli %>%
@@ -1021,10 +1030,10 @@ dane_testowe$Outcome <- factor(dane_testowe$Outcome, levels = c(0, 1))
 
 ## Drzewo decyzyjne
 
-Drzewa decyzyjne to iteracyjny algorytm, który dzieli dane na coraz mniejsze grupy. Celem działania algorytmu jest podzielenie zbioru danych na takie podgrupy, dla których poziom zmiennej objaśnianej jest taki sam. Podział ma miejsce poprzez zadanie pytania dotyczącego jednej z zmiennych objaśniających, na które odpowiedź brzmi tak lub nie, Proces jest powtarzany do momentu utworzenia jednorodnych grup.  
+Drzewa decyzyjne to iteracyjny algorytm, który dzieli dane na coraz mniejsze grupy. Celem działania algorytmu jest podzielenie zbioru danych na takie podgrupy, dla których poziom zmiennej objaśnianej jest taki sam. Podział ma miejsce poprzez zadanie pytania dotyczącego jednej ze zmiennych objaśniających, na które odpowiedź brzmi tak lub nie. Proces jest powtarzany do momentu utworzenia jednorodnych grup.  
   
   
-Wybór zmiennej, o którą zadawane jest pytanie dokonuje się na podstawie jednej z reguł klasyfikacyjnych w przypadku tej pracy był to indeks Giniego i indeks entropii.  
+Wybór zmiennej, o którą zadawane jest pytanie dokonuje się na podstawie jednej z reguł klasyfikacyjnych, w przypadku tej pracy był to indeks Giniego i indeks entropii.  
   
   
 Drzewa można przyciąć, czyli zatrzymać działanie algorytmu przed podziałem na zupełnie jednorodne grupy. W tym celu w tej pracy manipulowana będzie maksymalna głębokość drzewa. Poziomy przycięcia, które zastosowano to 2,5,7,9.   
@@ -1171,7 +1180,7 @@ kable(najlepszy_model_drzewo,
       format = "html")
 ```
 
-Najlepszą kombinację hiperparametrów dla drzewa pod względem najwyższej wartości F1-Score uzyskano dla drzewa o maksymalnej głębokości równej jeden i przy zastosowaniu indeksu entropii jako reguły klasyfikacyjnej. Model przewidywał z dokładnością około 64%, a interesujący nas F1-Score wynosił około 60%.  
+Najlepszą kombinację hiperparametrów dla drzewa pod względem najwyższej wartości F1-Score uzyskano dla drzewa o maksymalnej głębokości równej dwa (choć ostatecznie wykonało ono tylko jeden podział) i przy zastosowaniu indeksu entropii jako reguły klasyfikacyjnej. Model przewidywał z dokładnością około 64%, a interesujący nas F1-Score wynosił około 60%.  
   
   
 Na poniższym wykresie zaprezentowano graficzne przedstawienie najlepszego drzewa.
@@ -1194,16 +1203,16 @@ Model wykorzystał jedną zmienną objaśniającą do klasyfikacji – *Diff_Avg
 - Jedyny podział wystąpił dla kryterium *Diff_AvgPlace* >= -2.9.  
   
   
-- W początkowym węźle ilość niewygranych gospodarz stanowi 55% całości danych, a zwycięstwo – 45%.  
+- W początkowym węźle liczba niewygranych gospodarzy stanowi 55% całości danych, a zwycięstwo – 45%.  
   
   
-- W lewym węźle (*Diff_AvgPlace* >= -2.9) obejmujący 58% całej próby, większość – 67% meczów skończyło się brakiem zwycięstwa drużyny gości.  
+- W lewym węźle (*Diff_AvgPlace* >= -2.9) obejmującym 58% całej próby, większość – 67% meczów skończyło się brakiem zwycięstwa gospodarzy.  
   
   
-- W prawym węźle (*Diff_AvgPlace* =< -2.9) stanowiącym 42% próby, 63% meczów zakończyło się zwycięstwem gospodarzy.  
+- W prawym węźle (*Diff_AvgPlace* < -2.9) stanowiącym 42% próby, 63% meczów zakończyło się zwycięstwem gospodarzy.  
   
   
-- Jedynym predykatorem było różnica średniego miejsc zajętych w poprzednich pięciu sezonach. Gospodarze najwięcej wygrywają tylko wtedy, jeśli średnio w pięciu poprzednich sezonach byli wyżej w tabeli od gości o co najmniej trzy miejsca.  
+- Jedynym predyktorem była różnica średnich miejsc zajętych w poprzednich pięciu sezonach. Gospodarze najwięcej wygrywają tylko wtedy, jeśli średnio w pięciu poprzednich sezonach byli wyżej w tabeli od gości o co najmniej trzy miejsca.  
   
   
 W tabeli poniżej zaprezentowano ostateczne wyniki działania algorytmu na pełnym zbiorze treningowym i niewidocznym wcześniej zbiorze testowym.
@@ -1259,7 +1268,7 @@ Model przewidywał poprawny wynik w dwóch na trzy przypadki, co w przypadku dan
 
 ## Las losowy
 
-Las losowy to rozszerzenie algorytmu drzew decyzyjnych i baggingu. Polega on na tworzeniu wielu drzew decyzyjnych, ale w przeciwieństwie do klasycznego baggingu wprowadza dodatkowy element losowy, dzięki któremu drzewa w modelu są mniej do siebie podobne. Oprócz losowania obserwacji do budowy każdego drzewa, algorytm losuje także podzbiór zmiennych objaśniających na każdym kolejnym podziale. To ogranicza korelację między drzewami i zwiększa stabilność modelu. Dzięki temu las losowy osiąga wysoką dokładność, jest odporny na przeuczenie i stosunkowo niewrażliwy na dobór hiperparametrów. W analizie oceniono jego skuteczność przy różnych liczbach drzew (100, 160, 200), liczbie zmiennych wybieranych na podział (3, 4, 5), wartości te zostały ustalone zgodnie z przyjętą literaturą ($\sqrt{liczba \ zmiennych}$) oraz poziomie przycięcia (2, 5, 9). Obserwacje brane pod uwagę przy tworzeniu każdego drzewa w lesie stanowiły 60% całego zbioru testowego.  
+Las losowy to rozszerzenie algorytmu drzew decyzyjnych i baggingu. Polega on na tworzeniu wielu drzew decyzyjnych, ale w przeciwieństwie do klasycznego baggingu wprowadza dodatkowy element losowy, dzięki któremu drzewa w modelu są mniej do siebie podobne. Oprócz losowania obserwacji do budowy każdego drzewa, algorytm losuje także podzbiór zmiennych objaśniających na każdym kolejnym podziale. To ogranicza korelację między drzewami i zwiększa stabilność modelu. Dzięki temu las losowy osiąga wysoką dokładność, jest odporny na przeuczenie i stosunkowo niewrażliwy na dobór hiperparametrów. W analizie oceniono jego skuteczność przy różnych liczbach drzew (100, 160, 200), liczbie zmiennych wybieranych na podział (3, 4, 5), wartości te zostały ustalone zgodnie z przyjętą literaturą ($\sqrt{liczba \ zmiennych}$) oraz poziomie przycięcia (2, 5, 9). Obserwacje brane pod uwagę przy tworzeniu każdego drzewa w lesie stanowiły 60% całego zbioru treningowego.  
 
 Uzyskane wyniki przedstawiono w poniższej tabeli, a na wykresach przedstawiono zmianę wartości miar jakości klasyfikacji w zależności od zmiany pojedynczych parametrów, uśredniając pozostałe.
 
@@ -1323,7 +1332,7 @@ for (liczba_drzew in liczby_drzew) {
             zbior_val$Outcome,
             model = "Las losowy",
             liczba_drzew = liczba_drzew,
-            liczba_zmiennych = liczby_zmiennych,
+            liczba_zmiennych = liczba_zmiennych,
             poziom_przyciecia = poziom_przyciecia,
             zbior = paste("Sezon ", sezon)
           )
@@ -1389,7 +1398,7 @@ wyniki_las_cv_long %>%
   )
 ```
 
-Wartości miar mówiących o jakości predykcji nie zmieniają się znacznie w zależności od zwiększenie liczby drzew w lesie. Jeśli zachodzi zmiana wartości pozytywna lub negatywna, to jest ona marginalna. Średnia dokładność wynosi około 65%, blisko progu akceptowalności, swoistość wynosi około 75%, czułość około 50% a F1-Score – 0.55%.
+Wartości miar mówiących o jakości predykcji nie zmieniają się znacznie w zależności od zwiększenia liczby drzew w lesie. Jeśli zachodzi zmiana wartości pozytywna lub negatywna, to jest ona marginalna. Średnia dokładność wynosi około 65%, blisko progu akceptowalności, swoistość wynosi około 75%, czułość około 53%, a F1-Score około 57%.
 
 ```{r}
 wyniki_las_cv_long %>%
@@ -1418,7 +1427,7 @@ wyniki_las_cv_long %>%
   )
 ```
 
-Analogicznie liczba zmiennych w każdym podziale, również nie wpływa na wartości badanych miar, przy czym ich wartości również oscylują w okolicach średnio 60%.
+Liczba zmiennych w każdym podziale ma niewielki, ale zauważalny wpływ na wartości badanych miar. Wraz z jej wzrostem nieznacznie rosną czułość oraz F1-Score, a maleje swoistość, natomiast dokładność pozostaje niemal bez zmian.
 
 ```{r}
 wyniki_las_cv_long %>%
@@ -1447,7 +1456,7 @@ wyniki_las_cv_long %>%
   )
 ```
 
-Poziom przycięcia drzewa, w przeciwieństwie do poprzednich hiperparametrów, ma wpływ na wartości miar jakości klasyfikacji. Wraz z głębokością drzewa nieznacznie wzrastały wartości swoistości oraz dokładności, natomiast malały wartości czułości oraz F1-Score. Średnio przyjmując niemal takie same wartości jak przy badaniu wpływu zmiany pozostałych hiperparametrów.  
+Poziom przycięcia drzewa, w przeciwieństwie do poprzednich hiperparametrów, ma wpływ na wartości miar jakości klasyfikacji. Wraz z głębokością drzewa nieznacznie wzrastały wartości swoistości oraz dokładności, natomiast malały wartości czułości oraz F1-Score. Średnio przyjmowały one niemal takie same wartości jak przy badaniu wpływu zmiany pozostałych hiperparametrów.  
   
   
 W tabeli poniżej przedstawiono najlepszą kombinację hiperparametrów pod względem F1-Score uzyskaną w wyniku walidacji krzyżowej.
@@ -1464,10 +1473,10 @@ kable(najlepszy_model_las,
       format = "html")
 ```
 
-Najlepsze wyniki uzyskano przy bardzo gęstym lesie, w którym liczba drzew wyniosła 200, najmniejszej testowanej liczby zmiennych w podziale, czyli 3, oraz przy bardzo krótkich drzewach, z maksymalnym progiem przycięcia wynoszącym 2.   
+Najlepsze wyniki uzyskano dla lasu, w którym liczba drzew wyniosła `r najlepszy_model_las[["Liczba drzew"]]`, liczba zmiennych w podziale – `r najlepszy_model_las[["Liczba zmiennych w podziale"]]`, a maksymalny poziom przycięcia – `r najlepszy_model_las[["Poziom przycięcia"]]`. Średni F1-Score wyniósł dla tej kombinacji około `r procent(najlepszy_model_las[["F1 score"]])`.   
   
   
-Na poniższym wykresie zaprezentowano ważność zmiennych w najlepszym modelu lasu losowego. Uzyskanego w procesie walidacji.
+Na poniższym wykresie zaprezentowano ważność zmiennych w najlepszym modelu lasu losowego, uzyskanym w procesie walidacji.
 
 
 ```{r}
@@ -1509,7 +1518,7 @@ ggplot(
   )
 ```
 
-W najlepszym modelu lasu losowego, największy wpływ na predykcję mają zmienne opisując siłę, jakość i formę drużyny. Najważniejsza okazała się różnica w średniej pozycji ligowej w ostatnich pięciu sezonach. Jest to intuicyjny i logiczny wniosek, gdyż im wyżej drużyna kończyła sezony w tabeli, tym w teorii powinna być faworytem w spotkaniu z analogicznie niżej umiejscowioną drużyną. Kolejne miejsca zajęły statystyki ofensywne takie jak średnie różnice w strzelonych golach czy oddanych strzałach. Istotny wpływ miała także zmienna opisująca średnią różnicę w formie drużyny, można snuć domysły, iż drużyny, które są w formie przeciwko drużynom, które w formie nie są, radzą sobie lepiej. Średnio ważnymi zmiennymi były te odpowiadające za defensywę, mówiące o średniej liczbie goli strzelonych przeciwko czy średniej liczbie strzałów celnych przeciwko gospodarzom. Niemal żadną wartość informacyjną wykazały zmienne opisujące kary indywidualne (żółte i czerwone kartki) oraz fakt czy drużyna gospodarzy była beniaminkiem.  
+W najlepszym modelu lasu losowego, największy wpływ na predykcję mają zmienne opisujące siłę, jakość i formę drużyny. Najważniejsza okazała się różnica w średniej pozycji ligowej w ostatnich pięciu sezonach. Jest to intuicyjny i logiczny wniosek, gdyż im wyżej drużyna kończyła sezony w tabeli, tym w teorii powinna być faworytem w spotkaniu z analogicznie niżej umiejscowioną drużyną. Kolejne miejsca zajęły statystyki ofensywne takie jak średnie różnice w strzelonych golach czy oddanych strzałach. Istotny wpływ miała także zmienna opisująca średnią różnicę w formie drużyny, można snuć domysły, iż drużyny, które są w formie przeciwko drużynom, które w formie nie są, radzą sobie lepiej. Średnio ważnymi zmiennymi były te odpowiadające za defensywę, mówiące o średniej liczbie goli strzelonych przeciwko czy średniej liczbie strzałów celnych przeciwko gospodarzom. Niemal żadną wartość informacyjną wykazały zmienne opisujące kary indywidualne (żółte i czerwone kartki) oraz fakt czy drużyna gospodarzy była beniaminkiem.  
   
   
 W tabeli poniżej zaprezentowano ostateczne wyniki działania algorytmu na pełnym zbiorze treningowym i niewidocznym wcześniej zbiorze testowym.
@@ -1558,17 +1567,17 @@ kable(najlepszy_las_wyniki,
       format = "html")
 ```
 
-Wyniki uzyskane na zbiorach treningowym i uczącym były niemal identyczne, jak te uzyskane dla algorytmy drzew decyzyjnych. Ponownie model przewidywał około dwie na trzy poprawne obserwacje, średnio poprawnie klasyfikował co drugą wartość klasy pozytywnej, dużo lepiej radził sobie przy klasyfikacji klasy negatywnej, a wartość F1-Score była średnio zadowalająca.
+Wyniki uzyskane na zbiorach treningowym i testowym były zbliżone do tych uzyskanych dla drzewa decyzyjnego. Na zbiorze testowym model poprawnie przewidział `r procent(najlepszy_las_wyniki[2, "Dokładność"])` obserwacji. Czułość wyniosła `r procent(najlepszy_las_wyniki[2, "Czułość"])`, a swoistość `r procent(najlepszy_las_wyniki[2, "Swoistość"])`, więc model ponownie dużo lepiej radził sobie z klasą negatywną niż pozytywną. Wartość F1-Score, równa `r procent(najlepszy_las_wyniki[2, "F1 score"])`, była średnio zadowalająca.
 
 ## Regresja logistyczna
 
 Regresja logistyczna oparta jest o szansę, czyli funkcję określającą prawdopodobieństwo wystąpienia danego zjawiska. Jest to iloraz prawdopodobieństwa sukcesu do prawdopodobieństwa porażki.  
   
   
-Logit, będący logarytmem szansy, liniowo zależy od zmiennych objaśniających i mówi o tym jak zmieni się szansa na to, że zajdzie jakieś zdarzenie w zależności od znaku parametru $β_i$. Jeśli $e^{β_i} > 0$, to wzrost wartości czynnika wpłynie pozytywnie na zaistnienie zjawiska.  
+Logit, będący logarytmem szansy, liniowo zależy od zmiennych objaśniających i mówi o tym jak zmieni się szansa na to, że zajdzie jakieś zdarzenie w zależności od znaku parametru $β_i$. Jeśli $e^{β_i} > 1$ (czyli $β_i > 0$), to wzrost wartości czynnika wpłynie pozytywnie na zaistnienie zjawiska.  
   
   
-Podstawowym założeniem regresji logistycznej jest binarna postać zmiennej objaśnianej. Pomiędzy zmiennymi objaśniającymi nie może zachodzić liniowa korelacja ani współzależność, dlatego ustalana jest wartość referencyjna, do których odnosimy otrzymane wartości. W przypadku zmiennych kategorycznych o N poziomów, w modelu uwzględniamy N-1 poziomów, zapobiegając współliniowości.  
+Podstawowym założeniem regresji logistycznej jest binarna postać zmiennej objaśnianej. Pomiędzy zmiennymi objaśniającymi nie może zachodzić liniowa korelacja ani współzależność, dlatego ustalana jest wartość referencyjna, do której odnosimy otrzymane wartości. W przypadku zmiennych kategorycznych o N poziomów, w modelu uwzględniamy N-1 poziomów, zapobiegając współliniowości.  
   
   
 Dla regresji logistycznej sprawdzono, jak zmieniały się wartości miar w zależności od różnych progów odcięcia, w tej pracy przyjętych równych 0.2, 0.4, 0.6, 0.8.   
@@ -1689,7 +1698,7 @@ wyniki_regresja_cv_long %>%
 Wraz ze zwiększaniem progu odcięcia, znaczny wzrost zanotowała swoistość, gdyż algorytm preferował dla obserwacji niepewnych przypisać wartość negatywną niż próbować zgadywać. Notuje ona wzrost z około 10% do niemal 100%. Inaczej sprawa ma się z pozostałymi parametrami. Dokładność nie zmienia się znacząco w zależności od zmiany progu odcięcia, oscylując w okolicach wartości 0.55. Widoczne, znaczące spadki zaobserwowano dla czułości i F1-Score. Czułość spada z prawie 100% do 2%, a F1-Score notuje spadek ze średnio 60% do średnio 6%.   
   
   
-Im niższy próg odcięcia, tym algorytm częściej przypisywał obserwacją, wartość pozytywną, jednocześnie trafiając w wiele faktycznych, analogicznie im próg odcięcia był wyższy, tym model przypisywał więcej zer, również poprawnie klasyfikując wiele z nich. Balans zaobserwowano w środkowych wartościach progu odcięcia. Dlatego też w tabeli poniżej zaprezentowano zgodnie z wcześniejszymi sekcjami, najlepszą kombinację parametrów pod względem F1-Score, oraz dobrze zbalansowaną kombinację, w których średnia wartość F1-Score jest nieznacznie niższa.
+Im niższy próg odcięcia, tym algorytm częściej przypisywał obserwacjom wartość pozytywną, jednocześnie trafiając w wiele faktycznych, analogicznie im próg odcięcia był wyższy, tym model przypisywał więcej zer, również poprawnie klasyfikując wiele z nich. Balans zaobserwowano w środkowych wartościach progu odcięcia. Dlatego też w tabeli poniżej zaprezentowano zgodnie z wcześniejszymi sekcjami, najlepszą kombinację parametrów pod względem F1-Score, oraz dobrze zbalansowaną kombinację, w której średnia wartość F1-Score jest nieznacznie niższa.
 
 
 ```{r}
@@ -1707,7 +1716,7 @@ najlepszy_model_regresja <- najlepszy_model_regresja %>%
   slice(2)
 ```
 
-Najwyższą wartość F1-Score uzyskano dla najniższego z możliwych progów odcięcia, wynoszącego 0.2, jednakże z racji niezbalansowania miar czułości (96%) i swoistości (9.5%), przedstawiono także wartości miar klasyfikacji dla wyższego progu odcięcia wynoszącego 0.4, gdzie wartości te były dobrze zbalansowane. Tą wartość progu odcięcia wykorzystano poniżej we właściwej fazie trenowania i testowania modelu. W tym przypadku, dokładność wyniosła około 60%, czułość 72%, swoistość około 52%, a F1-Score – 62%.  
+Najwyższą wartość F1-Score uzyskano dla najniższego z możliwych progów odcięcia, wynoszącego 0.2, jednakże z racji niezbalansowania miar czułości (96%) i swoistości (9.5%), przedstawiono także wartości miar klasyfikacji dla wyższego progu odcięcia wynoszącego 0.4, gdzie wartości te były dobrze zbalansowane. Tę wartość progu odcięcia wykorzystano poniżej we właściwej fazie trenowania i testowania modelu. W tym przypadku, dokładność wyniosła około 60%, czułość 72%, swoistość około 52%, a F1-Score – 62%.  
   
   
 Przed przedstawieniem faktycznych wyników w tabeli poniżej zaprezentowano współczynniki w najlepszym, dobrze zbalansowanym modelu regresji logistycznej
@@ -1736,7 +1745,7 @@ kable(wspolczynniki_regresja,
   row_spec(0, background = "black", color = "white", bold = TRUE) 
 ```
 
-Analiza współczynników regresji logistycznej pokazuje, że jedynymi istotnie statystycznymi zmiennymi są *Diff_AvgPlace* oraz *Diff_FaulsFor*. Ujemna wartość współczynnika przy *Diff_AvgPlace* wskazuje, że im niższa pozycja w tabeli w pięciu poprzednich sezonach gospodarzy, tym niższa o około 4% szansa na końcowe zwycięstwo. Istotny statystycznie okazał się również współczynnik przy *Diff_FoulsFor*, co sugeruje, że większa liczba fauli popełnianych przez gospodarzy jest powiązana ze spadkiem szans na wygraną o około 5%.  
+Analiza współczynników regresji logistycznej pokazuje, że na poziomie istotności 0,05 istotnymi statystycznie zmiennymi są jedynie *Diff_AvgPlace*, *Diff_FoulsFor* oraz *Home_Expansion_team*. Ujemna wartość współczynnika przy *Diff_AvgPlace* wskazuje, że im niższa pozycja w tabeli w pięciu poprzednich sezonach gospodarzy, tym niższa o około 4% szansa na końcowe zwycięstwo. Istotny statystycznie okazał się również współczynnik przy *Diff_FoulsFor*, co sugeruje, że większa liczba fauli popełnianych przez gospodarzy jest powiązana ze spadkiem szans na wygraną o około 5%.  
   
   
 Pozostałe zmienne meczowe, takie jak różnice w strzałach, rzutach rożnych czy kartkach nie wykazują istotnego wpływu na wynik meczu.  
@@ -1785,17 +1794,17 @@ kable(najlepsza_regresja_wyniki,
       format = "html")
 ```
 
-Poprawnie, model przewidywał w 62% obserwacji, co ponownie jest nie do końca zadowalającą wartością. Wartość czułości wyniosła 70% co wskazuje, że regresja dużo lepiej poradziła sobie z poprawną klasyfikacją zwycięstw niż algorytmy związane z drzewami, jednakże kosztem obniżenia wartości swoistości, wynoszącej w tym przypadku 56%. Tym razem model lepiej radził sobie z przypisaniem obserwacji do klasy pozytywnej niż negatywnej. Wartość F1-Score wynoszącą 62% była wyższa niż w poprzednich algorytmach, jednak wciąż nieidealna.
+Poprawnie, model przewidywał w 62% obserwacji, co ponownie jest nie do końca zadowalającą wartością. Wartość czułości wyniosła 70% co wskazuje, że regresja dużo lepiej poradziła sobie z poprawną klasyfikacją zwycięstw niż algorytmy związane z drzewami, jednakże kosztem obniżenia wartości swoistości, wynoszącej w tym przypadku 56%. Tym razem model lepiej radził sobie z przypisaniem obserwacji do klasy pozytywnej niż negatywnej. Wartość F1-Score wynosząca 62% była wyższa niż w poprzednich algorytmach, jednak wciąż nieidealna.
 
 ## KNN
 
-Metoda k-najbliższych sąsiadów polega na przewidzeniu do której z grup trafi nowy obiekt na podstawie podobieństwa z innymi istniejącymi już obiektami. Podobieństwo to liczy się np. jako odległość (np. euklidesowa). Grupa, do której trafi obiekt jest wybierana na podstawie grupy większości sąsiadów wśród k najbliższych. K to liczba sąsiadów, którzy są brani pod uwagę przy klasyfikacji nowego obiektu.  Koniecznym wymogiem do uzyskania poprawnego działania algorytmu jest uprzednia standaryzacja danych oraz zamiana zmiennych kategorycznych na numeryczne lub tzw. *dummy variables*, jednak w przypadku cechy *Diff_Last5Win* nie było to problemem, ponieważ jej klasy mają uzasadnienie matematyczne oraz odległości między nimi są zasadne, a więc wystarczyło zastosować konwersję na liczby.
+Metoda k-najbliższych sąsiadów polega na przewidzeniu do której z grup trafi nowy obiekt na podstawie podobieństwa z innymi istniejącymi już obiektami. Podobieństwo to liczy się np. jako odległość (np. euklidesowa). Grupa, do której trafi obiekt jest wybierana na podstawie grupy większości sąsiadów wśród k najbliższych. K to liczba sąsiadów, którzy są brani pod uwagę przy klasyfikacji nowego obiektu.  Koniecznym wymogiem do uzyskania poprawnego działania algorytmu jest uprzednia standaryzacja danych oraz zamiana zmiennych kategorycznych na numeryczne lub tzw. *dummy variables*, jednak w przypadku cechy *Diff_Last5Win* nie było to problemem, ponieważ jej klasy mają uzasadnienie matematyczne oraz odległości między nimi są zasadne, a więc wystarczyło zastosować konwersję na liczby, a następnie standaryzację, tak jak dla zmiennych numerycznych. Średnie i odchylenia standardowe wyznaczano wyłącznie na zbiorze treningowym (w walidacji krzyżowej osobno w każdej iteracji), a następnie stosowano je również do zbioru walidacyjnego lub testowego.
   
   
 Jak dla każdego z poprzednich algorytmów, dla KNN sprawdzono, jak zmieniały się wartości miar w zależności od różnej liczby sąsiadów, w tej pracy ustalonej na 3, 5, 7, 9.   
   
   
-Uzyskane wyniki przedstawiono w poniższej tabeli, a na wykresach przedstawiono zmianę wartości miar jakości klasyfikacji w zależności od zmiany progu odcięcia.
+Uzyskane wyniki przedstawiono w poniższej tabeli, a na wykresach przedstawiono zmianę wartości miar jakości klasyfikacji w zależności od zmiany liczby sąsiadów.
 
 ```{r}
 oblicz_metryki_knn <- function(predykcje, realne, model, k, zbior) {
@@ -1820,6 +1829,16 @@ oblicz_metryki_knn <- function(predykcje, realne, model, k, zbior) {
   )
 }
 
+zmienne_skalowane <- c(zmienne_numeryczne, "Diff_Last5Win")
+
+skaluj_parametrami_treningu <- function(zbior, zbior_treningowy) {
+  srednie <- sapply(zbior_treningowy[zmienne_skalowane], mean)
+  odchylenia <- sapply(zbior_treningowy[zmienne_skalowane], sd)
+  
+  zbior[zmienne_skalowane] <- scale(zbior[zmienne_skalowane], center = srednie, scale = odchylenia)
+  zbior
+}
+
 wyniki_knn_cv <- c()
 
 parametry_k <- c(3, 5, 7, 9)
@@ -1838,8 +1857,8 @@ for (parametr_k in parametry_k) {
     zbior_train_cv$Diff_Last5Win <- as.numeric(zbior_train_cv$Diff_Last5Win)
     zbior_val$Diff_Last5Win <- as.numeric(zbior_val$Diff_Last5Win)
 
-    zbior_train_cv[zmienne_numeryczne] <- scale(zbior_train_cv[zmienne_numeryczne])
-    zbior_val[zmienne_numeryczne] <- scale(zbior_val[zmienne_numeryczne])
+    zbior_val <- skaluj_parametrami_treningu(zbior_val, zbior_train_cv)
+    zbior_train_cv <- skaluj_parametrami_treningu(zbior_train_cv, zbior_train_cv)
         
     pred_val <- knn(train = zbior_train_cv %>% select(-Outcome), test = zbior_val %>% select(-Outcome),  cl = zbior_train_cv$Outcome, k = parametr_k)
         
@@ -1912,7 +1931,7 @@ wyniki_knn_cv_long %>%
   )
 ```
 
-Zmiana liczby sąsiadów nie wpływa znacznie na zmianę wartości żadnej z badanych miar. Marginalne wzrosty wartości można zauważyć dla swoistości i dokładność, natomiast dla czułości i F1-Score widać zarówno bardzo niewielkie wzrosty jak i spadki.
+Zmiana liczby sąsiadów nie wpływa znacznie na zmianę wartości żadnej z badanych miar. Marginalne wzrosty wartości można zauważyć dla swoistości i dokładności, natomiast dla czułości i F1-Score widać zarówno bardzo niewielkie wzrosty jak i spadki.
 
 ```{r}
 najlepszy_model_knn <- wyniki_knn_cv_srednie %>%
@@ -1926,7 +1945,7 @@ kable(najlepszy_model_knn,
       format = "html")
 ```
 
-Najwyższą wartość F1-Score uzyskano dla liczby sąsiadów równej 5, a miara ta wyniosła około 55%. Średnia dokładność utrzymywała się na poziomie około 60%, czułość – 53%, a swoistość wyniosła około 67%.  
+Najwyższą wartość F1-Score uzyskano dla liczby sąsiadów równej 7, a miara ta wyniosła około 55%. Średnia dokładność utrzymywała się na poziomie około 61%, czułość – 53%, a swoistość wyniosła około 68%.  
   
   
 W tabeli poniżej zaprezentowano ostateczne wyniki działania algorytmu na pełnym zbiorze treningowym i niewidocznym wcześniej zbiorze testowym.
@@ -1942,8 +1961,8 @@ dane_testowe_knn[zmienne_binarne] <- lapply(dane_testowe_knn[zmienne_binarne], f
     dane_treningowe_knn$Diff_Last5Win <- as.numeric(dane_treningowe_knn$Diff_Last5Win)
     dane_testowe_knn$Diff_Last5Win <- as.numeric(dane_testowe_knn$Diff_Last5Win)
 
-    dane_treningowe_knn[zmienne_numeryczne] <- scale(dane_treningowe_knn[zmienne_numeryczne])
-    dane_testowe_knn[zmienne_numeryczne] <- scale(dane_testowe_knn[zmienne_numeryczne])
+    dane_testowe_knn <- skaluj_parametrami_treningu(dane_testowe_knn, dane_treningowe_knn)
+    dane_treningowe_knn <- skaluj_parametrami_treningu(dane_treningowe_knn, dane_treningowe_knn)
 
 najlepszy_knn_wyniki <- c()
 
@@ -1984,7 +2003,7 @@ kable(najlepszy_knn_wyniki,
       format = "html")
 ```
 
-Model przewidział poprawnie 60% wartości zmiennej wynikowej, co koresponduje z poprzednimi algorytmami, gdzie wartość dokładności wynosiła również nieco ponad 60%. Po zastosowaniu metody KNN, uzyskano relatywnie niską wartość czułości, wynoszącą około 53%, co oznacza, że poprawnie przewidziano zaledwie niewiele ponad połowę zwycięstw gospodarzy. Model ten lepiej przewidywał brak zwycięstwa gospodarzy, swoistość wyniosła 64%, a F1-Score – 53%. Obie te wartości są dalekie od perfekcji.
+Model przewidział poprawnie 61% wartości zmiennej wynikowej, co koresponduje z poprzednimi algorytmami, gdzie wartość dokładności wynosiła również nieco ponad 60%. Po zastosowaniu metody KNN, uzyskano relatywnie niską wartość czułości, wynoszącą około 53%, co oznacza, że poprawnie przewidziano zaledwie niewiele ponad połowę zwycięstw gospodarzy. Model ten lepiej przewidywał brak zwycięstwa gospodarzy, swoistość wyniosła 67%, a F1-Score – 55%. Obie te wartości są dalekie od perfekcji.
 
 # Zestawienie modeli
 
@@ -2038,27 +2057,47 @@ najlepszy_knn_wyniki_testowy <- najlepszy_knn_wyniki %>%
 
 najlepsze_modele_testowy <- rbind(najlepsze_drzewo_wyniki_testowy, najlepszy_las_wyniki_testowy, najlepsza_regresja_wyniki_testowy, najlepszy_knn_wyniki_testowy)
 
-kable(najlepsze_modele_testowy, 
-      caption = "<div style='text-align:center;'>Porównanie skuteczności najlepszych modeli na zbiorze testowym</div>", 
+wynik_testowy <- function(model, miara) {
+  najlepsze_modele_testowy[najlepsze_modele_testowy$Model == model, miara]
+}
+
+udzial_wygranych <- mean(dane_testowe$Outcome == 1)
+
+punkty_odniesienia <- data.frame(
+  Model = c("Punkt odniesienia: zawsze brak zwycięstwa", "Punkt odniesienia: zawsze zwycięstwo"),
+  Dokładność = round(c(1 - udzial_wygranych, udzial_wygranych), 3),
+  Czułość = c(0, 1),
+  Swoistość = c(1, 0),
+  `F1 score` = c(NA, round(2 * udzial_wygranych / (1 + udzial_wygranych), 3)),
+  check.names = FALSE
+)
+
+options(knitr.kable.NA = "–")
+
+kable(rbind(najlepsze_modele_testowy, punkty_odniesienia), 
+      caption = "<div style='text-align:center;'>Porównanie skuteczności najlepszych modeli i naiwnych punktów odniesienia na zbiorze testowym</div>", 
       digits = 4, 
       align = 'c',
       format = "html")
 ```
 
+Aby ocenić, ile modele faktycznie wnoszą, w tabeli umieszczono również dwa naiwne punkty odniesienia: regułę, która zawsze przewiduje brak zwycięstwa gospodarzy, oraz regułę, która zawsze przewiduje ich zwycięstwo. Pierwsza z nich osiąga na zbiorze testowym dokładność `r procent(punkty_odniesienia[1, "Dokładność"])`, a druga F1-Score równy `r procent(punkty_odniesienia[2, "F1 score"])`. Najdokładniejszy z modeli (`r procent(max(najlepsze_modele_testowy[["Dokładność"]]))`) przewyższa więc prostą regułę o około `r round(100 * (max(najlepsze_modele_testowy[["Dokładność"]]) - punkty_odniesienia[1, "Dokładność"]))` punktów procentowych, natomiast przewaga regresji logistycznej pod względem F1-Score (`r procent(wynik_testowy("Regresja logistyczna", "F1 score"))`) jest minimalna. Wynika to z konstrukcji tej miary, która nie uwzględnia poprawnie przewidzianych braków zwycięstwa, a tym samym premiuje częste wskazywanie klasy pozytywnej. Z tego samego powodu w walidacji krzyżowej regresji logistycznej najwyższy F1-Score uzyskał próg 0.2, przy którym model niemal zawsze przewidywał zwycięstwo gospodarzy. W dalszych badaniach warto byłoby porównać modele także z prawdopodobieństwami wynikającymi z kursów bukmacherskich, które stanowią znacznie bardziej wymagający punkt odniesienia.  
+  
+  
 Po zastosowaniu czterech algorytmów uczenia maszynowego, żaden z nich nie osiągnął wysokiej skuteczności przy przewidywaniu wyników meczów piłkarskich. Dokładność każdego z modeli oscyluje w okolicach 60%, co oznacza, że model prawidłowo przewiduje wartość zmiennej objaśnianej mniej niż dwa na trzy razy.  
   
   
-Modele oparte na tworzeniu drzew, cechowały się wysoką (w porównaniu do pozostałych) swoistością, na poziomie 73%, co oznacza, że trafnie identyfikowały brak zwycięstwa gospodarzy, jednak miało to miejsce kosztem niskich wartości czułości, dla lasu losowego mniejszej niż 50%. Dla tych algorytmów problematyczne było dobre sklasyfikowanie faktycznych zwycięstw gospodarzy. Zastosowanie metody k-najbliższych sąsiadów nie poprawiło wyraźnie czułości ani swoistości, cechował się też wyższą wartością F1-Score, jednak był jeszcze mniej dokładny niż algorytmy oparte na drzewach.  
+Modele oparte na tworzeniu drzew, cechowały się wysoką (w porównaniu do pozostałych) swoistością, wynoszącą `r procent(wynik_testowy("Drzewo decyzyjne", "Swoistość"))` dla drzewa decyzyjnego i `r procent(wynik_testowy("Las losowy", "Swoistość"))` dla lasu losowego, co oznacza, że trafnie identyfikowały brak zwycięstwa gospodarzy, jednak miało to miejsce kosztem niskich wartości czułości, równych odpowiednio `r procent(wynik_testowy("Drzewo decyzyjne", "Czułość"))` i `r procent(wynik_testowy("Las losowy", "Czułość"))`. Dla tych algorytmów problematyczne było dobre sklasyfikowanie faktycznych zwycięstw gospodarzy. Metoda k-najbliższych sąsiadów osiągnęła dokładność `r procent(wynik_testowy("KNN", "Dokładność"))` oraz F1-Score `r procent(wynik_testowy("KNN", "F1 score"))` i nie wyróżniła się na tle pozostałych algorytmów w żadnej z miar.  
   
   
-Najlepszym balansem wykazało się zastosowanie regresji logistycznej, w której dokładność wynosząca 62% była drugą z najwyższych, cechowała się najwyższą wartością czułości – 70%, co oznacza, że model dobrze klasyfikował faktycznie pozytywne obserwacje, co w kontekście obstawiania meczów piłki nożnej w celach zarobkowych jest najważniejszą miarą, gdyż chodzi o możliwość postawienia pieniędzy na jak najwięcej meczów celem maksymalizacji zarobku. Regresja cechowała się najniższą swoistością, przez co często błędnie klasyfikowała brak zwycięstwa, zwiększając ryzyko straty pieniędzy w przypadku błędnie przewidzianego wyniku meczu. Dodatkowo, to właśnie dla regresji wartość F1-Score była najwyższa, co potwierdza zdolność modelu do poprawnej identyfikacji zwycięstw.  
+Najlepszym balansem wykazało się zastosowanie regresji logistycznej, która przy dokładności wynoszącej 62% cechowała się najwyższą wartością czułości – 70%, co oznacza, że model dobrze klasyfikował faktycznie pozytywne obserwacje, co w kontekście obstawiania meczów piłki nożnej w celach zarobkowych jest najważniejszą miarą, gdyż chodzi o możliwość postawienia pieniędzy na jak najwięcej meczów celem maksymalizacji zarobku. Regresja cechowała się najniższą swoistością, przez co często błędnie klasyfikowała brak zwycięstwa, zwiększając ryzyko straty pieniędzy w przypadku błędnie przewidzianego wyniku meczu. Dodatkowo, to właśnie dla regresji wartość F1-Score była najwyższa, co potwierdza zdolność modelu do poprawnej identyfikacji zwycięstw.  
   
   
 Przeprowadzona analiza wskazuje, że mimo zastosowania kilku różnych algorytmów uczenia maszynowego, starannego wyboru zmiennych, posiadania zbalansowanego zbioru danych oraz zastosowanie walidacji krzyżowej, przewidywanie zwycięstwa lub jego braku dla gospodarzy, jest wciąż bardzo trudne i obarczone znaczącym ryzykiem, szczególnie jeśli w grę wchodzą pieniądze. Należy do tego doliczyć losowe zdarzenia meczowe takie jak kontuzje czy dyspozycyjność dnia zawodników, a także czynniki poza meczowe takie jak sytuacja w szatni, możliwe zwolnienia trenerów czy niepewną sytuację finansową klubu. Alternatywną metodą, mogącą dać lepsze wyniki w predykcji wyników meczów, ze względu na swoją kompleksowość mogłyby być sieci neuronowe, jednak jest to temat na zupełnie osobny referat.
 
 # Interpretacja regresji logistycznej
 
-Ostatnią częścią projektu była interpretacja jednego z wytrenowanych modeli uczenia maszynowego. Wybór padł tutaj na regresje logistyczną, ponieważ osiągnęła ona najwyższą wartość interesującej nas statystyki, tj. F1-Score'a, spośród wszystkich badanych algorytmów uczenia maszynowego.
+Ostatnią częścią projektu była interpretacja jednego z wytrenowanych modeli uczenia maszynowego. Wybór padł tutaj na regresję logistyczną, ponieważ osiągnęła ona najwyższą wartość interesującej nas statystyki, tj. F1-Score'a, spośród wszystkich badanych algorytmów uczenia maszynowego.
 
 ```{r}
 x_treningowy <- dane_treningowe %>% 
@@ -2132,7 +2171,7 @@ plot(pdp_regresja_binarne) +
   )
 ```
 
-Wykres PDP pokazuje, że status beniaminka zwiększa przewidywane przez model prawdopodobieństwo zdarzenia zarówno dla drużyny gospodarzy, jak i gości. Efekt ten jest jednak wyraźnie silniejszy w przypadku zmiennej *Home_Expansion_team*, gdzie przejście z wartości 0 na 1 powoduje wzrost średniej predykcji o ok. 8 punktów procentowych, podczas gdy dla *Away_Expansion_team* wzrost ten wynosi ok. 3 punkty procentowe. Oznacza to, że model przypisuje większe znaczenie temu, czy beniaminkiem jest gospodarz, niż drużyna wyjazdowa. Jest to dość ciekawa zależność w danych, która nie jest zgodna z ludzką intuicją, gdyż oznacza że model nieznacznie faworyzuje drużyne grającą u siebie w przypadkach gdy grała ona w poprzednim sezonie w niższych klasach rozgrywkowych.
+Wykres PDP pokazuje, że status beniaminka zwiększa przewidywane przez model prawdopodobieństwo zdarzenia zarówno dla drużyny gospodarzy, jak i gości. Efekt ten jest jednak wyraźnie silniejszy w przypadku zmiennej *Home_Expansion_team*, gdzie przejście z wartości 0 na 1 powoduje wzrost średniej predykcji o ok. 8 punktów procentowych, podczas gdy dla *Away_Expansion_team* wzrost ten wynosi ok. 3 punkty procentowe. Oznacza to, że model przypisuje większe znaczenie temu, czy beniaminkiem jest gospodarz, niż drużyna wyjazdowa. Jest to dość ciekawa zależność w danych, która nie jest zgodna z ludzką intuicją, gdyż oznacza że model nieznacznie faworyzuje drużynę grającą u siebie w przypadkach gdy grała ona w poprzednim sezonie w niższych klasach rozgrywkowych.
 
 ### Zmienne kategoryczne
 
@@ -2156,14 +2195,14 @@ plot(pdp_regresja_kategoryczne) +
   )
 ```
 
-Dla zmiennej kategorycznej *Diff_Last5Win*, najwyższe wartości prawdopodobieństwa obserwowane są dla skrajnych ujemnych i dodatnich kategorii (0.8). Jest to szczególnie ciekawe w przypadku wartości -1, która świadczy o wszystkich pięciu poprzednich meczach przegranych przez gospodarza oraz wygranych przez drużynę przyjezdną, a wpływa w jednoznaczny sposób na predykcje zwycięstwa zespołu grającego u siebie. Jednak sprawdzając rozdział dotyczący opisu statystyk opisowych oraz rozkładów cech, można zaobserwować, że sytuacja ta występowała w danych w zaledwie dwóch rekordach, co może świadczyć o tym, że w tych przypadkach inne zmienne miały większy wpływ na ostateczną decyzje modelu. Analogicznie sytuacja ma się dla niskiej wartości prawdopodobieństwa dla *Diff_Last5Win* równego 1.
+Dla zmiennej kategorycznej *Diff_Last5Win*, najwyższe wartości prawdopodobieństwa obserwowane są dla skrajnych ujemnych i dodatnich kategorii (0.8). Jest to szczególnie ciekawe w przypadku wartości -1, która świadczy o braku wygranej gospodarza w pięciu poprzednich meczach oraz o wszystkich pięciu wygranych przez drużynę przyjezdną, a wpływa w jednoznaczny sposób na predykcje zwycięstwa zespołu grającego u siebie. Jednak sprawdzając rozdział dotyczący opisu statystyk opisowych oraz rozkładów cech, można zaobserwować, że sytuacja ta występowała w danych w zaledwie dwóch rekordach, co może świadczyć o tym, że w tych przypadkach inne zmienne miały większy wpływ na ostateczną decyzje modelu. Analogicznie sytuacja ma się dla niskiej wartości prawdopodobieństwa dla *Diff_Last5Win* równego 1.
   
   
-Dla rekordów bliskich zeru, odpowiadających zbliżonej formie obu drużyn, prawdopodobieństwo zwycięstwa gospodarzy oscyluje wokół 45–50%, co wskazuje na ograniczoną zdolność tej zmiennej do jednoznacznego różnicowania wyniku meczu. Ogólnie rzecz biorąc w większości przedziałów zmienna ta nie generuje wyraźnego, monotonicznego trendu. Widoczne wahania pomiędzy poszczególnymi kategoriami sugerują, że krótkookresowa forma mierzona odsetkiem wygranych pięciu ostatnich spotkań ma pewien wpływ na przewidywany rezultat, jednak nie jest on niestabilny i słabszy niż w przypadku zmiennych opisujących długookresową jakość drużyny. Potwierdza to wcześniejsze wyniki modeli, w których *Diff_Last5Win* nie wykazywała istotności statystycznej po uwzględnieniu pozostałych cech.
+Dla rekordów bliskich zeru, odpowiadających zbliżonej formie obu drużyn, prawdopodobieństwo zwycięstwa gospodarzy oscyluje wokół 45–50%, co wskazuje na ograniczoną zdolność tej zmiennej do jednoznacznego różnicowania wyniku meczu. Ogólnie rzecz biorąc w większości przedziałów zmienna ta nie generuje wyraźnego, monotonicznego trendu. Widoczne wahania pomiędzy poszczególnymi kategoriami sugerują, że krótkookresowa forma mierzona odsetkiem wygranych pięciu ostatnich spotkań ma pewien wpływ na przewidywany rezultat, jednak jest on niestabilny i słabszy niż w przypadku zmiennych opisujących długookresową jakość drużyny. Potwierdza to wcześniejsze wyniki modeli, w których *Diff_Last5Win* nie wykazywała istotności statystycznej po uwzględnieniu pozostałych cech.
 
 ## PCP
 
-W przeciwieństwie do wykresów częściowej zależności, profile ceteris-paribus obliczone zostały lokalnie na podstawie jednej z obserwacji ze zbioru testowego.
+W przeciwieństwie do wykresów częściowej zależności, profile ceteris-paribus obliczone zostały lokalnie na podstawie jednej obserwacji - pierwszego chronologicznie meczu ze zbioru testowego (Mallorca - Real Sociedad, 17.09.2024 r.).
 
 ```{r}
 obserwacja_test <- dane_testowe[1, ] %>% 
@@ -2197,7 +2236,7 @@ plot(pcp) +
 
 Wykresy profili ceteris-paribus pokazują warunkowy wpływ zmiennych numerycznych na prawdopodobieństwo zwycięstwa gospodarzy, przy pozostałych cechach utrzymanych na poziomie wybranej obserwacji ze zbioru testowego. W przeciwieństwie do wykresów częściowej zależności, PCP lepiej oddają lokalne zależności w otoczeniu konkretnej obserwacji.
 
-Bez zaskoczeń, najsilniejszy i najbardziej radykalny efekt widoczny jest dla *Diff_AvgPlace*, podobnie jak w przypadku PDP wraz z pogarszaniem się pozycji gospodarzy względem rywala przewidywane prawdopodobieństwo wygranej drastycznie maleje. Zmienne ofensywne, takie jak *Diff_GoalsFor*, *Diff_ShotsFor*, *Diff_ShotsOnTargetFor*, również wpływają analogicznie jak na wykresach cześciowej zależności - wykazują dodatni, liniowy wpływ: wzrost przewagi gospodarzy w tych statystykach systematycznie zwiększa ich szansę na zwycięstwo. Natomiast ich odpowiedniki nie są już tak jednoznaczne w kontekście kierunku zmiany prawdopodobieństwa wygranej gospodarza. 
+Bez zaskoczeń, najsilniejszy i najbardziej radykalny efekt widoczny jest dla *Diff_AvgPlace*, podobnie jak w przypadku PDP wraz z pogarszaniem się pozycji gospodarzy względem rywala przewidywane prawdopodobieństwo wygranej drastycznie maleje. Zmienne ofensywne, takie jak *Diff_GoalsFor*, *Diff_ShotsFor*, *Diff_ShotsOnTargetFor*, również wpływają analogicznie jak na wykresach częściowej zależności - wykazują dodatni, liniowy wpływ: wzrost przewagi gospodarzy w tych statystykach systematycznie zwiększa ich szansę na zwycięstwo. Natomiast ich odpowiedniki nie są już tak jednoznaczne w kontekście kierunku zmiany prawdopodobieństwa wygranej gospodarza. 
 
 Wpływ fauli i kartek jest słaby: *Diff_FoulsFor* oraz *Diff_FoulsAgainst* działają lekko negatywnie, natomiast *Diff_YellowCards* i *Diff_RedCards* mają marginalny, dodatni efekt w analizowanym otoczeniu, co również może się kłócić z intuicyjnym podejściem do problemu. Całościowo profile ceteris-paribus potwierdzają wcześniejsze wnioski - o decyzji modelu decydują przede wszystkim różnice jakości drużyn i skuteczność ofensywna, natomiast pozostałe zmienne pełnią rolę drugorzędną.
 
@@ -2217,7 +2256,7 @@ plot(pcp, variables = zmienne_binarne,
   )
 ```
 
-W obu przypadkach wsytępowania statusu beniaminka, efekt jest niewielki, ale dodatni: gdy *Away_Expansion_team* = 1, przewidywane prawdopodobieństwo wygranej gospodarzy rośnie nieznacznie względem sytuacji bazowej *Away_Expansion_team* = 0, co sugeruje, że obecność drużyny, która dopiero co zakwalifikowała się do najwyższej klasy rozgrywkowej, po stronie gości minimalnie sprzyja gospodarzom. Podobnie, co zaskakujące, jest w wariancie, gdy *Home_Expansion_team* = 1, model przypisuje nieco wyższe prawdopodobieństwo zwycięstwa gospodarzy niż w wariancie bazowym. Skala tych zmian to kilka punktów procentowych, co potwierdza, że status baniaminka ma charakter drugorzędny i nie przesądza o wyniku meczu, a jego wpływ jest wyraźnie słabszy niż wpływ zmiennych opisujących jakość i skuteczność drużyn.
+W obu przypadkach występowania statusu beniaminka, efekt jest niewielki, ale dodatni: gdy *Away_Expansion_team* = 1, przewidywane prawdopodobieństwo wygranej gospodarzy rośnie nieznacznie względem sytuacji bazowej *Away_Expansion_team* = 0, co sugeruje, że obecność drużyny, która dopiero co zakwalifikowała się do najwyższej klasy rozgrywkowej, po stronie gości minimalnie sprzyja gospodarzom. Podobnie, co zaskakujące, jest w wariancie, gdy *Home_Expansion_team* = 1, model przypisuje nieco wyższe prawdopodobieństwo zwycięstwa gospodarzy niż w wariancie bazowym. Skala tych zmian to kilka punktów procentowych, co potwierdza, że status beniaminka ma charakter drugorzędny i nie przesądza o wyniku meczu, a jego wpływ jest wyraźnie słabszy niż wpływ zmiennych opisujących jakość i skuteczność drużyn.
 
 ### Zmienne kategoryczne
 
@@ -2241,7 +2280,7 @@ Jak można zaobserwować, tak jak w przypadku PDP zmienna ta nie ma stabilnego t
 
 ## SHAP
 
-Wykres wartości SHAP tak jak w przypadku profili ceteris-paribus obliczony został lokalnie na podstawie tego samego losowo wybranego rekordu ze zbioru testowego.
+Wykres wartości SHAP tak jak w przypadku profili ceteris-paribus obliczony został lokalnie na podstawie tej samej obserwacji, czyli pierwszego chronologicznie meczu ze zbioru testowego.
 
 ```{r}
 shap_lokalny <- predict_parts(
@@ -2275,20 +2314,20 @@ Dodatkowo na wykresie można zaobserwować brak uwzględnienia niektórych zmien
 
 ## Podsumowanie interpretacji
 
-Podsumowując, interpretacja regresji logistycznej wskazuje, że model podejmuje decyzje w sposób spójny i w dużej mierze zgodny z piłkarską intuicją. Zarówno metody globalne (PDP), jak i lokalne (PCP, SHAP) jednoznacznie pokazują, że kluczowym czynnikiem determinującym prawdopodobieństwo zwycięstwa gospodarzy jest różnica jakości drużyn, w szczególności mierzona zmienną *Diff_AvgPlace*, której wpływ dominuje nad pozostałymi cechami. Istotną, choć wyraźnie słabszą rolę odgrywają również zmienne ofensywne opisujące zdolność do kreowania sytuacji bramkowych, takie jak liczba strzałów, strzałów celnych czy zdobytych bramek. Z kolei ich odpowiedniki defensywne nie mają już jednolitego wpływu na kierunek predykcji modelu. Natomiast pozostałe cechy takie jak zmienne związane z kartkami i statusami beniaminka mają drugorzędny efekt na wartość prawdopodobieństwa wygranej gospodarza. Dodatkowo dzięki rozdziałowi poświęconemu interpretacjom znaleziono nieintuicyjne kierunki wpływów niektórych klas zmiennej kategorycznej *Diff_Last5Win* na przyporządkowanie wyniku meczu przez regresje logistyczną, jednak dotyczą one obserwacji rzadkich więc ich wpływ na ogólne zachowanie jest ograniczony i nie wpływa znacząco na jego ocenę.
+Podsumowując, interpretacja regresji logistycznej wskazuje, że model podejmuje decyzje w sposób spójny i w dużej mierze zgodny z piłkarską intuicją. Zarówno metody globalne (PDP), jak i lokalne (PCP, SHAP) jednoznacznie pokazują, że kluczowym czynnikiem determinującym prawdopodobieństwo zwycięstwa gospodarzy jest różnica jakości drużyn, w szczególności mierzona zmienną *Diff_AvgPlace*, której wpływ dominuje nad pozostałymi cechami. Istotną, choć wyraźnie słabszą rolę odgrywają również zmienne ofensywne opisujące zdolność do kreowania sytuacji bramkowych, takie jak liczba strzałów, strzałów celnych czy zdobytych bramek. Z kolei ich odpowiedniki defensywne nie mają już jednolitego wpływu na kierunek predykcji modelu. Natomiast pozostałe cechy takie jak zmienne związane z kartkami i statusami beniaminka mają drugorzędny efekt na wartość prawdopodobieństwa wygranej gospodarza. Dodatkowo dzięki rozdziałowi poświęconemu interpretacjom znaleziono nieintuicyjne kierunki wpływów niektórych klas zmiennej kategorycznej *Diff_Last5Win* na przyporządkowanie wyniku meczu przez regresję logistyczną, jednak dotyczą one obserwacji rzadkich więc ich wpływ na ogólne zachowanie jest ograniczony i nie wpływa znacząco na jego ocenę.
 
 # Podsumowanie
 
-W niniejszym opracowaniu przeanalizowano kilka modeli uczenia maszynowego oraz dokonano analizy intepretowalności. Przedmiotem badania była próba klasyfikacji wyniku meczu jako zwycięstwa gospodarzy lub jego braku.  Do całej analizy wykorzystano dane meczowe, opisujące między innymi gole, strzały, faule czy kartki, a także zmienne niejako zbudowane w procesie przekształcania i transformacji danych, takie jak forma drużyny czy status beniaminki drużyny. Wszystkie zmienne zostały przedstawione jako różnica średnich z pięciu ostatnich meczów, w przypadku zmiennej opisującej różnicę w średnich końcowych miejscach w tabeli, było to pięć ostatnich sezonów. Zmienna objaśniana miała postać binarną i informowała o tym czy gospodarz wygrał mecz.  
+W niniejszym opracowaniu przeanalizowano kilka modeli uczenia maszynowego oraz dokonano analizy interpretowalności. Przedmiotem badania była próba klasyfikacji wyniku meczu jako zwycięstwa gospodarzy lub jego braku.  Do całej analizy wykorzystano dane meczowe, opisujące między innymi gole, strzały, faule czy kartki, a także zmienne niejako zbudowane w procesie przekształcania i transformacji danych, takie jak forma drużyny czy status beniaminka drużyny. Wszystkie zmienne zostały przedstawione jako różnica średnich z pięciu ostatnich meczów, w przypadku zmiennej opisującej różnicę w średnich końcowych miejscach w tabeli, było to pięć ostatnich sezonów. Zmienna objaśniana miała postać binarną i informowała o tym czy gospodarz wygrał mecz.  
   
   
-W ramach zestawienie modeli uczenia maszynowego, wykorzystano cztery algorytmy: drzewa decyzyjne, las losowy, regresję logistyczną oraz metodę k-najbliższych sąsiadów. W celu wybrania najlepszych hiperparametrów do użycia na zbiorach treningowym i testowym wykorzystano walidację krzyżową. Wśród miar jakość klasyfikacji, które sprawdzano na zbiorze testowym zawarto dokładność, czułość, swoistość oraz F1-Score Ostatnią z nich priorytetyzowano przy wybieraniu hiperparametrów. Otrzymanie wyniki wskazały, że wszystkie użyte algorytmy wykazywały podobny poziom dokładności, oscylujący wokół 60%, a także wahające się wartości pozostałych miar jakości klasyfikacji. Oznaczało to, że poprawne przewidzenie nawet uproszczonego wyniku meczu jest trudne i w niektórych przypadkach zupełnie nieprzewidywalne.  
+W ramach zestawienia modeli uczenia maszynowego, wykorzystano cztery algorytmy: drzewa decyzyjne, las losowy, regresję logistyczną oraz metodę k-najbliższych sąsiadów. W celu wybrania najlepszych hiperparametrów do użycia na zbiorach treningowym i testowym wykorzystano walidację krzyżową. Wśród miar jakości klasyfikacji, które sprawdzano na zbiorze testowym zawarto dokładność, czułość, swoistość oraz F1-Score. Ostatnią z nich priorytetyzowano przy wybieraniu hiperparametrów. Otrzymane wyniki wskazały, że wszystkie użyte algorytmy wykazywały podobny poziom dokładności, oscylujący wokół 60%, a także wahające się wartości pozostałych miar jakości klasyfikacji. Reguła, która zawsze przewiduje brak zwycięstwa gospodarzy, osiąga dokładność `r procent(punkty_odniesienia[1, "Dokładność"])`, a więc modele poprawiły ten wynik jedynie o kilka punktów procentowych. Oznacza to, że poprawne przewidzenie nawet uproszczonego wyniku meczu jest trudne.  
   
   
-Najlepszy kompromis pomiędzy identyfikacją zwycięstw gospodarzy (czułością) a relatywnie wysokimi pozostałymi wartościami miar uzyskała regresja logistyczna, która charakteryzowała się najwyższą czułością i F1-Score, choć kosztem niższej wartości swoistości. Modele oparte na drzewach decyzyjnych i lasach losowych lepiej radziły sobie z poprawnym przewidywaniem braku zwycięstwa gospodarzy, jednak częściej pomijały przypadki faktycznych wygranych. Metoda KNN okazała się najmniej skuteczna, przewidując zarówno zwycięstwo gospodarzy jak i jego brak gorzej niż pozostałe algorytmy.  
+Najlepszy kompromis pomiędzy identyfikacją zwycięstw gospodarzy (czułością) a relatywnie wysokimi pozostałymi wartościami miar uzyskała regresja logistyczna, która charakteryzowała się najwyższą czułością i F1-Score, choć kosztem niższej wartości swoistości. Modele oparte na drzewach decyzyjnych i lasach losowych lepiej radziły sobie z poprawnym przewidywaniem braku zwycięstwa gospodarzy, jednak częściej pomijały przypadki faktycznych wygranych. Metoda KNN osiągnęła dokładność zbliżoną do lasu losowego i regresji logistycznej, ale nie wyróżniła się w żadnej z miar.  
   
   
-Po przeprowadzeniu testowania modeli, kolejnym krokiem był analiza interpretowalności modeli do której użyto najlepszego uzyskanego modelu, czyli regresji logistycznej. W analizie tej wykorzystano wykresy PDP, PCP, SHAP. Samo badanie wykazało, że najważniejsze znaczenie dla końcowego wyniku meczu mają zmienne opisujące długookresową jakość drużyn, a w szczególności różnica średniej pozycji ligowej oraz różnice w średniej liczbie bramek i celnych strzałów. Zmienne krótkookresowe, takie odsetek zwycięstw w ostatnich pięciu meczach miały nikły wpływ na końcowy rezultat, podobnie jak status beniaminka u drużyny,  
+Po przeprowadzeniu testowania modeli, kolejnym krokiem była analiza interpretowalności modeli do której użyto najlepszego uzyskanego modelu, czyli regresji logistycznej. W analizie tej wykorzystano wykresy PDP, PCP, SHAP. Samo badanie wykazało, że najważniejsze znaczenie dla końcowego wyniku meczu mają zmienne opisujące długookresową jakość drużyn, a w szczególności różnica średniej pozycji ligowej oraz różnice w średniej liczbie bramek i celnych strzałów. Zmienne krótkookresowe, takie jak odsetek zwycięstw w ostatnich pięciu meczach miały nikły wpływ na końcowy rezultat, podobnie jak status beniaminka u drużyny.  
   
   
 Podsumowując, przeprowadzone badanie pokazuje, że mimo zdywersyfikowania liczby modeli i przetestowania wielu parametrów, próba uchwycenia istotnych zależności w meczach piłkarskich w celu przewidzenia wyniku, może nie zawsze kończyć się znacznym sukcesem. Z otrzymanych wyników jasno wynika, że przewidywanie zwycięstw gospodarzy jest trudniejsze niż przewidywanie braku końcowego triumfu, a największą wartość informacyjną niosą zmienne opisujące ogólną długotrwałą siłę i jakość drużyn, a nie krótkookresowa forma.
