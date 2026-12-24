@@ -2,8 +2,6 @@
 
 Projects completed for the **Statistical methods in market research** (*Metody analizy statystycznej w badaniach rynku*) course at the AGH University of Krakow, Faculty of Management (Computer Science and Econometrics, Master's studies, 2nd semester, April–May 2026). The first project chooses a location for a new cinema in Krakow with a spatial interaction model, and the second studies video game preferences with conjoint analysis based on an own survey.
 
-**Authors:** Wojciech Kantor, Wiktor Wójcik
-
 The reports are written in Polish.
 
 ## Projects
@@ -67,3 +65,7 @@ rmarkdown::render("<name>.Rmd")
 ```
 
 Project 1 needs internet access to download the district boundaries.
+
+## Authors
+
+Wojciech Kantor, Wiktor Wójcik
