@@ -1,11 +1,8 @@
 # Project 1: Location of a new cinema in Krakow – Huff model
 
+[View the full PDF report](Modele-przestrzenne.pdf)
+
 A spatial market analysis in R Markdown. It checks whether Krakow needs a new cinema and in which district it should be built. Nine existing cinemas are described by an attractiveness index and compared with eight candidate locations using the Huff model and real car travel times from the district centres.
-
-**Authors:** Wojciech Kantor, Wiktor Wójcik
-**Course:** Statistical Methods in Market Research (Metody analizy statystycznej w badaniach rynku), AGH University of Krakow, Faculty of Management, April 2026
-
-📄 **Report (Polish):** [Modele-przestrzenne.pdf](Modele-przestrzenne.pdf)
 
 ## Data
 
@@ -48,3 +45,11 @@ The report needs R with the packages `rmarkdown`, `knitr`, `tinytex`, `kableExtr
 ```r
 rmarkdown::render("Modele-przestrzenne.Rmd")
 ```
+
+## Course
+
+Statistical Methods in Market Research (Metody analizy statystycznej w badaniach rynku), AGH University of Krakow, Faculty of Management, April 2026
+
+## Authors
+
+Wojciech Kantor, Wiktor Wójcik
