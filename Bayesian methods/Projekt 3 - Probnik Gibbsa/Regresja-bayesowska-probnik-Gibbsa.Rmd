@@ -1,0 +1,2901 @@
+---
+title: "Projekt nr 3"
+author: "Katarzyna Wróbel, Wojciech Kantor, Mateusz Włoczek, Wiktor Wójcik"
+date: "2026-05-31"
+output: 
+  pdf_document:
+    template: eisvogel
+    latex_engine: xelatex
+    toc: false
+    pandoc_args: ["--lua-filter=wciecia.lua"]
+mainfont: "Times New Roman"
+header-includes:
+  - \usepackage{polyglossia}
+  - \setdefaultlanguage{polish}
+  - \AtBeginDocument{\renewcommand{\tablename}{Tabela}}
+  - \AtBeginDocument{\renewcommand{\figurename}{Rysunek}}
+  - \usepackage{pdflscape}
+  - \usepackage{tcolorbox}
+  - \usepackage{float}
+  - \usepackage{tocloft}
+  - \renewcommand{\cftsecfont}{}             
+  - \renewcommand{\cftsecpagefont}{}         
+  - \renewcommand{\cftsubsecfont}{}          
+  - \renewcommand{\cftsubsecpagefont}{}      
+  - \setlength{\cftsubsecindent}{1.5em}     
+  - \setlength{\cftsubsubsecindent}{3em}    
+  - \renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+  - \renewcommand{\cftsubsecleader}{\cftdotfill{\cftdotsep}}
+  - \newlistof{myequations}{equ}{Spis wzorów}
+  - \AtBeginDocument{
+      \setlength{\parindent}{0pt}
+      \setlength{\parskip}{0pt}
+    }
+  - \usepackage{indentfirst}
+---
+
+```{r setup, include=FALSE}
+library(knitr)
+library(tinytex)
+library(kableExtra)
+library(readxl)
+library(lmtest)
+library(car)
+library(metRology)
+library(ggplot2)
+library(tidyr)
+library(broom)
+library(dplyr)
+library(coda)
+library(patchwork)
+library(MASS)
+library(HDInterval)
+library(showtext)
+showtext_auto() 
+czcionka <- c("/Library/Fonts/Times New Roman.ttf",
+              "/System/Library/Fonts/Supplemental/Times New Roman.ttf")
+czcionka <- czcionka[file.exists(czcionka)]
+if (length(czcionka) > 0) {
+  font_add("Times New Roman", czcionka[1])
+}
+
+set.seed(123)
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+
+```
+
+```{=latex}
+\begin{titlepage}
+
+\centering
+
+\vspace{1cm}
+
+\includegraphics[width=0.5\textwidth]{img/logo_agh.png}
+
+\vspace{1cm}
+
+{\large AKADEMIA GÓRNICZO–HUTNICZA IM. STANISŁAWA STASZICA W KRAKOWIE}
+
+\vspace{0.5cm}
+
+{\large WYDZIAŁ ZARZĄDZANIA}
+
+\vspace{0.3cm}
+
+\vspace{0.5cm}
+
+{\LARGE \textbf{Projekt nr 3}}
+
+\vspace{0.5cm}
+
+{\Large Metody Bayesowskie}
+
+\vspace{0.7cm}
+
+\vfill
+
+\begin{flushleft}
+\Large Autorzy: \hfill 
+\parbox[t]{0.7\textwidth}{\raggedleft
+Katarzyna Wróbel, Wojciech Kantor,\\ Mateusz Włoczek,
+Wiktor Wójcik} \\[0.3cm]
+
+\Large Kierunek studiów: \hfill Informatyka i Ekonometria \\[0.3cm]
+\end{flushleft}
+
+\vfill
+
+{\textit{\large Kraków, 2026}}
+
+\end{titlepage}
+
+\clearpage
+\renewcommand{\contentsname}{Spis treści}
+\tableofcontents
+\clearpage
+```
+
+# Opis danych
+
+\noindent\hspace*{1.5em} Celem badania tak jak poprzednio jest zastosowanie wnioskowania bayesowskiego w modelu regresji wielorakiej. Dane przekrojowe uwzględnione w badaniu pochodzą z 380 powiatów znajdujących się w Rzeczypospolitej Polskiej. Zmienną objaśnianą jest liczba bezrobotnych zarejestrowana przez [Główny Urząd Statystyczny](https://bdl.stat.gov.pl/bdl/dane/podgrup/temat) na terenie każdej z wcześniej wspomnianych jednostek terytorialnych. Na wyjaśnienie jej zmienności zdecydowano się na wytypowanie czterech cech objaśniających pobranych z tego samego źródła. Są nimi:  
+  
+*X1* - liczba budynków mieszkalnych na terenie powiatu,  
+  
+*X2* - przeciętne wynagrodzenie brutto dla pracowników zamieszkujących teren powiatu,  
+  
+*X3* - liczba podmiotów gospodarki narodowej wyrejestrowanych z rejestru REGON z siedzibą na terenie powiatu,  
+  
+*X4* - liczba łóżek szpitalnych na terenie powiatu.  
+  
+\vspace{1em}    
+Warto dodać w tym miejscu, że w danych występowały braki danych dla 22 powiatów, które zostały w późniejszych częściach pominięte.
+  
+# Poprzednie badanie
+
+\noindent\hspace*{1.5em} W celu wyznaczenia rozkładu a priori przeprowadzono estymację regresji na podstawie danych pochodzących z 2023 r., podczas gdy właściwe badanie będzie wykorzystywać rekordy z następnego roku, tj. 2024, tak jak w przypadku poprzedniej pracy.  
+  
+\vspace{1em}
+W procesie tworzenia modelu pomocniczego zdecydowano się na przekształcenie regresji do postaci:
+\begin{equation}
+log(y) = log(X1) + log(X2) + log(X3) + X4
+\label{eq:wzor_regresja}
+\end{equation}
+gdzie:  
+  
+$y$ - zmienna objaśniana,  
+  
+$X1, X2, X3, X4$ - zmienne objaśniające,  
+  
+\vspace{1em}
+gdyż na podstawie eksperymentowania z różnymi postaciami regresji to ta konfiguracja gwarantowała najodpowiedniejsze dla dalszej części badania wyniki. Dodatkowo, aby umożliwić powyższe przekształcenia, z danych z 2023 r. usunięto jeden powiat, dla którego przeciętne wynagrodzenie wynosiło 0, co oznacza w rzeczywistości brak danych. Wartości zerowe liczby łóżek szpitalnych pozostawiono bez zmian, gdyż zmienna ta nie jest logarytmowana. 
+  
+\newpage
+Po przeprowadzeniu estymacji otrzymano oszacowania parametrów znajdujące się w tabeli poniżej.
+
+```{r}
+dane_poprzednie_badanie <- na.omit(read_excel("data/dane_projekt.xlsx", 
+                        sheet = "2023"))
+
+dane_poprzednie_badanie <- dane_poprzednie_badanie[dane_poprzednie_badanie$wynagrodzenie_2023 > 0, ]
+dane_poprzednie_badanie <- dane_poprzednie_badanie %>%
+  rename(
+    y = bezrobotni_2023,
+    X1 = budynki_mieszkalne_2023,
+    X2 = wynagrodzenie_2023,
+    X3 = wycofane_firmy_2023,
+    X4 = szpitale_lozka_2023
+  ) %>%
+  mutate(
+    y=log(y),
+    X1=log(X1),
+    X2=log(X2),
+    X3=log(X3)
+  )
+model0 <- lm(y ~ X1+X2+X3+X4, data = dane_poprzednie_badanie)
+
+tabela <- tidy(model0) %>%
+  dplyr::select(term, estimate, std.error) %>%
+  mutate(
+    term = recode(term,
+                  "(Intercept)" = "Wyraz wolny")
+  )
+
+colnames(tabela) <- c("Zmienna", "Wartość oszacowanego parametru", "Błąd standardowy")
+kable(tabela, caption = "Oszacowania parametrów regresji liniowej w poprzednim badaniu")  %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+Zauważono, że zmienne *X1*, *X3* i *X4* mają dodatni wpływ na zmienną zależną, przy czym największy dodatni współczynnik oszacowano dla zlogarytmizowanej *X3* (liczba podmiotów gospodarki narodowej wyrejestrowanych z rejestru REGON). Ujemny wpływ na liczbę bezrobotnych ma natomiast przeciętne wynagrodzenie (*X2*). 
+
+\vspace{1em}
+Oprócz tego obliczono sumę kwadratów reszt modelu, gdyż będzie ona potrzebna do wyznaczenia rozkładu a priori.
+
+```{r}
+reszty <- residuals(model0)
+
+reszty_tabela <- data.frame(
+  Statystyka = "Suma kwadratów reszt",
+  Wartość = sum(reszty^2)
+)
+
+kable(reszty_tabela, caption = "Suma kwadratów reszt regresji liniowej w poprzednim badaniu")  %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Dodatkowo sprawdzono założenie dotyczące normalności oraz braku heteroskedastyczności reszt. Wyniki testów statystycznych przedstawiono poniżej.
+```{r}
+testy_tabela <- data.frame(
+  Test = c("Shapiro-Wilka na normalność reszt", "Breuscha-Pagana na heteroskedastyczność reszt"),
+  "Wartość p-value" = c(shapiro.test(model0$residuals)$p.value, bptest(model0)$p.value)
+)
+colnames(testy_tabela) <- c("Test", "Wartość p-value")
+rownames(testy_tabela) <- NULL
+kable(testy_tabela, caption = "Wyniki testów statystycznych dla reszt regresji liniowej w poprzednim badaniu")  %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Na podstawie przeprowadzonego testu odrzucono hipotezę zerową o normalności reszt na poziomie 0,05, więc jedno z założeń regresji liniowej nie zostało spełnione. Mimo to zdecydowano się dalej analizować model. Z kolei test Breuscha-Pagana wskazuje brak istotnej heteroskedastyczności.
+
+# Model oszacowany za pomocą Metody Najmniejszych Kwadratów
+
+\noindent\hspace*{1.5em} Przy estymacji regresji potrzebnej do porównań względem metod bayesowskich  wykorzystano analogiczne dane do poprzedniego badania z 2024 r., a także zachowano dokładnie takie same przekształcenia zmiennych \eqref{eq:wzor_regresja}. Jedyną rożnicą przy tworzeniu modelu było wyłączenie 50 obserwacji ze zbioru treningowego w celu wykorzystania ich do późniejszego porównania prognoz.  
+
+\vspace{1em}
+Po kolejnej estymacji otrzymano następujące szacowania parametrów.
+
+```{r}
+dane_nowe <- na.omit(read_excel("data/dane_projekt.xlsx", 
+                                                   sheet = "2024"))
+
+dane_nowe <- dane_nowe[dane_nowe$wynagrodzenie_2024 > 0, ]
+
+
+dane_nowe <- dane_nowe %>%
+  rename(
+    y = bezrobotni_2024,
+    X1 = budynki_mieszkalne_2024,
+    X2 = wynagrodzenie_2024,
+    X3 = wycofane_firmy_2024,
+    X4 = szpitale_lozka_2024
+  ) %>%
+  mutate(
+    y=log(y),
+    X1=log(X1),
+    X2=log(X2),
+    X3=log(X3)
+  )
+n <- nrow(dane_nowe)
+dane_train <- dane_nowe[1:(n-50), ]
+dane_test  <- dane_nowe[(n-49):n, ]
+model1 <- lm(y ~ X1+X2+X3+X4, data = dane_train)
+
+tabela_model2 <- tidy(model1) %>%
+  dplyr::select(term, estimate, std.error) %>%
+  mutate(
+    term = recode(term,
+                  "(Intercept)" = "Wyraz wolny")
+  )
+
+colnames(tabela_model2) <- c("Zmienna", "Wartość oszacowanego parametru", "Błąd standardowy")
+kable(tabela_model2, caption = "Oszacowania parametrów regresji liniowej na nowych danych")  %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+Widać, że wyniki przedstawione w tabeli nr 4 różnią się od wartości parametrów w tabeli nr 1. Kierunki wpływu wszystkich zmiennych pozostały jednak takie same. Wartość wyrazu wolnego wzrosła z 8,989 do 11,169, a współczynnik przy *X2* zmalał z -0,718 do -0,933. Pozostałe parametry oraz błędy standardowe zmieniły się stosunkowo niewiele.
+
+\vspace{1em}
+Analogicznie zbadano również normalność oraz brak heteroskedastyczności reszt modelu.
+
+```{r}
+testy_tabela_model2 <- data.frame(
+  Test = c("Shapiro-Wilka na normalność reszt", "Breuscha-Pagana na heteroskedastyczność reszt"),
+  "Wartość p-value" = c(shapiro.test(model1$residuals)$p.value, bptest(model1)$p.value)
+)
+colnames(testy_tabela_model2) <- c("Test", "Wartość p-value")
+rownames(testy_tabela_model2) <- NULL
+kable(testy_tabela_model2, caption = "Wyniki testów statystycznych dla reszt regresji liniowej na nowych danych")  %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Tym razem nie odrzucono hipotezy ani o normalności ani o homoskedastyczności reszt modelu. Można więc stwierdzić, że w tym modelu reszty spełniają podstawowe założenia regresji liniowej.
+
+# Model z homoskedastycznością reszt
+
+\noindent\hspace*{1.5em} Pierwszy model tworzony w tym projekcie różni się od tego z poprzedniego brakiem pełnego sprzężenia rozkładów. Oznacza to, że z uwagi na brak zależności parametrów modelu regresji wielorakiej od wariancji reszt nie da się sprowadzić wyrażenia $p(\beta, \sigma^2 \mid y)$ do znanej wspólnej postaci.
+
+## Rozkład a priori
+
+\noindent\hspace*{1.5em}Modelem tworzonym w pracy, podobnie jak w poprzednim opracowaniu, jest regresja wieloraka postaci: 
+\begin{equation} 
+y = X\beta + \varepsilon,\quad \varepsilon \sim \mathcal{N}\left(0, \sigma^2 I\right) 
+\end{equation} 
+gdzie:  
+$y$ - wektor składający się z wartości zmiennej objaśnianej,  
+  
+$X$ - macierz wartości zmiennych objaśniających,  
+  
+$\beta$ - wektor nieznanych parametrów regresji,  
+  
+$\varepsilon$ - składnik losowy,  
+  
+$\mathcal{N}(0, \sigma^2 I)$ - założenie rozkładu normalnego składnika losowego.  
+
+\vspace{1em} 
+Analogicznie jak w poprzednim badaniu, przyjęto postać rozkładu a priori wariancji błędu jako: 
+\begin{equation} 
+\pi(\sigma^2) \sim \mathrm{IG}\left(\frac{\alpha_0}{2}, \frac{\delta_0}{2}\right) \end{equation}
+gdzie:  
+  
+$\pi(\sigma^2)$ - rozkład wariancji błędu,  
+  
+$\mathrm{IG}\left(\frac{\alpha_0}{2}, \frac{\delta_0}{2}\right)$ - odwrotny rozkład Gamma z parametrami $\frac{\alpha_0}{2}$ i $\frac{\delta_0}{2}$.  
+  
+\vspace{1em} 
+Z powodu przyjęcia innych założeń, niż poprzednio, dla współczynników regresji przyjęto rozkład a priori, w tym przypadku niezależny od wariancji, przyjmujący postać: \begin{equation}
+\pi(\beta) \sim \mathcal{N}\left(\beta_0, \Sigma_0 \right) 
+\end{equation}
+gdzie:  
+  
+$\pi(\beta)$ - rozkład współczynników regresji, w niniejszym opracowaniu niezależny od wariancji błędu,  
+  
+$\mathcal{N}\left(\beta_0,\; \Sigma_0 \right)$ - rozkład normalny niezależny od wariancji błędu z parametrami $\beta_0$ i $\Sigma_0$.  
+  
+\vspace{1em}
+Analogicznie jak w poprzednim badaniu, wyznaczono wymagane parametry rozkładu a priori, które następnie posłużyły do skonstruowania rozkładu a posteriori, który szczegółowo omówiono w kolejnej części opracowania.
+\begin{equation}
+\hat{\beta}_0 = (\beta_0, \beta_{X1}, \beta_{X2}, \beta_{X3}, \beta_{X4})
+\end{equation}
+gdzie:  
+  
+$\hat{\beta}_0$ - estymator wektora parametrów $\beta_0$ rozkładu a priori,  
+  
+$\beta_0, \beta_{X1}, \beta_{X2}, \beta_{X3}, \beta_{X4}$ - wyestymowane wartości parametrów modelu regresji liniowej z poprzedniego badania.  
+  
+\begin{equation}
+\hat{\alpha}_0 = n - k 
+\end{equation} 
+gdzie:  
+  
+$\hat{\alpha_0}$ - estymator wartości parametru $\alpha_0$ rozkładu a priori,  
+  
+$n$ - liczba obserwacji z poprzedniego badania,  
+  
+$k$ - liczba estymowanych parametrów regresji liniowej w poprzednim badaniu.  
+
+\begin{equation}
+\hat{\delta}_0 = \sum_{i=1}^{n} \hat{\varepsilon}_i^2 
+\end{equation} 
+gdzie:  
+  
+$n$ - jak powyżej,  
+  
+$\hat{\delta_0}$ - estymator wartości parametru $\delta_0$ rozkładu a priori,  
+  
+$\varepsilon$ - reszty modelu z poprzedniego badania.  
+  
+\begin{equation} 
+\hat{\Sigma}_0 = \widehat{\mathrm{Var}}(\hat{\beta})
+\end{equation}
+gdzie:  
+  
+$\hat{\Sigma_0}$ - estymator macierzy $\Sigma_0$ rozkładu a priori,  
+  
+$\widehat{\mathrm{Var}}(\hat{\beta})$ - macierz wariancji-kowariancji parametrów modelu regresji liniowej otrzymana z poprzedniego badania.  
+  
+\vspace{1em}
+Z powodu niezależności rozkładu parametrów od wariancji, macierz wariancji i kowariancji nie wymaga przeskalowania przez wariancję $\sigma^2$. Ostatecznie otrzymano następujące wartości parametrów rozkładu a priori. 
+
+
+```{r}
+beta0 <- coef(model0)
+
+alpha0 <- nrow(dane_poprzednie_badanie) - (length(beta0))
+
+reszty <- residuals(model0)
+delta0 <- sum(reszty^2)
+
+Sigma0 <- vcov(model0)
+
+tabela_prior <- data.frame(
+  Parametr = c(
+    "$\\alpha_0$",
+    "$\\delta_0$"
+  ),
+  Wartość = c(
+    alpha0,
+    delta0
+  )
+)
+
+kable(tabela_prior,
+      escape = FALSE,
+      format = "latex",
+      caption = "Parametry $\\alpha_0$ i $\\delta_0$ rozkładu a priori dla modelu z homoskedastycznością reszt") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+W powyższej tabeli przedstawiono początkowe wartości parametrów odpowiadających za sumę kwadratów reszt modelu oraz liczbę stopni swobody. 
+\newpage
+
+```{r}
+beta_tab <- data.frame(
+  Zmienna = c("$\\beta_{0_0}$",
+    "$\\beta_{0_1}$",
+    "$\\beta_{0_2}$",
+    "$\\beta_{0_3}$",
+    "$\\beta_{0_4}$"),
+  Wartość = as.numeric(beta0)
+)
+
+kable(beta_tab,
+      escape = FALSE,
+      format = "latex",
+      booktabs = TRUE, linesep = "", longtable = TRUE,
+      caption = "Wektor $\\beta_0$ rozkładu a priori dla modelu z homoskedastycznością reszt") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Wektor $\beta_0$ rozkładu a priori odzwierciedla wartości oszacowane w pierwszym modelu regresji (Tabela 1), co oznacza, że przyjęto je jako punkt wyjścia do dalszej analizy, traktując je jako wstępne wartości parametrów przed uwzględnieniem nowych danych. 
+
+```{r}
+sigma_tab <- as.data.frame(Sigma0)
+
+colnames(sigma_tab) <- c(
+  "$\\beta_0$",
+  "$\\beta_1$",
+  "$\\beta_2$",
+  "$\\beta_3$",
+  "$\\beta_4$"
+)
+
+rownames(sigma_tab) <- c(
+  "$\\beta_0$",
+  "$\\beta_1$",
+  "$\\beta_2$",
+  "$\\beta_3$",
+  "$\\beta_4$"
+)
+
+kable(sigma_tab,
+      escape = FALSE,
+      format = "latex", booktabs = TRUE, linesep = "", longtable = TRUE,
+      caption = "Macierz kowariancji $\\Sigma_0$ rozkładu a priori dla modelu z homoskedastycznością reszt") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+W kontekście macierzy $\Sigma_0$ największą wartość wariancji zaobserwowano dla $\beta_0$, co oznacza, że wyraz wolny jest najmniej pewny w przyjętym rozkładzie a priori. Wariancje dla pozostałych parametrów są znacznie mniejsze. Większość kowariancji między parametrami jest niewielka, wyjątkiem jest jednak silna ujemna kowariancja wyrazu wolnego i $\beta_2$ (współczynnik korelacji ok. -0,99), wynikająca z tego, że logarytm wynagrodzenia przyjmuje w powiatach zbliżone wartości. 
+
+## Rozkład a posteriori
+
+\noindent\hspace*{1.5em}Na podstawie wyznaczonych wartości parametrów rozkładów a priori obliczono parametry rozkładu a posteriori. Łączny rozkład a posteriori nie ma standardowej postaci pozwalającej na generowanie danych z powodu niezależności rozkładu parametrów a wariancji. Z tego powodu estymację parametrów przeprowadzono za pomocą próbnika Gibbsa, polegającego na iteracyjnym generowaniu wartości z rozkładów warunkowych aposteriori.  
+  
+\vspace{1em}
+Próbnik Gibbsa polega na sekwencyjnym losowaniu z zadanych rozkładów warunkowych parametrów regresji, przy początkowo ustalonej wartości $\sigma^2_0$. Następnie, wykorzystując nowe, wylosowane wartości parametrów, obliczana jest wartość $\sigma^2_i$. Proces ten powtarzany jest w zależności od zadanej liczby iteracji. Dodatkowo, po odrzuceniu N wartości (redukcja liczby rekordów związana jest z potencjalną ich silną zależnością od punktu startowego $\sigma^2_0$), uzyskane dane pochodzą z łącznego rozkładu ($\beta$, $\sigma^2$).
+
+\vspace{1em}
+W niniejszym opracowaniu jako liczbę iteracji przyjęto 10 000, a za N przyjęto 2000.
+Rozkład warunkowy parametrów regresji ma postać wielowymiarowego rozkładu normalnego:
+\begin{equation} 
+\beta \mid \sigma^2, y \sim N_k(\beta_1, \Sigma_1)
+\end{equation}
+gdzie:
+\begin{equation} 
+\Sigma_1 = \left( \sigma^{-2} X^T X + \Sigma_0^{-1} \right)^{-1}
+\end{equation}
+oraz
+\begin{equation} 
+\beta_1 = \Sigma_1 \left( \sigma^{-2} X^T y + \Sigma_0^{-1} \beta_0 \right)
+\end{equation}
+Wartości $\Sigma_0$ oraz $\beta_0$ to wyznaczone a priori wartości estymatorów macierzy wariancji i kowariancji oraz wektora parametrów regresji uzyskanych w poprzednim badaniu, opisanym szczegółowo w poprzednim projekcie.  
+
+\vspace{1em}
+Warunkowy rozkład a posteriori wariancji składnika losowego przyjmował rozkład 	odwrotny gamma postaci:
+\begin{equation} 
+\sigma^2 \mid \beta, y \sim IG\left( \frac{\alpha_1}{2}, \frac{\delta_1}{2} \right)
+\end{equation}
+gdzie:
+\begin{equation} 
+\alpha_1 = \alpha_0 + n
+\end{equation}
+oraz
+\begin{equation} 
+\delta_1 = \delta_0 + (y - X\beta)^T (y - X\beta)
+\end{equation}
+
+Parametry $\delta_0$ oraz $\alpha_0$, również zostały uzyskane w wyniku przeprowadzenia poprzedniego badania. 
+
+Na podstawie powyższych rozkładów w każdej iteracji próbnik Gibbsa zwraca kompletny zbiór wartości parametrów badanego modelu regresji wielorakiej. Tak więc jako wynik jego działania zwracana jest macierz składająca się z, w tym przypadku z 10 000, wektorów posiadających łącznie 6 wartości odwołujących się odpowiednio do parametrów $(\beta_0, \beta_1, \beta_2, \beta_3, \beta_4, \sigma^2)$. Zróżnicowanie konkretnych wartości na przestrzeni wszystkich iteracji zobrazowano na wykresie poniżej.
+
+```{r}
+y <- dane_train$y
+X <- as.matrix(dane_train[, c("X1", "X2", "X3", "X4")])
+X <- cbind(1, X)
+
+n <- nrow(X)
+k <- ncol(X)
+
+Sigma0_inv <- solve(Sigma0)
+
+
+S <- 10000
+burn <- 2000
+
+wyniki_symulacji <- data.frame(
+  i = 1:S,
+  Beta0 = numeric(S),
+  Beta1 = numeric(S),
+  Beta2 = numeric(S),
+  Beta3 = numeric(S),
+  Beta4 = numeric(S),
+  sigma2 = numeric(S)
+)
+
+
+sigma2_curr <- 1
+alpha1 <- alpha0 + n
+
+for(i in 1:S){
+
+  Sigma1 <- solve(
+    (1 / sigma2_curr) * t(X) %*% X +
+      Sigma0_inv
+  )
+
+  beta1_mean <- Sigma1 %*%
+    (
+      (1 / sigma2_curr) * t(X) %*% y +
+        Sigma0_inv %*% beta0
+    )
+
+  beta_curr <- mvrnorm(
+    n = 1,
+    mu = as.vector(beta1_mean),
+    Sigma = Sigma1
+  )
+
+  resid <- y - X %*% beta_curr
+
+  delta1 <- delta0 +
+    t(resid) %*% resid
+
+  sigma2_curr <- 1 / rgamma(
+    1,
+    shape = alpha1 / 2,
+    rate  = delta1 / 2
+  )
+
+  wyniki_symulacji$Beta0[i] <- beta_curr[1]
+  wyniki_symulacji$Beta1[i] <- beta_curr[2]
+  wyniki_symulacji$Beta2[i] <- beta_curr[3]
+  wyniki_symulacji$Beta3[i] <- beta_curr[4]
+  wyniki_symulacji$Beta4[i] <- beta_curr[5]
+
+  wyniki_symulacji$sigma2[i] <- sigma2_curr
+}
+
+statystyki_symulacji <- function(df){
+  df %>%
+    summarise(
+      Beta0_mean = mean(Beta0),
+      Beta0_sd   = sd(Beta0),
+      
+      Beta1_mean = mean(Beta1),
+      Beta1_sd   = sd(Beta1),
+      
+      Beta2_mean = mean(Beta2),
+      Beta2_sd   = sd(Beta2),
+      
+      Beta3_mean = mean(Beta3),
+      Beta3_sd   = sd(Beta3),
+      
+      Beta4_mean = mean(Beta4),
+      Beta4_sd   = sd(Beta4),
+      
+      sigma2_mean = mean(sigma2),
+      sigma2_sd   = sd(sigma2)
+    )
+}
+```
+
+
+```{r, fig.cap="Wykres zmienności wartości parametrów regresji na przestrzeni 10 000 iteracji próbnika Gibbsa dla modelu z homoskedastycznością reszt"}
+results_long <- pivot_longer(
+  wyniki_symulacji,
+  cols = c(Beta0, Beta1, Beta2, Beta3, Beta4, sigma2),
+  names_to = "Parametr",
+  values_to = "Wartość"
+) %>%
+  dplyr::mutate(
+    Parametr = dplyr::case_when(
+      Parametr == "Beta0" ~ "beta[0]",
+      Parametr == "Beta1" ~ "beta[1]",
+      Parametr == "Beta2" ~ "beta[2]",
+      Parametr == "Beta3" ~ "beta[3]",
+      Parametr == "Beta4" ~ "beta[4]",
+      Parametr == "sigma2" ~ "sigma^2"
+    )
+  )
+
+ggplot(results_long, aes(x = i, y = Wartość)) +
+  
+  geom_line(color = "lightblue") +
+  
+  facet_wrap(
+    ~Parametr,
+    scales = "free_y",
+    ncol = 2,
+    labeller = label_parsed
+  ) +
+  
+  labs(
+    x = "Iteracja",
+    y = "Wartość"
+  ) +
+  
+  theme_minimal() +
+  
+  theme(
+    text = element_text(family = "Times New Roman")
+  )
+
+stats_before <- statystyki_symulacji(wyniki_symulacji)
+```
+
+Dla każdego z sześciu parametrów widoczny jest charakterystyczny gęsty, jednorodny szum bez wyraźnych trendów, dryfu ani obszarów stagnacji, co można interpretować jako przesłankę zbieżności łańcucha do rozkładu stacjonarnego.
+
+\vspace{1em}
+Warto zwrócić uwagę na parametr $\beta_4$, którego wartości przez cały przebieg symulacji oscylują w bliskim sąsiedztwie zera. Może to sugerować jego niewielki wpływ na zmienną objaśnianą, co zostanie zweryfikowane w dalszej części analizy.
+
+
+\vspace{1em}
+Dodatkowo przedstawiono zmianę wyglądu rozkładu wartości parametrów po usunięciu pierwszych 2000 rekordów.
+
+```{r, fig.cap="Wykres zmienności wartości parametrów regresji na przestrzeni 10 000 iteracji próbnika Gibbsa po usunięciu pierwszych 2000 rekordów dla modelu z homoskedastycznością reszt"}
+wyniki_symulacji <- wyniki_symulacji[(burn + 1):S,]
+
+results_long2 <- pivot_longer(
+  wyniki_symulacji,
+  cols = c(Beta0, Beta1, Beta2, Beta3, Beta4, sigma2),
+  names_to = "Parametr",
+  values_to = "Wartość"
+) %>%
+  dplyr::mutate(
+    Parametr = dplyr::case_when(
+      Parametr == "Beta0" ~ "beta[0]",
+      Parametr == "Beta1" ~ "beta[1]",
+      Parametr == "Beta2" ~ "beta[2]",
+      Parametr == "Beta3" ~ "beta[3]",
+      Parametr == "Beta4" ~ "beta[4]",
+      Parametr == "sigma2" ~ "sigma^2"
+    )
+  )
+
+ggplot(results_long2, aes(x = i, y = Wartość)) +
+  
+  geom_line(color = "lightblue") +
+  
+  facet_wrap(
+    ~Parametr,
+    scales = "free_y",
+    ncol = 2,
+    labeller = label_parsed
+  ) +
+  
+  labs(
+    x = "Iteracja",
+    y = "Wartość"
+  ) +
+  
+  theme_minimal() +
+  
+  theme(
+    text = element_text(family = "Times New Roman")
+  )
+
+stats_after<- statystyki_symulacji(wyniki_symulacji)
+```
+
+Charakter wykresów nie uległ istotnej zmianie w stosunku do Rysunku 1- dla wszystkich sześciu parametrów nadal obserwujemy jednorodne oscylacje wokół stałych wartości, bez śladów dryfu czy stagnacji. W tym przypadku zastosowanie burn-inu miało charakter formalny.
+
+\vspace{1em}
+W celu dokładniejszej analizy sprawdzono również zmianę w podstawowych statystykach opisowych - średniej i odchyleniu standardowym - po redukcji liczby rekordów uzyskanych podczas symulacji z wykorzystaniem próbnika Gibbsa.
+
+\newpage
+```{r}
+tabela_porownawcza <- data.frame(
+  Parametr = c("$\\beta_0$",
+  "$\\beta_1$",
+  "$\\beta_2$",
+  "$\\beta_3$",
+  "$\\beta_4$",
+  "$\\sigma^2$"),
+  
+  "Średnia przed" = c(
+    stats_before$Beta0_mean,
+    stats_before$Beta1_mean,
+    stats_before$Beta2_mean,
+    stats_before$Beta3_mean,
+    stats_before$Beta4_mean,
+    stats_before$sigma2_mean
+  ),
+  
+  "Średnia po" = c(
+    stats_after$Beta0_mean,
+    stats_after$Beta1_mean,
+    stats_after$Beta2_mean,
+    stats_after$Beta3_mean,
+    stats_after$Beta4_mean,
+    stats_after$sigma2_mean
+  ),
+  
+  "Odchylenie standardowe przed" = c(
+    stats_before$Beta0_sd,
+    stats_before$Beta1_sd,
+    stats_before$Beta2_sd,
+    stats_before$Beta3_sd,
+    stats_before$Beta4_sd,
+    stats_before$sigma2_sd
+  ),
+  
+  "Odchylenie standardowe po" = c(
+    stats_after$Beta0_sd,
+    stats_after$Beta1_sd,
+    stats_after$Beta2_sd,
+    stats_after$Beta3_sd,
+    stats_after$Beta4_sd,
+    stats_after$sigma2_sd
+  )
+)
+
+colnames(tabela_porownawcza) <- c("Parametr", "Średnia przed", "Średnia po", "Odchylenie standardowe przed", "Odchylenie standardowe po")
+
+
+kable(tabela_porownawcza,
+      escape = FALSE, digits = 6,
+      format = "latex", booktabs = TRUE, linesep = "", longtable = TRUE,
+      caption = "Porównanie podstawowych statystyk opisowych przed i po usunięciu pierwszych 2000 symulacji dla każdego z badanych parametrów wariantu z homoskedastycznością reszt") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Tabela 9 potwierdza wnioski wyciągnięte na podstawie Rysunków 1 i 2. Dla wszystkich sześciu parametrów różnice w średnich przed i po usunięciu burn-in są minimalne -największa bezwzględna różnica dotyczy $\beta_0$, jednak nawet ona jest pomijalnie mała. Podobnie odchylenia standardowe pozostają praktycznie niezmienione, co świadczy o tym, że usunięcie pierwszych 2000 iteracji nie wpłynęło istotnie na kształt rozkładów a posteriori parametrów. Warto zwrócić uwagę, że $\beta_4$ ma średnią bliską zeru (około 0.00002), co jest spójne z obserwacjami z wykresów śladu. Średnia $\beta_2$ wynosi natomiast około -0.34, czyli mniej co do wartości bezwzględnej niż zarówno w rozkładzie a priori, jak i w oszacowaniu MNK. Istotność parametrów zostanie zweryfikowana w dalszej analizie.
+
+## Rozkłady brzegowe
+
+\noindent\hspace*{1.5em}W tym opracowaniu z racji na nowoprzyjęte założenia, o niezależności rozkładu $\beta$ od $\sigma^2$, rozkład a priori parametrów regresji przyjmował wielowymiarowy rozkład normalny z parametrami $\beta_0$ i $\Sigma_0$, a nie tak jak w przypadku poprzedniego projektu rozkład t-Studenta. Z kolei rozkład a priori wariancji reszt pozostał niezmienny. Natomiast na podstawie wyników algorytmu Gibbsa, w sposób empiryczny wyznaczono rozkłady brzegowe parametrów a posteriori.
+  
+\vspace{1em}
+W celu porównania rozkładów brzegowych a priori i a posteriori, zestawiono je na wykresach zarówno dla parametrów regresji jak i dla wariancji.
+
+
+```{r, fig.cap="Porównanie rozkładów brzegowych a priori i a posteriori dla modelu z homoskedastycznością reszt"}
+posterior_samples <- wyniki_symulacji
+
+beta_names <- c("Beta0", "Beta1", "Beta2", "Beta3", "Beta4")
+
+lista_prior_beta <- lapply(1:length(beta0), function(i){
+
+  sd_prior <- sqrt(Sigma0[i, i])
+
+  x <- seq(
+    beta0[i] - 4 * sd_prior,
+    beta0[i] + 4 * sd_prior,
+    length.out = 1000
+  )
+
+  dens <- dnorm(
+    x,
+    mean = beta0[i],
+    sd = sd_prior
+  )
+
+  data.frame(
+    x = x,
+    density = dens,
+    typ = "A priori",
+    parametr = paste0("beta[", i-1, "]")
+  )
+})
+
+df_prior_beta <- bind_rows(lista_prior_beta)
+
+lista_post_beta <- lapply(1:length(beta0), function(i){
+
+  samp <- posterior_samples[[ beta_names[i] ]]
+
+  dens_obj <- density(samp)
+
+  data.frame(
+    x = dens_obj$x,
+    density = dens_obj$y,
+    typ = "A posteriori",
+    parametr = paste0("beta[", i-1, "]")
+  )
+})
+
+df_post_beta <- bind_rows(lista_post_beta)
+
+dinvgamma <- function(x, shape, scale) {
+  exp(
+    shape * log(scale) - lgamma(shape) -
+      (shape + 1) * log(x) - scale / x
+  )
+}
+
+qinv_gamma <- function(p, shape, scale) {
+  1 / qgamma(1 - p, shape = shape, rate = scale)
+}
+
+shape_prior <- alpha0 / 2
+scale_prior <- delta0 / 2
+
+sigma_post <- posterior_samples$sigma2
+
+dens_sigma_post <- density(sigma_post)
+
+x_sigma_prior <- seq(
+  qinv_gamma(0.01, shape_prior, scale_prior),
+  qinv_gamma(0.99, shape_prior, scale_prior),
+  length.out = 1000
+)
+
+dens_sigma_prior <- dinvgamma(
+  x_sigma_prior,
+  shape_prior,
+  scale_prior
+)
+
+df_sigma_prior <- data.frame(
+  x = x_sigma_prior,
+  density = dens_sigma_prior,
+  typ = "A priori",
+  parametr = "sigma^2"
+)
+
+df_sigma_post <- data.frame(
+  x = dens_sigma_post$x,
+  density = dens_sigma_post$y,
+  typ = "A posteriori",
+  parametr = "sigma^2"
+)
+
+df_plot_all <- bind_rows(
+  df_prior_beta,
+  df_post_beta,
+  df_sigma_prior,
+  df_sigma_post
+)
+
+ggplot(df_plot_all,
+       aes(x = x,
+           y = density,
+           color = typ)) +
+
+  geom_line(linewidth = 0.7) +
+
+  facet_wrap(
+    ~parametr,
+    scales = "free",
+    labeller = label_parsed
+  ) +
+
+  labs(
+    x = "Wartość parametru",
+    y = "Gęstość",
+    color = "Rozkład"
+  ) +
+
+  scale_color_manual(
+    values = c(
+      "A priori" = "red",
+      "A posteriori" = "lightblue"
+    )
+  ) +
+
+  theme_minimal() +
+
+  theme(
+    text = element_text(family = "Times New Roman"),
+    axis.text.x = element_text(angle = 45, hjust = 1)
+  )
+```
+
+We wszystkich przypadkach rozkład a posteriori jest wyraźnie węższy od rozkładu a priori, co świadczy o tym, że dane dostarczyły istotnej informacji i zredukowały niepewność co do wartości parametrów. Dla $\sigma^2$ widoczne jest również przesunięcie rozkładu a posteriori względem a priori - dane „skorygowały” wstępne przekonania. Dla $\beta_1$, $\beta_3$ oraz $\beta_4$ rozkłady są wyśrodkowane w podobnych miejscach.
+
+\vspace{1em}
+Szczególną uwagę zwracają $\beta_0$ oraz $\beta_2$ - ich rozkłady a posteriori są wyraźnie przesunięte w stronę zera względem rozkładów a priori. Wynika to z bardzo silnej ujemnej korelacji tych dwóch parametrów zarówno w rozkładzie a priori, jak i w danych z 2024 r.
+
+
+## Estymatory
+
+\noindent\hspace*{1.5em}Kolejną częścią było zestawienie estymatorów bayesowskich z tymi oszacowanymi Metodą Najmniejszych Kwadratów. Jako estymator bayesowski, z racji iż rozkłady parametrów były symetryczne, przyjęto wartość oczekiwaną.
+\newpage
+\begin{equation} 
+\hat{\beta}^{Bayes}_i = \mathbb{E}[\beta_i] = \beta_{1,i}
+\end{equation}  
+
+gdzie:  
+  
+$\hat{\beta}^{Bayes}_i$ -- estymator bayesowski parametru $\beta_i$,  
+
+$\mathbb{E}[\beta_i]$ -- wartość oczekiwana rozkładu parametru $\beta_i$,  
+
+$\beta_{1,i}$ -- $i$-ta wartość wektora $\beta_1$ rozkładu a posteriori.
+
+\vspace{1em}
+Do obliczenia HPDI wykorzystano autorską funkcję. Wyliczała ona najwęższy przedział zawierający 95% obserwacji. Dodatkowo aby sprawdzić istotność parametrów, obliczono prawdopodobieństwa:  
+
+dla $\beta_i > 0$:
+\begin{equation} 
+P(\beta_i > 0)
+\end{equation}  
+  
+
+dla $\beta_i < 0$:
+\begin{equation} 
+P(\beta_i < 0)
+\end{equation} 
+
+oraz sprawdzono warunek:
+\begin{equation} 
+0 \notin HPDI^{\beta_i}
+\end{equation} 
+
+Zestawiono je z tymi uzyskanymi Metodą Najmniejszych Kwadratów.
+
+```{r}
+HPDI <- function(samples, prob = 0.95){
+
+  samples <- na.omit(samples)
+
+  samples_sorted <- sort(samples)
+
+  n <- length(samples_sorted)
+
+  m <- floor(prob * n)
+
+  widths <- samples_sorted[(m + 1):n] -
+    samples_sorted[1:(n - m)]
+
+  min_idx <- which.min(widths)
+
+  lower <- samples_sorted[min_idx]
+  upper <- samples_sorted[min_idx + m]
+
+  return(c(lower = lower,
+           upper = upper))
+}
+
+parametry <- c("Beta0", "Beta1", "Beta2", "Beta3", "Beta4", "sigma2")
+
+hpdi_results <- lapply(parametry, function(param){
+
+  interval <- HPDI(
+    wyniki_symulacji[[param]],
+    prob = 0.95
+  )
+
+  data.frame(
+    Parametr = param,
+    Lower = interval[1],
+    Upper = interval[2]
+  )
+})
+
+hpdi_results <- bind_rows(hpdi_results)
+
+hpdi_istotnosc <- hpdi_results %>%
+  filter(Parametr != "sigma2")
+
+istotne_bayes <- ifelse(
+  (hpdi_istotnosc$Lower > 0) |
+    (hpdi_istotnosc$Upper < 0),
+  "Tak",
+  "Nie"
+)
+
+istotne_mnk <- ifelse( summary(model1)$coefficients[, 4] < 0.05, "istotny", "nieistotny")
+
+posterior_results <- lapply(parametry, function(param){
+
+  samples <- na.omit(wyniki_symulacji[[param]])
+
+  data.frame(
+    Parametr = param,
+    P_gt_0 = mean(samples > 0),
+    P_lt_0 = mean(samples < 0),
+    Estymator = mean(samples)
+  )
+})
+
+posterior_results <- bind_rows(posterior_results)
+
+posterior_results <- posterior_results %>%
+  filter(Parametr != "sigma2")
+
+istotnosc_tab <- data.frame(
+
+  Estymator = c(
+    "$\\widehat{\\beta}_0$",
+    "$\\widehat{\\beta}_1$",
+    "$\\widehat{\\beta}_2$",
+    "$\\widehat{\\beta}_3$",
+    "$\\widehat{\\beta}_4$"
+  ),
+
+  "Wartość estymatora" =
+    round(posterior_results$Estymator, 4),
+
+  "$0 \\notin HPDI$" =
+    istotne_bayes,
+
+  "$P(\\beta > 0)$" =
+    round(posterior_results$P_gt_0, 4),
+
+  "$P(\\beta < 0)$" =
+    round(posterior_results$P_lt_0, 4),
+  
+  "Istotność estymatorów MNK" = istotne_mnk
+)
+
+rownames(istotnosc_tab) <- NULL
+colnames(istotnosc_tab) <- c("Estymator", "Wartość estymatora", "$0 \\notin HPDI$",
+                             "$P(\\beta > 0)$", "$P(\\beta < 0)$", "Istotność estymatorów MNK")
+
+kable(
+  istotnosc_tab,
+  escape = FALSE,
+  format = "latex",
+  booktabs = TRUE, linesep = "",
+  longtable = TRUE,
+  align = "c",
+  caption = "Porównanie istotności parametrów MNK z bayesowskimi dla modelu z homoskedastycznością reszt"
+) %>%
+  kable_styling(
+    latex_options = c("striped", "hold_position"),
+    full_width = FALSE
+  )
+```
+
+Parametry $\beta_0$, $\beta_1$ oraz $\beta_3$ są istotne w obu podejściach, zero nie należy do ich HPDI, a prawdopodobieństwo że są dodatnie wynosi 1,0000, co oznacza pełną pewność co do znaku tych parametrów. Jest to spójne z wcześniejszymi obserwacjami z wykresów śladu i rozkładów brzegowych.
+
+\vspace{1em}
+Również $\beta_2$ jest istotny w obu podejściach - zero nie należy do jego HPDI, a prawdopodobieństwo, że parametr ten jest ujemny, wynosi około 0,99. Parametr $\beta_4$ z kolei jest nieistotny w obu podejściach, zero należy do jego HPDI, a $P(\beta > 0) \approx 0.80$ nie jest wystarczające do stwierdzenia istotności.
+
+\vspace{1em}
+Następnie dokonano porównania estymatorów. Dla tych uzyskanych metodą bayesowską wykorzystano wartość oczekiwaną i HPDI, a dla tych uzyskanych z MNK, użyto również wartości oczekiwanej oraz przedziałów ufności.
+
+```{r, fig.cap="Porównanie wartości parametrów MNK i bayesowskich dla modelu z homoskedastycznością reszt"}
+beta_ols <- coef(model1)
+
+conf_ols <- confint(model1)
+
+sigma2_ols <- summary(model1)$sigma^2
+
+n <- nobs(model1)
+
+p <- length(beta_ols)
+
+alpha <- 0.05
+
+sigma2_ols_lower <-
+  ((n - p) * sigma2_ols) /
+  qchisq(1 - alpha/2, df = n - p)
+
+sigma2_ols_upper <-
+  ((n - p) * sigma2_ols) /
+  qchisq(alpha/2, df = n - p)
+
+bayes_means <- sapply(
+  parametry,
+  function(param){
+    mean(wyniki_symulacji[[param]])
+  }
+)
+
+df_plot_est <- data.frame(
+
+  parametr = c(
+    paste0("beta[", 0:4, "]"),
+    "sigma^2"
+  ),
+
+  Bayes = bayes_means,
+
+  HPDI_lower = hpdi_results$Lower,
+
+  HPDI_upper = hpdi_results$Upper,
+
+  OLS = c(beta_ols, sigma2_ols),
+
+  OLS_lower = c(conf_ols[,1],
+                sigma2_ols_lower),
+
+  OLS_upper = c(conf_ols[,2],
+                sigma2_ols_upper)
+)
+
+df_long <- df_plot_est %>%
+    pivot_longer(
+    cols = c(Bayes, OLS),
+    names_to = "typ",
+    values_to = "estimate"
+  ) %>%
+
+  mutate(
+
+    lower = ifelse(
+      typ == "Bayes",
+      HPDI_lower,
+      OLS_lower
+    ),
+
+    upper = ifelse(
+      typ == "Bayes",
+      HPDI_upper,
+      OLS_upper
+    ),
+
+    typ = recode(
+      typ,
+      Bayes = "Bayes",
+      OLS = "MNK"
+    )
+  )
+
+ggplot(df_long,
+       aes(x = estimate,
+           y = typ,
+           color = typ)) +
+
+  geom_point(size = 2) +
+
+  geom_errorbarh(
+    aes(xmin = lower,
+        xmax = upper),
+    height = 0.2,
+    linewidth = 0.5
+  ) +
+
+  facet_wrap(
+    ~parametr,
+    scales = "free",
+    labeller = label_parsed
+  ) +
+
+  geom_vline(
+    xintercept = 0,
+    linetype = "dashed"
+  ) +
+  labs(
+    x = "Wartość parametru",
+    y = "",
+    color = "Metoda"
+  ) +
+
+  scale_color_manual(
+    values = c(
+      "Bayes" = "lightblue",
+      "MNK" = "red"
+    )
+  ) +
+
+  theme_minimal() +
+
+  theme(
+    text = element_text(
+      family = "Times New Roman"
+    ),
+
+    axis.text.x = element_text(
+      angle = 45,
+      hjust = 1
+    ),
+
+    legend.position = "none"
+  )
+```
+
+Najbardziej rzucającą się w oczy różnicą jest $\beta_0$ - estymator MNK wynosi około 11, podczas gdy bayesowski około 5,7. Wynika to z faktu, że estymator bayesowski opiera się na danych oraz rozkładzie a priori, natomiast estymator MNK wyłącznie na danych z 2024 roku. Dla $\beta_2$ widoczna jest kolejna rozbieżność - estymator bayesowski (ok. -0,34) jest wyraźnie bliższy zeru niż oszacowanie MNK (ok. -0,93), choć oba są ujemne i istotne.
+
+\vspace{1em}
+Dla $\beta_1$, $\beta_3$ oraz $\beta_4$ oszacowania obu metod są zbliżone co do wartości, choć przedziały ufności MNK są wyraźnie szersze niż HPDI, estymatory bayesowskie są więc bardziej precyzyjne.
+
+
+## Rozkłady predykcyjne
+
+\noindent\hspace*{1.5em}Ostatnim etapem badania było wyznaczenie bayesowskiego rozkładu predykcyjnego dla nowych obserwacji ze zbioru testowego.
+Dla każdej obserwacji ze zbioru testowego wyznaczono wartości predykcji postaci:
+
+\begin{equation}
+\hat{y}_i = x^T \beta_i + \varepsilon_i, \quad \varepsilon_i \sim \mathcal{N}\left(0, \sigma^2_i\right)
+\end{equation}
+gdzie:  
+
+$\hat{y}_i$ -- predykcja dla $i$-tego zestawu parametrów,  
+
+$x$ -- wektor zmiennych objaśniających dla danej obserwacji,  
+
+$\beta_i$, $\sigma^2_i$ - $i$-ty wektor parametrów modelu oraz $i$-ta wartość wariancji pochodzące z symulacji próbnikiem Gibbsa.  
+
+\vspace{1em}
+Dla każdej obserwacji otrzymano w ten sposób zbiór wartości:
+
+\begin{equation}
+\hat{y}_1, \hat{y}_2, \ldots, \hat{y}_S
+\end{equation}
+
+tworzących empiryczny bayesowski rozkład predykcyjny. Na jego podstawie wyznaczono wartość oczekiwaną predykcji:
+
+\begin{equation}
+\mathbb{E}[\hat{y}] = \frac{1}{S} \sum_{i=1}^{S} \hat{y}_i
+\end{equation}
+
+Rozkład predykcyjny zestawiono z wartościami uzyskanymi Metodą Najmniejszych Kwadratów. W celu lepszej wizualizacji wybrano w tym celu po 5 obserwacji najbliższych oraz najdalszych wyznaczonej regresji liniowej.
+
+```{r, fig.cap="Wykresy porównania predykcji dla pięciu rekordów najbliższych oszacowanej regresji z bayesowskimi rozkładami prognozy dla modelu z homoskedastycznością reszt"}
+X_test <- as.matrix(
+  dane_test[, c("X1","X2","X3","X4")]
+)
+
+X_test <- cbind(1, X_test)
+
+n_test <- nrow(X_test)
+
+beta_samples <- as.matrix(
+  wyniki_symulacji[, c(
+    "Beta0",
+    "Beta1",
+    "Beta2",
+    "Beta3",
+    "Beta4"
+  )]
+)
+
+sigma2_samples <- wyniki_symulacji$sigma2
+
+S <- nrow(beta_samples)
+
+pred_mean <- numeric(n_test)
+
+pred_lower <- numeric(n_test)
+
+pred_upper <- numeric(n_test)
+
+pred_samples_list <- vector("list", n_test)
+
+for(i in 1:n_test){
+
+  x0 <- X_test[i, ]
+
+  y_pred_s <- beta_samples %*% x0 + rnorm(S, 0, sqrt(sigma2_samples))
+
+  pred_samples_list[[i]] <- y_pred_s
+
+  pred_mean[i] <- mean(y_pred_s)
+
+  hpdi_i <- HPDI(y_pred_s, prob = 0.95)
+
+  pred_lower[i] <- hpdi_i[1]
+
+  pred_upper[i] <- hpdi_i[2]
+}
+
+pred_ols <- predict(
+  model1,
+  newdata = dane_test,
+  interval = "prediction",
+  level = 0.95
+)
+
+porownanie <- data.frame(
+
+  y_true = dane_test$y,
+
+  Bayes_mean = pred_mean,
+  Bayes_lower = pred_lower,
+  Bayes_upper = pred_upper,
+
+  OLS_mean = pred_ols[, "fit"],
+  OLS_lower = pred_ols[, "lwr"],
+  OLS_upper = pred_ols[, "upr"]
+)
+
+porownanie$blad <-
+  abs(
+    porownanie$y_true -
+      porownanie$OLS_mean
+  )
+
+k_best <- 5
+k_worst <- 5
+
+idx_best <- order(
+  porownanie$blad
+)[1:k_best]
+
+idx_worst <- order(
+  porownanie$blad,
+  decreasing = TRUE
+)[1:k_worst]
+
+idx_selected <- c(
+  idx_best,
+  idx_worst
+)
+
+dane_selected <- porownanie[idx_selected, ]
+
+lista_pred <- lapply(
+  1:length(idx_selected),
+  function(i){
+
+    pred_s <- pred_samples_list[[idx_selected[i]]]
+
+    dens <- density(pred_s)
+
+    data.frame(
+
+      x = dens$x,
+      density = dens$y,
+
+      id = i,
+
+      typ = ifelse(
+        i <= k_best,
+        "Najlepsze dopasowanie",
+        "Najgorsze dopasowanie"
+      ),
+
+      mu = dane_selected$Bayes_mean[i],
+
+      lower_bayes =
+        dane_selected$Bayes_lower[i],
+
+      upper_bayes =
+        dane_selected$Bayes_upper[i],
+
+      ols =
+        dane_selected$OLS_mean[i],
+
+      ols_lower =
+        dane_selected$OLS_lower[i],
+
+      ols_upper =
+        dane_selected$OLS_upper[i],
+
+      y_true =
+        dane_selected$y_true[i]
+    )
+  }
+)
+
+df_pred_plot <- bind_rows(lista_pred)
+
+df_best <- df_pred_plot %>%
+  filter(
+    typ == "Najlepsze dopasowanie"
+  )
+
+ggplot(df_best,
+       aes(x = x,
+           y = density)) +
+
+  geom_line(
+    aes(color = "Rozkład predykcyjny"),
+    linewidth = 0.5
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = y_true,
+      color = "Wartość rzeczywista"
+    ),
+    linewidth = 0.7
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = mu,
+      color = "Predykcja bayesowska"
+    ),
+    linewidth = 0.5
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = lower_bayes,
+      linetype = "HPDI predykcji"
+    ),
+    color = "lightblue"
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = upper_bayes,
+      linetype = "HPDI predykcji"
+    ),
+    color = "lightblue"
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = ols,
+      color = "Predykcja regresji"
+    ),
+    linewidth = 0.5
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = ols_lower,
+      linetype =
+        "Przedział ufności predykcji"
+    ),
+    color = "red"
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = ols_upper,
+      linetype =
+        "Przedział ufności predykcji"
+    ),
+    color = "red"
+  ) +
+
+  facet_wrap(
+    ~id,
+    scales = "free"
+  ) +
+
+  scale_color_manual(
+    name = "Linie",
+    values = c(
+      "Rozkład predykcyjny" =
+        "lightblue",
+
+      "Wartość rzeczywista" =
+        "black",
+
+      "Predykcja bayesowska" =
+        "lightblue",
+
+      "Predykcja regresji" =
+        "red"
+    )
+  ) +
+
+  scale_linetype_manual(
+    name = "Przedziały",
+    values = c(
+      "HPDI predykcji" =
+        "dashed",
+
+      "Przedział ufności predykcji" =
+        "dotted"
+    )
+  ) +
+
+  labs(
+    x = "Wartość y",
+    y = "Gęstość"
+  ) +
+
+  theme_minimal() +
+
+  theme(
+    text = element_text(
+      family = "Times New Roman"
+    )
+  )
+```
+
+Dla wszystkich pięciu obserwacji predykcja bayesowska i predykcja regresji są zbliżone do siebie, a wartości rzeczywiste mieszczą się zarówno w HPDI predykcji bayesowskiej, jak i w przedziałach predykcji MNK.
+
+\vspace{1em}
+HPDI predykcji bayesowskiej ma szerokość zbliżoną do przedziału predykcji MNK, gdyż w obu przypadkach o szerokości przedziału decyduje przede wszystkim wariancja składnika losowego, a nie niepewność oszacowania parametrów. Rozkłady predykcyjne mają kształt zbliżony do normalnego i są skoncentrowane wokół predykcji bayesowskiej.
+
+
+```{r, fig.cap="Wykresy porównania predykcji dla pięciu rekordów najodleglejszych oszacowanej regresji z bayesowskimi rozkładami prognozy dla modelu z homoskedastycznością reszt"}
+df_worst <- df_pred_plot %>%
+  filter(
+    typ == "Najgorsze dopasowanie"
+  )
+
+ggplot(df_worst,
+       aes(x = x,
+           y = density)) +
+
+  geom_line(
+    aes(color = "Rozkład predykcyjny"),
+    linewidth = 0.5
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = y_true,
+      color = "Wartość rzeczywista"
+    ),
+    linewidth = 0.7
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = mu,
+      color = "Predykcja bayesowska"
+    ),
+    linewidth = 0.5
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = lower_bayes,
+      linetype = "HPDI predykcji"
+    ),
+    color = "lightblue"
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = upper_bayes,
+      linetype = "HPDI predykcji"
+    ),
+    color = "lightblue"
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = ols,
+      color = "Predykcja regresji"
+    ),
+    linewidth = 0.5
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = ols_lower,
+      linetype =
+        "Przedział ufności predykcji"
+    ),
+    color = "red"
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = ols_upper,
+      linetype =
+        "Przedział ufności predykcji"
+    ),
+    color = "red"
+  ) +
+
+  facet_wrap(
+    ~id,
+    scales = "free"
+  ) +
+
+  scale_color_manual(
+    name = "Linie",
+    values = c(
+      "Rozkład predykcyjny" =
+        "lightblue",
+
+      "Wartość rzeczywista" =
+        "black",
+
+      "Predykcja bayesowska" =
+        "lightblue",
+
+      "Predykcja regresji" =
+        "red"
+    )
+  ) +
+
+  scale_linetype_manual(
+    name = "Przedziały",
+    values = c(
+      "HPDI predykcji" =
+        "dashed",
+
+      "Przedział ufności predykcji" =
+        "dotted"
+    )
+  ) +
+
+  labs(
+    x = "Wartość y",
+    y = "Gęstość"
+  ) +
+
+  theme_minimal() +
+
+  theme(
+    text = element_text(
+      family = "Times New Roman"
+    )
+  )
+```
+
+W przeciwieństwie do Rysunku 5, tutaj wyraźnie widać, że wartości rzeczywiste są mocno oddalone od predykcji obu metod - dla wszystkich pięciu obserwacji wartość rzeczywista leży poza przedziałem predykcji MNK oraz poza HPDI predykcji bayesowskiej, co świadczy o tym, że są to obserwacje trudne do przewidzenia dla obu metod. Predykcje bayesowskie są dla tych obserwacji nieco bliższe wartościom rzeczywistym niż predykcje MNK. 
+
+# Model z heteroskedastycznością reszt
+
+\noindent\hspace*{1.5em}Drugi model bayesowski wyznaczany w badaniu był podobny względem specyfikacji do tego pierwszego. Miał on jednak założenie dotyczące heteroskedastyczności reszt. Oznaczało to, że rozkład a priori składał się łącznie z trzech rozkładów.
+
+## Rozkład a priori
+
+\noindent\hspace*{1.5em}Podobnie jak w poprzednim przypadku, parametry modelu są niezależne od wariancji, jednakże kluczową zmianę jest wprowadzenie heteroskedastyczności. Wariancja składnika losowego różni się więc pomiędzy obserwacjami. Szacowany model ma postać:
+\begin{equation}
+y_i = \beta_1 x_{1i} + \cdots + \beta_k x_{ki} + \varepsilon_i,
+\quad i = 1, \ldots, n
+\end{equation}
+A składniki losowe jak wspomniano różnią się wariancją:
+\begin{equation}
+\varepsilon_i \sim N(0,\lambda_i^{-1}\sigma^2)
+\end{equation}
+gdzie:  
+
+$\varepsilon_i$ - składnik losowy dla $i$-tej obserwacji,  
+
+$\sigma^2$ - bazowa wariancja składnika losowego,  
+
+$\lambda_i$ - parametr odpowiadający za zróżnicowanie wariancji pomiędzy obserwacjami.
+
+\vspace{1em}
+Model zapisano więc w postaci:
+
+\begin{equation}
+y_i \sim N(x_i' \beta,\lambda_i^{-1}\sigma^2)
+\end{equation}
+Dla wariancji składnika losowego przyjęto rozkład a priori postaci:
+
+\begin{equation}
+\pi(\sigma^2) \sim IG\left(\frac{\alpha_0}{2}, \frac{\delta_0}{2}\right)
+\end{equation}
+gdzie:  
+
+$\pi(\sigma^2)$ -- rozkład a priori wariancji składnika losowego,  
+
+$IG\left(\frac{\alpha_0}{2}, \frac{\delta_0}{2}\right)$ -- odwrotny rozkład Gamma z parametrami $\frac{\alpha_0}{2}$ oraz $\frac{\delta_0}{2}$.  
+
+\vspace{1em}
+Dla współczynników regresji przyjęto niezależny rozkład a priori postaci:
+
+\begin{equation}
+\pi(\beta) \sim N(\beta_0,\Sigma_0)
+\end{equation}
+gdzie:  
+
+$\beta_0$ -- wektor wartości oczekiwanych parametrów regresji,  
+
+$\Sigma_0$ -- macierz wariancji--kowariancji parametrów regresji.
+
+\vspace{1em}
+Dodatkowo dla parametrów $\lambda_i$, odpowiadających za heteroskedastyczność składników losowych, przyjęto rozkład a priori postaci:
+\begin{equation}
+\lambda_i \sim G\left(\frac{\nu}{2}, \frac{\nu}{2}\right)
+\end{equation}
+gdzie:  
+
+$\lambda_i$ - parametr określający poziom zmienności $i$-tej obserwacji,  
+
+$G\left(\frac{\nu}{2}, \frac{\nu}{2}\right)$ - rozkład Gamma z parametrami $\frac{\nu}{2}$ oraz $\frac{\nu}{2}$,  
+
+$\nu$ - odpowiadający za wartości parametrów rozkładu gamma
+
+\vspace{1em}
+Parametry a priori zostały oszacowane na podstawie przeprowadzonego wcześniej badania. Zostały one omówione szczegółowo, we wcześniejszej sekcji opisującej rozkład a priori dla wariantu z homoskedastycznością reszt.
+
+
+```{r}
+tabela_prior2 <- data.frame(
+  Parametr = c(
+    "$\\alpha_0$",
+    "$\\delta_0$",
+    "$\\nu$"
+  ),
+  Wartość = c(
+    alpha0,
+    delta0,
+    5
+  )
+)
+
+kable(tabela_prior2,
+      escape = FALSE,
+      format = "latex",
+      caption = "Parametry $\\alpha_0$, $\\delta_0$ i $\\nu$ rozkładu a priori dla modelu z heteroskedastycznością reszt") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Wartości $\alpha_0$ oraz $\delta_0$ są identyczne jak w modelu z homoskedastycznością reszt. Dodatkowym parametrem względem wariantu pierwszego jest $\nu = 5$. Oznacza ona umiarkowane, lecz niezbyt silne przekonanie a priori o zbliżonej wariancji reszt między obserwacjami.
+
+```{r}
+kable(beta_tab,
+      escape = FALSE,
+      format = "latex",
+      booktabs = TRUE, linesep = "", longtable = TRUE,
+      caption = "Wektor $\\beta_0$ rozkładu a priori dla modelu z heteroskedastycznością reszt") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Wektor $\beta_0$ oraz macierz $\Sigma_0$ są identyczne jak w modelu z homoskedastycznością reszt, ponieważ w obu przypadkach rozkład a priori parametrów regresji jest wyznaczony na podstawie tych samych danych z 2023 r.
+
+\vspace{1em}
+Różnica między modelami dotyczy wyłącznie sposobu modelowania wariancji składnika losowego, w modelu z heteroskedastycznością dochodzi dodatkowy rozkład a priori dla $\lambda_i$, natomiast przekonania a priori co do samych współczynników regresji pozostają niezmienione. 
+
+\newpage
+```{r}
+kable(sigma_tab,
+      escape = FALSE,
+      format = "latex", booktabs = TRUE, linesep = "", longtable = TRUE,
+      caption = "Macierz kowariancji $\\Sigma_0$ rozkładu a priori dla modelu z heteroskedastycznością reszt") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+## Rozkład a posteriori
+
+\noindent\hspace*{1.5em}Podobnie jak w pierwszym wariancie, wykorzystano obliczone wartości parametrów a priori do wyznaczenia tych a posteriori. Tak jak poprzednio, nie istniała standardowa łączna postać rozkładu, co oznacza, że konieczne było wykorzystanie rozkładów warunkowych i zastosowanie algorytmu Gibbsa. Algorytm Gibbsa polega na iteracyjnym wyznaczania parametrów rozkładów. 
+W analizie wykorzystano następujące warunkowe rozkłady a posteriori parametrów modelu:
+
+\begin{equation}
+\beta \mid y,\lambda,\sigma^2 \sim N_k(\beta_1,\Sigma_1)
+\end{equation}
+
+\begin{equation}
+\sigma^2 \mid y,\beta,\lambda \sim IG\left(\frac{\alpha_1}{2},\frac{\delta_1}{2}\right)
+\end{equation}
+
+oraz
+
+\begin{equation}
+\lambda_i \mid y,\beta,\sigma^2 \sim G\left(\frac{\nu_1}{2},\frac{\nu_{2i}}{2}\right)
+\end{equation}
+
+dla $i = 1,\ldots,n$, gdzie:
+
+\begin{equation}
+\Sigma_1 =
+\left(
+\sigma^{-2}X'\Lambda X + \Sigma_0^{-1}
+\right)^{-1}
+\end{equation}
+
+\begin{equation}
+\beta_1 =
+\Sigma_1
+\left(
+\sigma^{-2}X'\Lambda y + \Sigma_0^{-1}\beta_0
+\right)
+\end{equation}
+
+\begin{equation}
+\alpha_1 = \alpha_0 + n
+\end{equation}
+
+\begin{equation}
+\delta_1 =
+\delta_0 + (y-X\beta)'\Lambda(y-X\beta)
+\end{equation}
+
+\begin{equation}
+\nu_1 = \nu + 1
+\end{equation}
+
+\begin{equation}
+\nu_{2i} =
+\nu + \sigma^{-2}(y_i - x_i'\beta)^2
+\end{equation}
+
+oraz:
+
+\begin{equation}
+\Lambda = \mathrm{diag}{\lambda_i}
+\end{equation}
+
+oznacza diagonalną macierz parametrów $\lambda_i$.
+
+\vspace{1em}
+Pozostałe parametry użyte we wzorach są identyczne jak w pierwszym wariancie. W praktyce, wynikiem działania algorytmu, jest również macierz o liczbie wierszy równej różnicy pomiędzy liczbą iteracji a liczbą opisującą poziom odcięcia i liczbie kolumn równej liczbie parametrów modelu oraz wariancji oraz dodatkowe zbiory wylosowanych wartości $\lambda_i$ dla każdej z obserwacji, z racji na założenie o heteroskedastyczności, które uwzględnione jest poprzez wprowadzenie tychże parametrów, odpowiadających za zróżnicowanie wariancji błędów pomiędzy obserwacjami.
+
+\vspace{1em}
+W tym opracowaniu ponownie przeprowadzono 10 000 iteracji, przy czym „obcięto” tak jak poprzednio 2000 pierwszych obserwacji. W niniejszym badaniu jako wartość $\nu$ przyjęto 5.
+
+```{r, fig.cap="Wykres zmienności wartości parametru $\\lambda_i$ dla poszczególnych obserwacji"}
+wyniki_symulacji2 <- data.frame(
+  i = 1:S,
+  Beta0 = numeric(S),
+  Beta1 = numeric(S),
+  Beta2 = numeric(S),
+  Beta3 = numeric(S),
+  Beta4 = numeric(S),
+  sigma2 = numeric(S)
+)
+
+lambda_mat <- matrix(
+  1,
+  nrow = S,
+  ncol = n
+)
+
+sigma2_curr <- 1
+lambda_curr <- rep(1, n)
+alpha1 <- alpha0 + n
+nu <- 5
+
+for(i in 1:S){
+
+  Lambda <- diag(lambda_curr)
+
+  Sigma1 <- solve(
+    (1 / sigma2_curr) *
+      t(X) %*% Lambda %*% X +
+      Sigma0_inv
+  )
+
+  beta1_mean <- Sigma1 %*%
+    (
+      (1 / sigma2_curr) *
+        t(X) %*% Lambda %*% y +
+        Sigma0_inv %*% beta0
+    )
+
+  beta_curr <- mvrnorm(
+    n = 1,
+    mu = as.vector(beta1_mean),
+    Sigma = Sigma1
+  )
+
+  resid <- as.vector(y - X %*% beta_curr)
+
+  delta1 <- delta0 +
+    t(resid) %*% Lambda %*% resid
+
+  sigma2_curr <- 1 / rgamma(
+    1,
+    shape = alpha1 / 2,
+    rate = delta1 / 2
+  )
+
+  nu1 <- nu + 1
+
+  nu2 <- nu +
+    (1 / sigma2_curr) * resid^2
+
+  lambda_curr <- rgamma(
+    n,
+    shape = nu1 / 2,
+    rate = nu2 / 2
+  )
+
+  wyniki_symulacji2$Beta0[i] <- beta_curr[1]
+  wyniki_symulacji2$Beta1[i] <- beta_curr[2]
+  wyniki_symulacji2$Beta2[i] <- beta_curr[3]
+  wyniki_symulacji2$Beta3[i] <- beta_curr[4]
+  wyniki_symulacji2$Beta4[i] <- beta_curr[5]
+
+  wyniki_symulacji2$sigma2[i] <- sigma2_curr
+
+  lambda_mat[i, ] <- lambda_curr
+}
+
+lambda_mean <- apply(lambda_mat, 2, mean)
+
+hpdi_lambda <- apply(
+  lambda_mat,
+  2,
+  function(x) HPDI(x, prob = 0.95)
+)
+
+lambda_lower <- hpdi_lambda[1, ]
+lambda_upper <- hpdi_lambda[2, ]
+
+df_lambda <- data.frame(
+  obs = 1:n,
+  mean = lambda_mean,
+  lower = lambda_lower,
+  upper = lambda_upper
+)
+
+ggplot(df_lambda, aes(x = obs, y = mean)) +
+
+  geom_ribbon(
+    aes(ymin = lower, ymax = upper),
+    alpha = 0.3
+  ) +
+
+  geom_line(size = 0.3) +
+
+  labs(
+    x = "Numer obserwacji",
+    y = expression(lambda),
+  ) +
+
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"))
+```
+
+Wykres przedstawia uśrednione po wszystkich iteracjach wartości parametrów $\lambda_i$ wraz z ich rozstępem w kolejnych iteracjach. Czarna linia oscyluje w pobliżu wartości 1 dla większości obserwacji, choć dla niektórych spada do około 0.4. Oznacza to, że dla tych obserwacji model przypisał przeciętnie wyższą wariancję. Niemniej nie ma wyraźnych skoków ani trendów, żadna obserwacja nie wyróżnia się drastycznie i systematycznie od pozostałych.
+
+\vspace{1em}
+Szerokie szare tło świadczy natomiast o znacznej niepewności co do indywidualnych wartości $\lambda_i$  w poszczególnych iteracjach, model próbował różnych wag dla każdej obserwacji, dopuszczając zarówno małe, jak i duże $\lambda_i$. Jest to naturalna konsekwencja przyjętego $\nu = 5$, które nie narzuca silnego przekonania o jednorodności wariancji między obserwacjami, pozostawiając modelowi elastyczność w różnicowaniu obserwacji
+
+```{r, fig.cap="Wykres zmienności wartości parametrów regresji na przestrzeni 10 000 iteracji próbnika Gibbsa dla modelu z heteroskedastycznością reszt"}
+results_long3 <- pivot_longer(
+  wyniki_symulacji2,
+  cols = -i,
+  names_to = "Parametr",
+  values_to = "Wartosc"
+) %>%
+  dplyr::mutate(
+    Parametr = dplyr::case_when(
+      Parametr == "Beta0" ~ "beta[0]",
+      Parametr == "Beta1" ~ "beta[1]",
+      Parametr == "Beta2" ~ "beta[2]",
+      Parametr == "Beta3" ~ "beta[3]",
+      Parametr == "Beta4" ~ "beta[4]",
+      Parametr == "sigma2" ~ "sigma^2"
+    )
+  )
+
+ggplot(results_long3,
+       aes(x = i,
+           y = Wartosc)) +
+
+  geom_line(color = "lightblue") +
+
+  facet_wrap(
+    ~Parametr,
+    scales = "free_y",
+    labeller = label_parsed
+  ) +
+
+  theme_minimal() +
+
+  labs(
+    x = "Iteracja",
+    y = "Wartość"
+  ) +
+  theme(
+    text = element_text(family = "Times New Roman")
+  )
+
+stats_before2 <- statystyki_symulacji(wyniki_symulacji2)
+```
+
+Rysunek 8 jest analogiczny do Rysunku 1 - dla wszystkich sześciu parametrów obserwujemy jednorodny szum bez dryfu ani stagnacji, co świadczy o zbieżności łańcucha, przy czym wartości $\beta_4$ ponownie oscylują blisko zera, a zakres wahań pozostałych parametrów jest zbliżony do tego z modelu z homoskedastycznością reszt.
+
+```{r, fig.cap="Wykres zmienności wartości parametrów regresji na przestrzeni 10 000 iteracji próbnika Gibbsa po usunięciu pierwszych 2000 rekordów dla modelu z heteroskedastycznością reszt"}
+wyniki_symulacji2 <-
+  wyniki_symulacji2[(burn + 1):S, ]
+
+results_long4 <- pivot_longer(
+  wyniki_symulacji2,
+  cols = -i,
+  names_to = "Parametr",
+  values_to = "Wartosc"
+) %>%
+  dplyr::mutate(
+    Parametr = dplyr::case_when(
+      Parametr == "Beta0" ~ "beta[0]",
+      Parametr == "Beta1" ~ "beta[1]",
+      Parametr == "Beta2" ~ "beta[2]",
+      Parametr == "Beta3" ~ "beta[3]",
+      Parametr == "Beta4" ~ "beta[4]",
+      Parametr == "sigma2" ~ "sigma^2"
+    )
+  )
+
+ggplot(results_long4,
+       aes(x = i,
+           y = Wartosc)) +
+
+  geom_line(color = "lightblue") +
+
+  facet_wrap(
+    ~Parametr,
+    scales = "free_y",
+    labeller = label_parsed
+  ) +
+
+  theme_minimal() +
+
+  labs(
+    x = "Iteracja",
+    y = "Wartość"
+  ) +
+  theme(
+    text = element_text(family = "Times New Roman")
+  )
+
+stats_after2 <- statystyki_symulacji(wyniki_symulacji2)
+```
+
+Rysunek 9 potwierdza wnioski z Rysunku 8. Charakter wykresów nie uległ istotnej zmianie po usunięciu burn-inu, dla wszystkich sześciu parametrów nadal obserwujemy jednorodne oscylacje wokół stałych wartości bez śladów dryfu ani stagnacji, co świadczy o tym że zastosowanie burn-inu miało charakter formalny, podobnie jak w modelu z homoskedastycznością reszt.
+
+\newpage
+\vspace{1em}
+W celu dokładniejszej analizy zbadano zmianę podstawowych statystyk opisowych przed i po usunięciu burn-inu.
+
+```{r}
+tabela_porownawcza2 <- data.frame(
+  Parametr = c("$\\beta_0$",
+  "$\\beta_1$",
+  "$\\beta_2$",
+  "$\\beta_3$",
+  "$\\beta_4$",
+  "$\\sigma^2$"),
+  
+  "Średnia przed" = c(
+    stats_before2$Beta0_mean,
+    stats_before2$Beta1_mean,
+    stats_before2$Beta2_mean,
+    stats_before2$Beta3_mean,
+    stats_before2$Beta4_mean,
+    stats_before2$sigma2_mean
+  ),
+  
+  "Średnia po" = c(
+    stats_after2$Beta0_mean,
+    stats_after2$Beta1_mean,
+    stats_after2$Beta2_mean,
+    stats_after2$Beta3_mean,
+    stats_after2$Beta4_mean,
+    stats_after2$sigma2_mean
+  ),
+  
+  "Odchylenie standardowe przed" = c(
+    stats_before2$Beta0_sd,
+    stats_before2$Beta1_sd,
+    stats_before2$Beta2_sd,
+    stats_before2$Beta3_sd,
+    stats_before2$Beta4_sd,
+    stats_before2$sigma2_sd
+  ),
+  
+  "Odchylenie standardowe po" = c(
+    stats_after2$Beta0_sd,
+    stats_after2$Beta1_sd,
+    stats_after2$Beta2_sd,
+    stats_after2$Beta3_sd,
+    stats_after2$Beta4_sd,
+    stats_after2$sigma2_sd
+  )
+)
+
+colnames(tabela_porownawcza2) <- c("Parametr", "Średnia przed", "Średnia po", "Odchylenie standardowe przed", "Odchylenie standardowe po")
+
+
+kable(tabela_porownawcza2,
+      escape = FALSE, digits = 6,
+      format = "latex", booktabs = TRUE, linesep = "", longtable = TRUE,
+      caption = "Porównanie podstawowych statystyk opisowych przed i po usunięciu pierwszych 2000 symulacji dla każdego z badanych parametrów wariantu z heteroskedastycznością reszt") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Tabela 14 potwierdza wnioski z Rysunków 8 i 9, analogicznie jak w Tabeli 9 dla modelu z homoskedastycznością reszt, różnice w średnich oraz odchyleniach standardowych przed i po usunięciu pierwszych 2000 iteracji są dla wszystkich parametrów minimalne i praktycznie pomijalne. Warto zauważyć, że $\beta_4$ ponownie ma średnią bliską zeru, co jest spójne z obserwacjami z wykresów śladu. Ponadto wartość $\sigma^2$ jest nieznacznie niższa niż w modelu z homoskedastycznością reszt. 
+
+## Rozkłady brzegowe
+
+\noindent\hspace*{1.5em}Do porównań wykorzystano rozkłady brzegowe wyznaczone analogicznie do wariantu pierwszego. Przyjęto wtedy, że rozkład parametrów regresji ma wielowymiarowy rozkład normalny o parametrach $\beta_0$ i $\Sigma_0$. Poprzez zastosowanie algorytmu Gibbsa otrzymano rozkłady brzegowe parametrów regresji. 
+
+\vspace{1em}
+W celu porównania rozkładów brzegowych a priori i a posteriori, zestawiono je na wykresach zarówno dla parametrów regresji jak i dla wariancji składnika losowego.
+
+```{r, fig.cap="Porównanie rozkładów brzegowych a priori i a posteriori dla modelu z heteroskedastycznością reszt"}
+posterior_samples2 <- wyniki_symulacji2
+
+lista_post_beta2 <- lapply(
+  1:length(beta0),
+  function(i){
+
+    samp <- posterior_samples2[[ beta_names[i] ]]
+
+    dens_obj <- density(samp)
+
+    data.frame(
+      x = dens_obj$x,
+      density = dens_obj$y,
+      typ = "A posteriori",
+      parametr = paste0("beta[", i-1, "]")
+    )
+  }
+)
+
+df_post_beta2 <- bind_rows(lista_post_beta2)
+
+sigma_post2 <- posterior_samples2$sigma2
+
+dens_sigma_post2 <- density(sigma_post2)
+
+df_sigma_post2 <- data.frame(
+  x = dens_sigma_post2$x,
+  density = dens_sigma_post2$y,
+  typ = "A posteriori",
+  parametr = "sigma^2"
+)
+
+df_plot_all2 <- bind_rows(
+  df_prior_beta,
+  df_post_beta2,
+  df_sigma_prior,
+  df_sigma_post2
+)
+
+ggplot(df_plot_all2,
+       aes(x = x,
+           y = density,
+           color = typ)) +
+
+  geom_line(linewidth = 0.7) +
+
+  facet_wrap(
+    ~parametr,
+    scales = "free",
+    labeller = label_parsed
+  ) +
+
+  labs(
+    x = "Wartość parametru",
+    y = "Gęstość",
+    color = "Rozkład"
+  ) +
+
+  scale_color_manual(
+    values = c(
+      "A priori" = "red",
+      "A posteriori" = "lightblue"
+    )
+  ) +
+
+  theme_minimal() +
+
+  theme(
+    text = element_text(family = "Times New Roman"),
+    axis.text.x = element_text(angle = 45, hjust = 1)
+  )
+```
+
+Rysunek 10 jest analogiczny do Rysunku 3 z modelu z homoskedastycznością reszt, dla wszystkich parametrów rozkład a posteriori jest wyraźnie węższy od rozkładu a priori, co świadczy o tym że dane dostarczyły istotnej informacji i zredukowały niepewność co do wartości parametrów. Podobnie jak poprzednio, rozkłady a posteriori $\beta_0$ oraz $\beta_2$ są przesunięte w stronę zera, a dla $\sigma^2$ widoczne jest przesunięcie rozkładu a posteriori względem a priori.
+
+\vspace{1em}
+Warto jednak zwrócić uwagę na $\sigma^2$. Jego rozkład a posteriori jest wyraźnie przesunięty względem rozkładu a priori, znacznie bardziej niż w przypadku pozostałych parametrów. Wynika to z faktu że parametry $\lambda_i$ przejęły część zmienności, przez co dane mocniej skorygowały wstępne przekonania co do jej wartości.
+
+
+## Estymatory
+
+\noindent\hspace*{1.5em}Analogicznie jak w wariancie pierwszym, kolejnym elementem badania było zestawienie estymatorów bayesowskich z tymi oszacowanymi Metodą Najmniejszych Kwadratów. Podobnie jak w modelu z homoskedastycznością, rozkłady brzegowe były symetryczne oraz normalne, przez co wykorzystanie wartości oczekiwanej jako estymatora było naturalnym krokiem.
+\begin{equation}
+\hat{\beta}^{Bayes}_i = \mathbb{E}[\beta_i] = \beta_{1,i}
+\end{equation}
+gdzie:  
+
+$\hat{\beta}^{Bayes}_i$ - estymator bayesowski parametru $\beta_i$,  
+
+$\mathbb{E}[\beta_i]$ - wartość oczekiwana rozkładu parametru $\beta_i$,  
+
+$\beta_{1,i}$ - $i$-ta wartość wektora $\beta_1$ rozkładu a posteriori.
+
+\vspace{1em}
+HPDI ponownie wyznaczano jako najwęższy przedział zawierający 95% obserwacji.
+Tak jak i poprzednio, aby wyznaczyć istotność  parametrów wykorzystano następujące sprawdzenia:  
+
+Dla $\beta_i > 0$:
+\begin{equation}
+P(\beta_i > 0)
+\end{equation}
+Dla $\beta_i < 0$:
+\begin{equation}
+P(\beta_i < 0)
+\end{equation}
+oraz sprawdzono warunek:
+\begin{equation} 
+0 \notin HPDI^{\beta_i}
+\end{equation} 
+
+Również zestawiono je z tymi uzyskanymi Metodą Najmniejszych Kwadratów.
+
+```{r}
+hpdi_results2 <- lapply(parametry, function(param){
+
+  interval <- HPDI(
+    wyniki_symulacji2[[param]],
+    prob = 0.95
+  )
+
+  data.frame(
+    Parametr = param,
+    Lower = interval[1],
+    Upper = interval[2]
+  )
+})
+
+hpdi_results2 <- bind_rows(hpdi_results2)
+
+hpdi_istotnosc2 <- hpdi_results2 %>%
+  filter(Parametr != "sigma2")
+
+istotne_bayes2 <- ifelse(
+  (hpdi_istotnosc2$Lower > 0) |
+    (hpdi_istotnosc2$Upper < 0),
+  "Tak",
+  "Nie"
+)
+
+posterior_results2 <- lapply(parametry, function(param){
+
+  samples <- na.omit(wyniki_symulacji2[[param]])
+
+  data.frame(
+    Parametr = param,
+    P_gt_0 = mean(samples > 0),
+    P_lt_0 = mean(samples < 0),
+    Estymator = mean(samples)
+  )
+})
+
+posterior_results2 <- bind_rows(posterior_results2)
+
+posterior_results2 <- posterior_results2 %>%
+  filter(Parametr != "sigma2")
+
+istotnosc_tab2 <- data.frame(
+
+  Estymator = c(
+    "$\\widehat{\\beta}_0$",
+    "$\\widehat{\\beta}_1$",
+    "$\\widehat{\\beta}_2$",
+    "$\\widehat{\\beta}_3$",
+    "$\\widehat{\\beta}_4$"
+  ),
+
+  "Wartość estymatora" =
+    round(posterior_results2$Estymator, 4),
+
+  "$0 \\notin HPDI$" =
+    istotne_bayes2,
+
+  "$P(\\beta > 0)$" =
+    round(posterior_results2$P_gt_0, 4),
+
+  "$P(\\beta < 0)$" =
+    round(posterior_results2$P_lt_0, 4),
+  
+  "Istotność estymatorów MNK" = istotne_mnk
+)
+
+rownames(istotnosc_tab2) <- NULL
+colnames(istotnosc_tab2) <- c("Estymator", "Wartość estymatora", "$0 \\notin HPDI$",
+                             "$P(\\beta > 0)$", "$P(\\beta < 0)$", "Istotność estymatorów MNK")
+
+kable(
+  istotnosc_tab2,
+  escape = FALSE,
+  format = "latex",
+  booktabs = TRUE, linesep = "",
+  longtable = TRUE,
+  align = "c",
+  caption = "Porównanie istotności parametrów MNK z bayesowskimi dla modelu z heteroskedastycznością reszt"
+) %>%
+  kable_styling(
+    latex_options = c("striped", "hold_position"),
+    full_width = FALSE
+  )
+```
+
+Tabela 15 prowadzi do tych samych wniosków co Tabela 10 z modelu z homoskedastycznością reszt. Parametry $\beta_0$, $\beta_1$ oraz $\beta_3$ są istotne w obu podejściach, zero nie należy do ich HPDI, a $P(\beta > 0)$ jest równe lub bliskie 1. Istotny w obu podejściach jest również $\beta_2$, dla którego prawdopodobieństwo wartości ujemnej wynosi około 0,98. Parametr $\beta_4$ pozostaje nieistotny w obu podejściach, zero należy do jego HPDI, a $P(\beta > 0) \approx 0.80$ nie jest wystarczające do stwierdzenia istotności. Wyniki są zatem spójne z modelem z homoskedastycznością reszt, co sugeruje, że wprowadzenie heteroskedastyczności nie zmieniło wniosków dotyczących istotności parametrów.
+
+\vspace{1em}
+Następnie porównano graficznie estymatory bayesowskie z tymi otrzymanymi z Metody Najmniejszych Kwadratów:
+
+```{r, fig.cap="Porównanie wartości parametrów MNK i bayesowskich dla modelu z heteroskedastycznością reszt"}
+bayes_means2 <- sapply(
+  parametry,
+  function(param){
+    mean(wyniki_symulacji2[[param]])
+  }
+)
+
+df_plot_est2 <- data.frame(
+
+  parametr = c(
+    paste0("beta[", 0:4, "]"),
+    "sigma^2"
+  ),
+
+  Bayes = bayes_means2,
+
+  HPDI_lower = hpdi_results2$Lower,
+
+  HPDI_upper = hpdi_results2$Upper,
+
+  OLS = c(beta_ols, sigma2_ols),
+
+  OLS_lower = c(conf_ols[,1],
+                sigma2_ols_lower),
+
+  OLS_upper = c(conf_ols[,2],
+                sigma2_ols_upper)
+)
+
+df_long2 <- df_plot_est2 %>%
+    pivot_longer(
+    cols = c(Bayes, OLS),
+    names_to = "typ",
+    values_to = "estimate"
+  ) %>%
+
+  mutate(
+
+    lower = ifelse(
+      typ == "Bayes",
+      HPDI_lower,
+      OLS_lower
+    ),
+
+    upper = ifelse(
+      typ == "Bayes",
+      HPDI_upper,
+      OLS_upper
+    ),
+
+    typ = recode(
+      typ,
+      Bayes = "Bayes",
+      OLS = "MNK"
+    )
+  )
+
+ggplot(df_long2,
+       aes(x = estimate,
+           y = typ,
+           color = typ)) +
+
+  geom_point(size = 2) +
+
+  geom_errorbarh(
+    aes(xmin = lower,
+        xmax = upper),
+    height = 0.2,
+    linewidth = 0.5
+  ) +
+
+  facet_wrap(
+    ~parametr,
+    scales = "free",
+    labeller = label_parsed
+  ) +
+
+  geom_vline(
+    xintercept = 0,
+    linetype = "dashed"
+  ) +
+  labs(
+    x = "Wartość parametru",
+    y = "",
+    color = "Metoda"
+  ) +
+
+  scale_color_manual(
+    values = c(
+      "Bayes" = "lightblue",
+      "MNK" = "red"
+    )
+  ) +
+
+  theme_minimal() +
+
+  theme(
+    text = element_text(
+      family = "Times New Roman"
+    ),
+
+    axis.text.x = element_text(
+      angle = 45,
+      hjust = 1
+    ),
+
+    legend.position = "none"
+  )
+```
+
+Najbardziej rzucającą się w oczy rozbieżnością jest $\beta_0$. Estymator MNK wynosi około 11, podczas gdy bayesowski około 5,4, co wynika z faktu, że estymator bayesowski, tak samo jak to miało miejsce w przypadku modelu z homoskedastycznością reszt, uwzględnia informację z rozkładu a priori opartego na danych z 2023 r. Podobna sytuacja dotyczy $\beta_2$. Estymator bayesowski (ok. -0,30) jest wyraźnie bliższy zeru niż oszacowanie MNK (ok. -0,93), choć oba są ujemne. Dla $\beta_1$, $\beta_3$ oraz $\beta_4$ oszacowania obu metod są zbliżone co do wartości, natomiast HPDI estymatorów bayesowskich są wyraźnie węższe niż przedziały ufności MNK, co świadczy o większej precyzji estymacji bayesowskiej.
+
+## Rozkłady predykcyjne
+
+\noindent\hspace*{1.5em}Jak poprzednio, ostatnim etapem badania było wyznaczenie bayesowskiego rozkładu predykcyjnego dla nowych obserwacji ze zbioru testowego. Dla każdej obserwacji ze zbioru testowego wyznaczono wartości predykcji postaci:
+
+\begin{equation}
+\hat{y}_i = x^T \beta_i + \varepsilon_i, \quad \varepsilon_i \sim \mathcal{N}\left(0, \lambda_i^{-1}\sigma^2_i\right), \quad \lambda_i \sim G\left(\frac{\nu}{2}, \frac{\nu}{2}\right)
+\end{equation}
+gdzie:  
+
+$\hat{y}_i$ - predykcja dla $i$-tego zestawu parametrów,  
+
+$x$ - wektor zmiennych objaśniających dla danej obserwacji,  
+
+$\beta_i$, $\sigma^2_i$ - $i$-ty wektor parametrów modelu oraz $i$-ta wartość wariancji pochodzące z rozkładu a posteriori,  
+
+$\lambda_i$ - parametr zróżnicowania wariancji dla nowej obserwacji, losowany z rozkładu a priori.
+
+\vspace{1em}
+Dla każdej obserwacji otrzymano w ten sposób zbiór wartości:
+
+\begin{equation}
+\hat{y}_1, \hat{y}_2, \ldots, \hat{y}_S
+\end{equation}
+
+tworzących bayesowski rozkład predykcyjny. Na jego podstawie wyznaczono wartość oczekiwaną predykcji:
+
+\begin{equation}
+\mathbb{E}[\hat{y}] = \frac{1}{S} \sum_{i=1}^{S} \hat{y}_i
+\end{equation}
+
+Rozkład predykcyjny zestawiono z przewidywaniami Metody Najmniejszych Kwadratów. Tak jak w wariancie z homoskedastycznością reszt porównano graficznie po 5 rekordów ze zbioru testowego - najlepszych i najgorszych dla oszacowanej regresji liniowej.
+
+```{r, fig.cap="Wykresy porównania predykcji dla pięciu rekordów najbliższych oszacowanej regresji z bayesowskimi rozkładami prognozy dla modelu z heteroskedastycznością reszt"}
+beta_samples2 <- as.matrix(
+  wyniki_symulacji2[, c(
+    "Beta0",
+    "Beta1",
+    "Beta2",
+    "Beta3",
+    "Beta4"
+  )]
+)
+
+sigma2_samples2 <- wyniki_symulacji2$sigma2
+
+S <- nrow(beta_samples2)
+
+pred_mean2 <- numeric(n_test)
+
+pred_lower2 <- numeric(n_test)
+
+pred_upper2 <- numeric(n_test)
+
+pred_samples_list2 <- vector("list", n_test)
+
+for(i in 1:n_test){
+
+  x0 <- X_test[i, ]
+
+  y_pred_s2 <- beta_samples2 %*% x0 +
+    rnorm(S, 0, sqrt(sigma2_samples2 / rgamma(S, nu / 2, rate = nu / 2)))
+
+  pred_samples_list2[[i]] <- y_pred_s2
+
+  pred_mean2[i] <- mean(y_pred_s2)
+
+  hpdi_i2 <- HPDI(y_pred_s2, prob = 0.95)
+
+  pred_lower2[i] <- hpdi_i2[1]
+
+  pred_upper2[i] <- hpdi_i2[2]
+}
+
+porownanie2 <- data.frame(
+
+  y_true = dane_test$y,
+
+  Bayes_mean = pred_mean2,
+  Bayes_lower = pred_lower2,
+  Bayes_upper = pred_upper2,
+
+  OLS_mean = pred_ols[, "fit"],
+  OLS_lower = pred_ols[, "lwr"],
+  OLS_upper = pred_ols[, "upr"]
+)
+
+dane_selected2 <- porownanie2[idx_selected, ]
+
+lista_pred2 <- lapply(
+  1:length(idx_selected),
+  function(i){
+
+    pred_s <- pred_samples_list2[[idx_selected[i]]]
+
+    dens <- density(pred_s)
+
+    data.frame(
+
+      x = dens$x,
+      density = dens$y,
+
+      id = i,
+
+      typ = ifelse(
+        i <= k_best,
+        "Najlepsze dopasowanie",
+        "Najgorsze dopasowanie"
+      ),
+
+      mu = dane_selected2$Bayes_mean[i],
+
+      lower_bayes =
+        dane_selected2$Bayes_lower[i],
+
+      upper_bayes =
+        dane_selected2$Bayes_upper[i],
+
+      ols =
+        dane_selected2$OLS_mean[i],
+
+      ols_lower =
+        dane_selected2$OLS_lower[i],
+
+      ols_upper =
+        dane_selected2$OLS_upper[i],
+
+      y_true =
+        dane_selected2$y_true[i]
+    )
+  }
+)
+
+df_pred_plot2 <- bind_rows(lista_pred2)
+
+df_best2 <- df_pred_plot2 %>%
+  filter(
+    typ == "Najlepsze dopasowanie"
+  )
+
+ggplot(df_best2,
+       aes(x = x,
+           y = density)) +
+
+  geom_line(
+    aes(color = "Rozkład predykcyjny"),
+    linewidth = 0.5
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = y_true,
+      color = "Wartość rzeczywista"
+    ),
+    linewidth = 0.7
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = mu,
+      color = "Predykcja bayesowska"
+    ),
+    linewidth = 0.5
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = lower_bayes,
+      linetype = "HPDI predykcji"
+    ),
+    color = "lightblue"
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = upper_bayes,
+      linetype = "HPDI predykcji"
+    ),
+    color = "lightblue"
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = ols,
+      color = "Predykcja regresji"
+    ),
+    linewidth = 0.5
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = ols_lower,
+      linetype =
+        "Przedział ufności predykcji"
+    ),
+    color = "red"
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = ols_upper,
+      linetype =
+        "Przedział ufności predykcji"
+    ),
+    color = "red"
+  ) +
+
+  facet_wrap(
+    ~id,
+    scales = "free"
+  ) +
+
+  scale_color_manual(
+    name = "Linie",
+    values = c(
+      "Rozkład predykcyjny" =
+        "lightblue",
+
+      "Wartość rzeczywista" =
+        "black",
+
+      "Predykcja bayesowska" =
+        "lightblue",
+
+      "Predykcja regresji" =
+        "red"
+    )
+  ) +
+
+  scale_linetype_manual(
+    name = "Przedziały",
+    values = c(
+      "HPDI predykcji" =
+        "dashed",
+
+      "Przedział ufności predykcji" =
+        "dotted"
+    )
+  ) +
+
+  labs(
+    x = "Wartość y",
+    y = "Gęstość"
+  ) +
+
+  theme_minimal() +
+
+  theme(
+    text = element_text(
+      family = "Times New Roman"
+    )
+  )
+```
+
+Rysunek 12 jest analogiczny do Rysunku 5 z modelu z homoskedastycznością reszt. Dla wszystkich pięciu obserwacji predykcja bayesowska i predykcja regresji są zbliżone do siebie, co jest spójne z wynikami poprzedniego modelu. Wartości rzeczywiste mieszczą się we wszystkich przedziałach, przy czym HPDI predykcji bayesowskiej jest tu szerszy niż w modelu z homoskedastycznością reszt i niż przedział predykcji MNK. Wynika to z grubszych ogonów rozkładu składnika losowego, które wprowadzają parametry $\lambda_i$. Wyniki są zatem spójne między oboma modelami bayesowskimi, co sugeruje że wprowadzenie heteroskedastyczności nie wpłynęło istotnie na jakość predykcji dla obserwacji bliskich regresji.
+
+```{r, fig.cap="Wykresy porównania predykcji dla pięciu rekordów najodleglejszych oszacowanej regresji z bayesowskimi rozkładami prognozy dla modelu z heteroskedastycznością reszt"}
+df_worst2 <- df_pred_plot2 %>%
+  filter(
+    typ == "Najgorsze dopasowanie"
+  )
+
+ggplot(df_worst2,
+       aes(x = x,
+           y = density)) +
+
+  geom_line(
+    aes(color = "Rozkład predykcyjny"),
+    linewidth = 0.5
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = y_true,
+      color = "Wartość rzeczywista"
+    ),
+    linewidth = 0.7
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = mu,
+      color = "Predykcja bayesowska"
+    ),
+    linewidth = 0.5
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = lower_bayes,
+      linetype = "HPDI predykcji"
+    ),
+    color = "lightblue"
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = upper_bayes,
+      linetype = "HPDI predykcji"
+    ),
+    color = "lightblue"
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = ols,
+      color = "Predykcja regresji"
+    ),
+    linewidth = 0.5
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = ols_lower,
+      linetype =
+        "Przedział ufności predykcji"
+    ),
+    color = "red"
+  ) +
+
+  geom_vline(
+    aes(
+      xintercept = ols_upper,
+      linetype =
+        "Przedział ufności predykcji"
+    ),
+    color = "red"
+  ) +
+
+  facet_wrap(
+    ~id,
+    scales = "free"
+  ) +
+
+  scale_color_manual(
+    name = "Linie",
+    values = c(
+      "Rozkład predykcyjny" =
+        "lightblue",
+
+      "Wartość rzeczywista" =
+        "black",
+
+      "Predykcja bayesowska" =
+        "lightblue",
+
+      "Predykcja regresji" =
+        "red"
+    )
+  ) +
+
+  scale_linetype_manual(
+    name = "Przedziały",
+    values = c(
+      "HPDI predykcji" =
+        "dashed",
+
+      "Przedział ufności predykcji" =
+        "dotted"
+    )
+  ) +
+
+  labs(
+    x = "Wartość y",
+    y = "Gęstość"
+  ) +
+
+  theme_minimal() +
+
+  theme(
+    text = element_text(
+      family = "Times New Roman"
+    )
+  )
+```
+
+Rysunek 13 jest analogiczny do Rysunku 6 z modelu z homoskedastycznością reszt. Podobnie jak poprzednio, wartości rzeczywiste są mocno oddalone od predykcji obu metod i leżą poza przedziałem predykcji MNK, co świadczy o tym, że są to obserwacje trudne do przewidzenia dla obu podejść. Dzięki szerszym przedziałom część z nich mieści się jednak na skraju HPDI predykcji bayesowskiej. Predykcje bayesowskie i MNK są dla większości obserwacji zbliżone do siebie. 
+
+# Porównanie wartości estymatorów
+
+\noindent\hspace*{1.5em}Na samym końcu przedstawiono porównanie wartości estymatorów bayesowskich otrzymanych w tym projekcie oraz poprzednim wraz z wyznaczonymi dla nich HPDI. Dodatkowo na wykresach przedstawiono parametry otrzymane za pomocą Metody Najmniejszych Kwadratów i ich przedziały ufności.
+
+```{r, fig.height=7.5, fig.cap="Porównanie wartości estymatorów wyznaczonych w tym projekcie oraz poprzednim"}
+sigma0_projekt2 <- Sigma0/(delta0/alpha0)
+
+y_projekt2 <- dane_train$y
+X_projekt2 <- as.matrix(dane_train[, c("X1", "X2", "X3", "X4")])
+X_projekt2 <- cbind(1, X_projekt2)
+Sigma1_projekt2 <- solve(t(X_projekt2) %*% X_projekt2 + solve(sigma0_projekt2))
+beta1_projekt2 <- Sigma1_projekt2 %*% (t(X_projekt2) %*% y_projekt2 + solve(sigma0_projekt2) %*% beta0)
+
+alpha1_projekt2 <- alpha0 + nrow(dane_train)
+
+delta1_projekt2 <- delta0 + t(y_projekt2) %*% y_projekt2 - t(beta1_projekt2) %*% solve(Sigma1_projekt2) %*% beta1_projekt2 + t(beta0) %*% solve(sigma0_projekt2) %*% beta0
+
+rozkład_posterior_parametry <- function(i) {
+  list(
+    location = as.numeric(beta1_projekt2[i]),
+    scale = as.numeric(sqrt(delta1_projekt2 / alpha1_projekt2) * sqrt(Sigma1_projekt2[i, i])),
+    df = alpha1_projekt2
+  )
+}
+
+alpha <- 0.05
+
+hpdi_projekt2 <- t(sapply(1:k, function(i) {
+  post <- rozkład_posterior_parametry(i)
+  
+  lower <- post$location + post$scale * qt(alpha/2, df = post$df)
+  upper <- post$location + post$scale * qt(1 - alpha/2, df = post$df)
+  
+  c(lower = lower, upper = upper)
+}))
+
+sigma2_samples <- 1 / rgamma(
+  10000,
+  shape = alpha1_projekt2 / 2,
+  rate = delta1_projekt2 / 2
+)
+
+sigma2_bayes <- mean(sigma2_samples)
+
+hpdi_sigma2 <- hdi(
+  sigma2_samples,
+  credMass = 0.95
+)
+
+bayes_projekt2 <- data.frame(
+  parametr = c(
+    paste0("beta[", 0:(k-1), "]"),
+    "sigma^2"
+  ),
+
+  estimate = c(
+    as.numeric(beta1_projekt2),
+    sigma2_bayes
+  ),
+
+  lower = c(
+    hpdi_projekt2[,1],
+    hpdi_sigma2[1]
+  ),
+
+  upper = c(
+    hpdi_projekt2[,2],
+    hpdi_sigma2[2]
+  ),
+
+  typ = "Bayes model ze sprzężeniem rozkładów"
+)
+
+homoskedastyczny <- df_long %>%
+  mutate(typ = recode(typ, "Bayes" = "Bayes model z homoskedastycznością reszt")) 
+heteroskedastyczny <- df_long2 %>%
+  mutate(typ = recode(typ, "Bayes" = "Bayes model z heteroskedastycznością reszt")) %>%
+  filter(typ == "Bayes model z heteroskedastycznością reszt")
+
+porownanie_estymatorow <- bind_rows(homoskedastyczny, heteroskedastyczny)
+
+porownanie_estymatorow <- bind_rows(porownanie_estymatorow, bayes_projekt2)
+
+ggplot(porownanie_estymatorow,
+       aes(x = estimate,
+           y = typ,
+           color = typ)) +
+
+  geom_point(size = 2) +
+
+  geom_errorbarh(
+    aes(xmin = lower,
+        xmax = upper),
+    height = 0.2,
+    linewidth = 0.5
+  ) +
+
+  facet_wrap(
+    ~parametr,
+    scales = "free",
+    labeller = label_parsed,
+    ncol = 1
+  ) +
+
+  geom_vline(
+    xintercept = 0,
+    linetype = "dashed"
+  ) +
+  labs(
+    x = "Wartość parametru",
+    y = "",
+    color = "Metoda"
+  ) +
+
+  theme_minimal() +
+
+  theme(
+    text = element_text(
+      family = "Times New Roman"
+    ),
+
+    axis.text.x = element_text(
+      angle = 45,
+      hjust = 1
+    ),
+
+    legend.position = "none"
+  )
+```
+
+Najbardziej rzucającą się w oczy różnicą jest $\beta_0$. Estymator MNK wynosi około 11, podczas gdy wszystkie trzy podejścia bayesowskie dają wartości w przedziale 5,4–5,7, co wynika z uwzględnienia informacji z rozkładu a priori opartego na danych z 2023 roku. Dla $\beta_2$ widoczna jest kolejna rozbieżność - MNK daje oszacowanie około -0,93, natomiast wszystkie trzy estymatory bayesowskie leżą wyraźnie bliżej zera (od ok. -0,34 do ok. -0,30), choć ich HPDI nie obejmują zera.
+
+\vspace{1em}
+Dla $\beta_1$ estymator MNK jest niższy od bayesowskich i obarczony znacznie szerszym przedziałem ufności, podczas gdy trzy modele bayesowskie dają zbliżone do siebie wartości. Dla $\beta_3$ sytuacja jest odwrotna, wszystkie trzy estymatory bayesowskie dają wartości niższe niż MNK, przy czym podobnie jak w pozostałych parametrach HPDI estymatorów bayesowskich są wyraźnie węższe niż przedziały ufności MNK. Dla $\beta_4$ oszacowania wszystkich metod są zbliżone co do wartości, przy czym HPDI estymatorów bayesowskich są węższe niż przedziały ufności MNK. Warto również zauważyć, że trzy modele bayesowskie dają bardzo zbliżone do siebie wyniki we wszystkich parametrach, a model z heteroskedastycznością reszt charakteryzuje się nieznacznie niższą wartością $\sigma^2$ względem pozostałych, co jest konsekwencją przejęcia części zmienności przez parametry $\lambda_i$.
+
+# Podsumowanie
+
+\noindent\hspace*{1.5em}Celem projektu było zastosowanie wnioskowania bayesowskiego w modelu regresji wielorakiej dla danych przekrojowych dotyczących bezrobocia w polskich powiatach. Przeprowadzono estymację dwóch modeli bayesowskich — z homoskedastycznością oraz heteroskedastycznością reszt — przy wykorzystaniu próbnika Gibbsa, a uzyskane wyniki porównano z estymatorami MNK.
+
+\vspace{1em}
+Oba modele bayesowskie wykazały szybką zbieżność łańcucha Markowa, a usunięcie burn-inu miało we wszystkich przypadkach charakter formalny. Wnioski dotyczące istotności parametrów były spójne między modelami oraz z MNK — $\beta_0$, $\beta_1$, $\beta_2$ oraz $\beta_3$ okazały się istotne, natomiast $\beta_4$ nieistotny. Estymator bayesowski $\beta_2$ był jednak wyraźnie bliższy zeru niż oszacowanie MNK, co wynika z połączenia informacji a priori z danymi z 2024 r. przy silnej korelacji tego parametru z wyrazem wolnym. Wprowadzenie heteroskedastyczności nie zmieniło istotnie wniosków dotyczących istotności parametrów, a jedynie poszerzyło przedziały predykcyjne. Estymatory bayesowskie charakteryzowały się wyższą precyzją niż MNK, co przejawiało się w węższych HPDI parametrów względem przedziałów ufności MNK.
+

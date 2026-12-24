@@ -1,0 +1,545 @@
+---
+title: "Projekt nr 4"
+author: "Katarzyna Wróbel, Wojciech Kantor, Mateusz Włoczek, Wiktor Wójcik"
+date: "2026-06-14"
+output: 
+  pdf_document:
+    template: eisvogel
+    latex_engine: xelatex
+    toc: false
+    pandoc_args: ["--lua-filter=wciecia.lua"]
+mainfont: "Times New Roman"
+header-includes:
+  - \usepackage{polyglossia}
+  - \setdefaultlanguage{polish}
+  - \AtBeginDocument{\renewcommand{\tablename}{Tabela}}
+  - \AtBeginDocument{\renewcommand{\figurename}{Rysunek}}
+  - \usepackage{pdflscape}
+  - \usepackage{tcolorbox}
+  - \usepackage{float}
+  - \usepackage{tocloft}
+  - \renewcommand{\cftsecfont}{}             
+  - \renewcommand{\cftsecpagefont}{}         
+  - \renewcommand{\cftsubsecfont}{}          
+  - \renewcommand{\cftsubsecpagefont}{}      
+  - \setlength{\cftsubsecindent}{1.5em}     
+  - \setlength{\cftsubsubsecindent}{3em}    
+  - \renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+  - \renewcommand{\cftsubsecleader}{\cftdotfill{\cftdotsep}}
+  - \newlistof{myequations}{equ}{Spis wzorów}
+  - \AtBeginDocument{
+      \setlength{\parindent}{0pt}
+      \setlength{\parskip}{0pt}
+    }
+  - \usepackage{indentfirst}
+---
+
+```{r setup, include=FALSE}
+library(knitr)
+library(tinytex)
+library(kableExtra)
+library(zoo)
+library(quantmod)
+library(ggplot2)
+library(scales)
+library(brms)
+library(moments)
+library(tidyr)
+library(mcp)
+library(rjags)
+library(dplyr)
+library(showtext)
+showtext_auto()
+czcionka <- c("/Library/Fonts/Times New Roman.ttf",
+              "/System/Library/Fonts/Supplemental/Times New Roman.ttf")
+czcionka <- czcionka[file.exists(czcionka)]
+if (length(czcionka) > 0) {
+  font_add("Times New Roman", czcionka[1])
+}
+
+set.seed(2904)
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+
+```
+
+```{=latex}
+\begin{titlepage}
+
+\centering
+
+\vspace{1cm}
+
+\includegraphics[width=0.5\textwidth]{img/logo_agh.png}
+
+\vspace{1cm}
+
+{\large AKADEMIA GÓRNICZO–HUTNICZA IM. STANISŁAWA STASZICA W KRAKOWIE}
+
+\vspace{0.5cm}
+
+{\large WYDZIAŁ ZARZĄDZANIA}
+
+\vspace{0.3cm}
+
+\vspace{0.5cm}
+
+{\LARGE \textbf{Projekt nr 4}}
+
+\vspace{0.5cm}
+
+{\Large Metody Bayesowskie}
+
+\vspace{0.7cm}
+
+\vfill
+
+\begin{flushleft}
+\Large Autorzy: \hfill 
+\parbox[t]{0.7\textwidth}{\raggedleft
+Katarzyna Wróbel, Wojciech Kantor,\\ Mateusz Włoczek,
+Wiktor Wójcik} \\[0.3cm]
+
+\Large Kierunek studiów: \hfill Informatyka i Ekonometria \\[0.3cm]
+\end{flushleft}
+
+\vfill
+
+{\textit{\large Kraków, 2026}}
+
+\end{titlepage}
+
+\clearpage
+\renewcommand{\contentsname}{Spis treści}
+\tableofcontents
+\clearpage
+```
+
+# Cel projektu
+
+\noindent\hspace*{1.5em} Celem projektu jest analiza stóp zwrotu cen ropy naftowej Brent w kontekście potencjalnej zmiany wariancji składnika losowego wywołanej wybuchem wojny w Ukrainie. Zbadano dwa podejścia: model z ustalonym punktem zmiany odpowiadającym dacie wybuchu konfliktu (24.02.2022) oraz model bayesowski, w którym punkt zmiany jest estymowany na podstawie danych.
+
+# Dane
+
+\noindent\hspace*{1.5em} Analizowano dane z okresu 2021-2024. Dane pobrano za pomocą pakietu *quantmod* ze źródła [Yahoo Finance](https://finance.yahoo.com/quote/BZ%3DF/). W analizowanym okresie cena zamknięcia ropy naftowej Brent przedstawia się następująco.
+
+```{r wykres_ceny, fig.cap="Cena zamknięcia ropy naftowej Brent (2021-2024)", fig.height=3.5}
+ukraina <- as.Date("2022-02-24")
+
+invisible(getSymbols("BZ=F", src = "yahoo", from = "2021-01-01", to = "2024-12-31", auto.assign = TRUE))
+brent_raw <- `BZ=F`
+
+zamkniecie <- Cl(brent_raw)
+zamkniecie <- na.omit(zamkniecie)
+
+zamkniecie_df <- data.frame(
+  date  = index(zamkniecie),
+  price = as.numeric(zamkniecie)
+)
+
+ggplot(zamkniecie_df, aes(x = date, y = price)) +
+  geom_line(color = "steelblue", linewidth = 0.4) +
+  geom_vline(xintercept = ukraina, color = "red", linewidth = 0.9, linetype = "dashed") +
+  annotate("text", x = ukraina, y = max(zamkniecie_df$price) * 0.95,
+           label = "Ukraina\n24.02.2022", color = "red", hjust = -0.05, size = 3.5) +
+  scale_x_date(date_breaks = "1 year", date_labels = "%Y") +
+  labs(
+    x     = NULL,
+    y     = "Cena (USD)"
+  ) +
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"),
+        axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+W analizowanym okresie cena ropy Brent wykazywała wyraźny trend wzrostowy od początku 2021 roku. Po wybuchu wojny w Ukrainie nastąpił gwałtowny skok ceny, po którym nastąpił równie gwałtowny spadek i stopniowa stabilizacja na niższym poziomie. Jednak sam wykres ceny nie dostarcza informacji o zmienności — nie widać na nim, czy wahania dzienne były większe czy mniejsze w poszczególnych okresach. W celu zbadania zmienności skonstruowano logarytmiczne stopy zwrotu.
+
+```{r wykres_stop, fig.cap="Logarytmiczne stopy zwrotu ropy naftowej Brent", fig.height=3.5}
+log_returns <- diff(log(zamkniecie))
+log_returns <- na.omit(log_returns)
+
+log_returns_df <- data.frame(
+  date   = index(log_returns),
+  returns = as.numeric(log_returns)
+)
+
+ggplot(log_returns_df, aes(x = date, y = returns)) +
+  geom_line(color = "steelblue", linewidth = 0.4, alpha = 0.8) +
+  geom_vline(xintercept = ukraina, color = "red",    linewidth = 0.9, linetype = "dashed") +
+  annotate("text", x = ukraina, y = max(log_returns_df$returns) * 0.95,
+           label = "Ukraina\n24.02.2022", color = "red",    hjust = -0.05, size = 3.5) +
+  scale_x_date(date_breaks = "1 year", date_labels = "%Y") +
+  labs(
+    x     = NULL,
+    y     = "Logarytmiczna stopa zwrotu"
+  ) +
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"),
+        axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+Widać, że bezpośrednio po wybuchu wojny w Ukrainie obserwujemy wyraźne ekstremalne wartości stóp zwrotu, zarówno dodatnie jak i ujemne. W kolejnych latach zmienność wydaje się stopniowo wracać do poziomów sprzed konfliktu.
+
+\vspace{1em}
+Tabela 1 przedstawia statystyki opisowe logarytmicznych stóp zwrotu. Widać, że średnia logarytmiczna stopa zwrotu wynosi około 0, co jest typowe dla dziennych stóp zwrotu. Uwagę zwraca natomiast kurtoza równa `r round(kurtosis(log_returns_df$returns), 2)`, znacznie przekraczająca wartość 3 charakterystyczną dla rozkładu normalnego, co wskazuje na obecność grubych ogonów w rozkładzie stóp zwrotu. Potwierdza to zasadność wyboru rozkładu t-Studenta zamiast normalnego w modelowaniu bayesowskim w późniejszym etapie projektu.
+
+```{r}
+stats <- data.frame(
+  Statystyka = c("Liczba obserwacji", "Średnia", "Mediana", "Odch. standardowe",
+                 "Minimum", "Maksimum", "Skośność", "Kurtoza"),
+  Wartość = c(
+    nrow(log_returns_df),
+    mean(log_returns_df$returns),
+    median(log_returns_df$returns),
+    sd(log_returns_df$returns),
+    min(log_returns_df$returns),
+    max(log_returns_df$returns),
+    skewness(log_returns_df$returns),
+    kurtosis(log_returns_df$returns)
+  )
+)
+stats$Wartość <- formatC(stats$Wartość, format = "f", digits = 4)
+stats$Wartość[1] <- nrow(log_returns_df)
+
+kable(stats, format = "latex", booktabs = TRUE, linesep = "", caption = "Statystyki opisowe logarytmicznych stóp zwrotu ceny ropy naftowej Brent", align = c("l", "r")) %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+# Metodologia
+
+\noindent\hspace*{1.5em} W analizie zastosowano bayesowski model zmiany wariancji. Ze względu na obecność grubych ogonów w rozkładzie stóp zwrotu, potwierdzoną wysoką kurtozą, jako rozkład składnika losowego przyjęto rozkład t-Studenta. Rozkład ten jest powszechnie stosowany w modelowaniu danych finansowych, gdyż w przeciwieństwie do rozkładu normalnego lepiej opisuje ekstremalne obserwacje, które na rynkach finansowych występują częściej, niż sugerowałby rozkład normalny.
+
+\vspace{1em}
+Analizowane logarytmiczne stopy zwrotu modelowane są jako:
+\begin{equation}
+r_t = \mu + \varepsilon_t
+\end{equation}
+gdzie:
+
+$\mu$ - średnia stopa zwrotu,
+
+$\varepsilon_t$ - składnik losowy o rozkładzie t-Studenta.
+
+\vspace{1em}
+Z racji tego, że analizowane są dzienne logarytmiczne stopy zwrotu:
+\begin{equation}
+\mu \approx 0
+\end{equation}
+Wtedy:
+\begin{equation}
+\mathrm{Var}(r_t) \approx \mathrm{Var}(\varepsilon_t)
+\end{equation}
+
+Ponieważ model zakłada stałą wartość oczekiwaną stóp zwrotu, wariancja składnika losowego odpowiada wariancji stóp zwrotu w ramach analizowanych podokresów. W przyjętym modelu parametr skali $\sigma_t$ jest stały w obrębie każdego z podokresów, a wariancja składnika losowego o rozkładzie t-Studenta wynosi:
+\begin{equation}
+\mathrm{Var}(\varepsilon_t) = \sigma_t^2 \cdot \frac{\nu}{\nu - 2}
+\end{equation}
+gdzie:
+
+$\sigma_t$ - parametr skali rozkładu t-Studenta w danym podokresie,
+
+$\nu$ - liczba stopni swobody rozkładu t-Studenta.
+
+\vspace{1em}
+W konsekwencji analiza zmienności nie odnosi się do jednej stałej wariancji dla całego okresu, lecz do jej zmiany pomiędzy podokresami. Należy przy tym zaznaczyć, że model nie uwzględnia grupowania zmienności w czasie, opisywanego zwykle modelami klasy GARCH, co stanowi jego ograniczenie.
+
+\vspace{1em}
+Rozważono dwa podejścia do modelowania zmiany wariancji:
+
+- **Model z ustalonym punktem zmiany** — przy użyciu pakietu *brms* oszacowano model, w którym punkt zmiany odpowiada dacie wybuchu wojny w Ukrainie (24.02.2022). Wariancja składnika losowego była modelowana osobno dla okresu przed i po tej dacie.
+
+- **Model z estymowanym punktem zmiany** — przy użyciu pakietu *mcp* oszacowano model, w którym data punktu zmiany nie jest z góry ustalona, lecz estymowana na podstawie danych.
+
+W pierwszym z nich wprowadzono zmienną zero-jedynkową:
+\begin{equation}
+d_t =
+\begin{cases}
+0 & \text{jeśli } t < 24.02.2022 \\
+1 & \text{jeśli } t \geq 24.02.2022
+\end{cases}
+\end{equation}
+i modelowano parametr $\sigma$ osobno dla każdego okresu:
+\begin{equation}
+\log(\sigma_t) = \alpha_\sigma + \beta_\sigma \cdot d_t
+\end{equation}
+gdzie:
+
+$\alpha_\sigma$ - poziom parametru skali (w skali logarytmicznej) przed wojną,
+
+$\beta_\sigma$ - zmiana parametru skali po wybuchu konfliktu.
+
+\vspace{1em}
+Ponieważ wariancja jest ściśle powiązana z parametrem skali, oszacowane rozkłady a posteriori parametrów pozwalają na jednoznaczne wyznaczenie i porównanie wariancji składnika losowego w obu podokresach. Estymacja odbywa się metodą MCMC z wykorzystaniem algorytmu NUTS.
+
+\vspace{1em}
+Model z estymowanym punktem zmiany przyjmuje natomiast postać:
+\begin{equation}
+\sigma =
+\begin{cases}
+\sigma_1 & \text{jeśli } t < \tau \\
+\sigma_2 & \text{jeśli } t \geq \tau
+\end{cases}
+\end{equation}
+gdzie $\tau$ oznacza punkt zmiany, traktowany jako dodatkowy parametr modelu z własnym rozkładem a priori. Estymacja odbywa się poprzez próbkowanie z łącznego rozkładu a posteriori:
+\begin{equation}
+p(\sigma_1, \sigma_2, \tau \mid \mathbf{r}) \propto p(\mathbf{r} \mid \sigma_1, \sigma_2, \tau) \cdot p(\sigma_1) \cdot p(\sigma_2) \cdot p(\tau)
+\end{equation}
+Próbkowanie realizowane jest za pomocą algorytmu Gibbsa w środowisku JAGS.
+
+# Model z ustalonym punktem zmiany
+
+\noindent\hspace*{1.5em} W celu zbadania wpływu wybuchu wojny w Ukrainie na zmienność stóp zwrotu ropy Brent oszacowano bayesowski model z ustalonym punktem zmiany odpowiadającym dacie 24.02.2022. Przyjęto następujące parametry rozkładu a priori.
+
+```{r}
+priory_tab <- data.frame(
+  Parametr = c("$\\alpha_\\sigma$", "$\\beta_\\sigma$"),
+  "Rozkład a priori" = c("$N(-4, 1)$", "$N(0, 1)$"),
+  check.names = FALSE
+)
+
+kable(priory_tab, format = "latex", booktabs = TRUE, linesep = "", escape = FALSE, caption = "Rozkłady a priori parametrów") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+```{r model_brms, results = "hide"}
+log_returns_df$po_ukrainie <- as.integer(log_returns_df$date >= ukraina)
+
+formula_fixed <- bf(
+  returns ~ 1,
+  sigma ~ po_ukrainie
+)
+
+priors <- c(
+  prior(normal(0, 1),    class = b, dpar = sigma),
+  prior(normal(-4, 1),   class = Intercept, dpar = sigma)
+)
+
+fit_ukraina <- brm(
+  formula = formula_fixed,
+  data    = log_returns_df,
+  family  = student(),
+  prior   = priors,
+  chains  = 4,
+  iter    = 3000,
+  warmup  = 1000,
+  cores   = 4,
+  seed    = 2904,
+  refresh = 0
+)
+
+parametry_brms <- posterior_summary(
+  fit_ukraina,
+  variable = c("b_Intercept", "b_sigma_Intercept", "b_sigma_po_ukrainie", "nu")
+)
+rhat_max <- max(rhat(fit_ukraina)[c("b_Intercept", "b_sigma_Intercept", "b_sigma_po_ukrainie", "nu")])
+
+a_sigma <- parametry_brms["b_sigma_Intercept", "Estimate"]
+b_sigma <- parametry_brms["b_sigma_po_ukrainie", "Estimate"]
+nu_est  <- parametry_brms["nu", "Estimate"]
+
+var_1 <- exp(a_sigma)^2 * nu_est / (nu_est - 2)
+var_2 <- exp(a_sigma + b_sigma)^2 * nu_est / (nu_est - 2)
+```
+
+Przyjęte rozkłady a priori są szerokie, co oznacza, że estymacja jest zdominowana przez dane, a nie przez założenia a priori.
+
+\vspace{1em}
+Model oszacowano na podstawie 4 łańcuchów MCMC, każdy z 3000 iteracjami (w tym 1000 iteracji rozgrzewki), co dało łącznie 8000 próbek z rozkładu a posteriori. Wszystkie łańcuchy MCMC osiągnęły zbieżność — maksymalna wartość współczynnika $\hat{R}$ wynosi `r sprintf("%.3f", rhat_max)`. Rozkłady a posteriori parametrów prezentują się następująco.
+
+```{r}
+cyfry <- c(4, 2, 2, 2)
+brms_tab <- data.frame(
+  Parametr = c("$\\mu$", "$\\alpha_\\sigma$", "$\\beta_\\sigma$", "$\\nu$"),
+  Estymator = sprintf("%.*f", cyfry, round(parametry_brms[, "Estimate"], cyfry) + 0),
+  "Błąd standardowy" = sprintf("%.*f", cyfry, parametry_brms[, "Est.Error"]),
+  "95\\% przedział wiarygodności" = sprintf("[%.*f, %.*f]", cyfry, round(parametry_brms[, "Q2.5"], cyfry) + 0, cyfry, round(parametry_brms[, "Q97.5"], cyfry) + 0),
+  check.names = FALSE
+)
+
+kable(brms_tab, format = "latex", booktabs = TRUE, linesep = "", escape = FALSE, align = c("l", "r", "r", "r"),
+      caption = "Rozkłady a posteriori parametrów modelu z ustalonym punktem zmiany") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Parametr $\mu \approx 0$ potwierdza, że średnia dzienna stopa zwrotu jest bliska zeru, co jest typowe dla logarytmicznych stóp zwrotu.
+
+\vspace{1em}
+Kluczowym parametrem jest $\beta_\sigma =$ `r sprintf("%.2f", b_sigma)` z 95% przedziałem wiarygodności [`r sprintf("%.2f", parametry_brms["b_sigma_po_ukrainie", "Q2.5"])`, `r sprintf("%.2f", parametry_brms["b_sigma_po_ukrainie", "Q97.5"])`]. Przedział ten nie zawiera zera, co stanowi bayesowski dowód na istotną zmianę zmienności po wybuchu wojny w Ukrainie.
+
+\vspace{1em}
+Parametr $\alpha_\sigma$ odpowiada poziomowi zmienności przed wojną:
+\begin{equation}
+\mathrm{Var}_1 = \sigma_1^2 \cdot \frac{\nu}{\nu - 2} = \left[\exp(`r sprintf("%.2f", a_sigma)`)\right]^2 \cdot \frac{`r sprintf("%.2f", nu_est)`}{`r sprintf("%.2f", nu_est)` - 2} \approx `r sprintf("%.6f", var_1)`
+\end{equation}
+
+Po wybuchu wojny zmienność wzrosła do:
+\begin{equation}
+\mathrm{Var}_2 = \sigma_2^2 \cdot \frac{\nu}{\nu - 2} = \left[\exp(`r sprintf("%.2f", a_sigma)` + `r sprintf("%.2f", b_sigma)`)\right]^2 \cdot \frac{`r sprintf("%.2f", nu_est)`}{`r sprintf("%.2f", nu_est)` - 2} \approx `r sprintf("%.6f", var_2)`
+\end{equation}
+
+Oznacza to, że wariancja składnika losowego w okresie po wybuchu wojny była wyższa od wariancji przed wybuchem konfliktu o około `r round(100 * (var_2 / var_1 - 1))`%. Estymowana liczba stopni swobody rozkładu t-Studenta $\nu =$ `r sprintf("%.2f", nu_est)` potwierdza obecność grubych ogonów w rozkładzie stóp zwrotu.
+
+\vspace{1em}
+Na Rysunku 3 przedstawiono rozkłady a posteriori wariancji składnika losowego przed i po wybuchu wojny.
+
+```{r wykres_wariancji_brms, fig.cap="Porównanie rozkładów a posteriori wariancji składnika losowego modelu z ustalonym punktem zmiany przed i po wybuchu wojny w Ukrainie", fig.height=3.5}
+posterior <- as_draws_df(fit_ukraina)
+
+nu_draws <- posterior$nu
+
+var_przed <- (exp(posterior$b_sigma_Intercept))^2 * (nu_draws / (nu_draws - 2))
+var_po    <- (exp(posterior$b_sigma_Intercept + posterior$b_sigma_po_ukrainie))^2 * (nu_draws / (nu_draws - 2))
+
+df_var_brms <- data.frame(przed = var_przed, po = var_po) |>
+  pivot_longer(everything(), names_to = "okres", values_to = "wariancja")
+
+ggplot(df_var_brms, aes(x = wariancja, fill = okres)) +
+  geom_density(alpha = 0.6) +
+  scale_fill_manual(values = c("przed" = "steelblue", "po" = "tomato"),
+                    labels  = c("przed" = "Przed 24.02.2022", "po" = "Po 24.02.2022")) +
+  labs(
+    x     = "Wariancja",
+    y     = "Gęstość",
+    fill  = NULL
+  ) +
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"))
+```
+
+Oba rozkłady są wąskie i wyraźnie od siebie oddzielone — obszar nakładania się jest niewielki, co potwierdza, że zmiana zmienności jest istotna i nie wynika z niepewności estymacji.
+
+# Model z estymowanym punktem zmiany
+
+\noindent\hspace*{1.5em} W obu modelach zastosowano szerokie, nieinformatywne rozkłady a priori. Ze względu na różne parametryzacje pakietów *brms* i *mcp* bezpośrednie przeniesienie rozkładów a priori między pakietami nie jest możliwe. W *brms* parametr skali modelowany jest w skali logarytmicznej, natomiast *mcp* operuje bezpośrednio na skali oryginalnej. Transformacja logarytmiczna wprowadza przy tym asymetrię: rozkład $N(-4, 1)$ w skali logarytmicznej po zastosowaniu funkcji $\exp()$ nie odpowiada symetrycznemu rozkładowi normalnemu w skali oryginalnej. W obu przypadkach przyjęte rozkłady a priori są na tyle szerokie, że estymacja jest zdominowana przez dane, a nie przez założenia a priori.
+
+\vspace{1em}
+Ponadto, ze względu na ograniczenia pakietu *mcp*, który nie obsługuje modelowania zmiany parametru skali dla rozkładu t-Studenta, model z estymowanym punktem zmiany oszacowano przy założeniu rozkładu normalnego składnika losowego. Zmiana rozkładu stanowi istotne ograniczenie bezpośredniej porównywalności wyników obu modeli.
+
+```{r model_mcp, results = "hide"}
+model <- list(
+  returns ~ 1,
+  ~ 0 + sigma(1)
+)
+
+log_returns_df$date_num <- as.numeric(log_returns_df$date)
+
+set.seed(2904)
+fit_mcp <- mcp(
+  model,
+  data  = log_returns_df,
+  par_x = "date_num",
+  iter  = 20000,
+  adapt = 5000
+)
+
+parametry_mcp <- c("cp_1", "int_1", "sigma_1", "sigma_2")
+draws_mcp <- as.data.frame(as.matrix(fit_mcp$mcmc_post))
+
+fitted_params <- data.frame(
+  t(sapply(parametry_mcp, function(p) {
+    c(mean = mean(draws_mcp[[p]]),
+      lower = unname(quantile(draws_mcp[[p]], 0.025)),
+      upper = unname(quantile(draws_mcp[[p]], 0.975)))
+  }))
+)
+fitted_params$Rhat <- coda::gelman.diag(
+  fit_mcp$mcmc_post[, parametry_mcp],
+  autoburnin = FALSE,
+  multivariate = FALSE
+)$psrf[, 1]
+
+cp <- fitted_params["cp_1", ]
+cp_daty <- as.Date(c(cp$mean, cp$lower, cp$upper), origin = "1970-01-01")
+miesiace_dop <- c("stycznia", "lutego", "marca", "kwietnia", "maja", "czerwca", "lipca",
+                  "sierpnia", "września", "października", "listopada", "grudnia")
+miesiace_po_wojnie <- round(as.numeric(cp_daty[1] - ukraina) / 30.44)
+```
+
+Model z estymowanym punktem zmiany oszacowano na podstawie 3 łańcuchów MCMC z 20000 iteracjami każdy. Wartość współczynnika $\hat{R}$ dla punktu zmiany $\tau$ wynosi `r sprintf("%.3f", cp$Rhat)`, a dla pozostałych parametrów nie przekracza `r sprintf("%.3f", max(fitted_params[c("int_1", "sigma_1", "sigma_2"), "Rhat"]))`. `r if (max(fitted_params$Rhat) > 1.05) "Wartości powyżej 1,05 wskazują na niepełną zbieżność łańcuchów, co odzwierciedla dużą niepewność co do dokładnej daty punktu zmiany i wielomodalność jego rozkładu a posteriori." else "Wartości poniżej 1,05 wskazują na zbieżność łańcuchów."` Rozkłady a posteriori parametrów przedstawia tabela poniżej.
+
+```{r}
+mcp_tab <- data.frame(
+  Parametr = c("$\\tau$", "$\\mu_1$", "$\\sigma_1$", "$\\sigma_2$"),
+  Estymator = c(
+    format(cp_daty[1]),
+    sprintf("%.3f", round(fitted_params[c("int_1", "sigma_1", "sigma_2"), "mean"], 3) + 0)
+  ),
+  "95\\% przedział wiarygodności" = c(
+    sprintf("[%s, %s]", format(cp_daty[2]), format(cp_daty[3])),
+    sprintf("[%.3f, %.3f]",
+            round(fitted_params[c("int_1", "sigma_1", "sigma_2"), "lower"], 3) + 0,
+            round(fitted_params[c("int_1", "sigma_1", "sigma_2"), "upper"], 3) + 0)
+  ),
+  check.names = FALSE
+)
+
+kable(mcp_tab, format = "latex", booktabs = TRUE, linesep = "", escape = FALSE, align = c("l", "r", "r"),
+      caption = "Rozkłady a posteriori parametrów modelu z estymowanym punktem zmiany") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Estymowany punkt zmiany przypada na `r format(cp_daty[1], "%d.%m.%Y")`, czyli około `r miesiace_po_wojnie` miesięcy po wybuchu wojny. Jednak 95% przedział wiarygodności jest szeroki i obejmuje okres od `r format(cp_daty[2], "%d.%m.%Y")` do `r format(cp_daty[3], "%d.%m.%Y")`. Świadczy to o dużej niepewności co do dokładnej daty uspokojenia rynku.
+
+\vspace{1em}
+Ponownie $\mu \approx 0$, co jest zgodne z oczekiwaniami i wynikiem uzyskanym przez poprzedni model.
+
+\vspace{1em}
+Odchylenie standardowe przed punktem zmiany jest wyższe niż po nim. Oznacza to, że model wykrył moment spadku zmienności, a nie jej wzrostu. Wynika to z faktu, że model szukał największej zmiany w całym okresie 2021-2024, a tą zmianą okazało się uspokojenie rynku w 2023 r., a nie wybuch wojny.
+
+\vspace{1em}
+Rozkłady a posteriori wariancji składnika losowego przed i po estymowanym punkcie zmiany przedstawiono na Rysunku 4. Uzyskano je przez podniesienie do kwadratu próbek z rozkładów a posteriori parametrów $\sigma_1$ i $\sigma_2$.
+
+```{r wykres_wariancji_mcp, fig.cap="Porównanie rozkładów a posteriori wariancji składnika losowego modelu z estymowanym punktem zmiany", fig.height=3.5}
+posterior_mcp <- as.data.frame(as.matrix(fit_mcp$mcmc_post))
+
+var_1_mcp <- (posterior_mcp$sigma_1)^2
+var_2_mcp <- (posterior_mcp$sigma_2)^2
+
+df_var_mcp <- data.frame(
+  wariancja = c(var_1_mcp, var_2_mcp),
+  okres = rep(c("przed", "po"), each = length(var_1_mcp))
+)
+
+ggplot(df_var_mcp, aes(x = wariancja, fill = okres)) +
+  geom_density(alpha = 0.6) +
+  scale_fill_manual(values = c("przed" = "steelblue", "po" = "tomato"),
+                    labels  = c("przed" = "Przed punktem zmiany", "po" = "Po punkcie zmiany")) +
+  labs(
+    x     = "Wariancja",
+    y     = "Gęstość",
+    fill  = NULL
+  ) +
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"))
+```
+
+Rozkłady a posteriori wariancji przed i po estymowanym punkcie zmiany są wyraźnie oddzielone, co potwierdza istotną zmianę zmienności. Ponadto na Rysunku 5 przedstawiono rozkład a posteriori punktu zmiany.
+
+```{r wykres_punktu_zmiany, fig.cap="Rozkład a posteriori punktu zmiany", fig.height=3.5}
+cp_post <- data.frame(cp_date = as.Date(posterior_mcp$cp_1, origin = "1970-01-01"))
+
+gestosc_cp <- density(as.numeric(cp_post$cp_date))
+cp_moda <- as.Date(gestosc_cp$x[which.max(gestosc_cp$y)], origin = "1970-01-01")
+miesiace <- c("styczeń", "luty", "marzec", "kwiecień", "maj", "czerwiec", "lipiec",
+              "sierpień", "wrzesień", "październik", "listopad", "grudzień")
+
+ggplot(cp_post, aes(x = cp_date)) +
+  geom_density(fill = "steelblue", alpha = 0.6) +
+  labs(
+    x     = NULL,
+    y     = "Gęstość"
+  ) +
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"))
+```
+
+Rozkład a posteriori punktu zmiany $\tau$ ma charakter wielomodalny. Dominujący pik przypada na `r miesiace[as.integer(format(cp_moda, "%m"))]` `r format(cp_moda, "%Y")` r., jednak istotna masa rozkładu a posteriori rozkłada się również na inne okresy, co potwierdza dużą niepewność co do dokładnej daty punktu zmiany. Wielomodalność rozkładu sugeruje, że zmienność stóp zwrotu ropy naftowej nie spadła gwałtownie w jednym momencie, lecz obniżała się stopniowo w kilku etapach w okresie 2022-2023.
+
+# Podsumowanie
+
+\noindent\hspace*{1.5em} Przeprowadzona analiza bayesowska potwierdza, że wybuch wojny w Ukrainie miał istotny wpływ na zmienność logarytmicznych stóp zwrotu ceny ropy naftowej Brent. Model z ustalonym punktem zmiany wykazał wzrost wariancji składnika losowego o około `r round(100 * (var_2 / var_1 - 1))`% po 24 lutego 2022 roku, przy czym 95% przedział wiarygodności parametru $\beta_\sigma$ w całości leży po stronie dodatniej, co potwierdza istotność tego parametru.
+
+\vspace{1em}
+Model z estymowanym punktem zmiany wykrył największą zmianę zmienności nie w momencie wybuchu konfliktu, lecz około `r miesiace_dop[as.integer(format(cp_daty[1], "%m"))]` `r format(cp_daty[1], "%Y")` r., interpretując ją jako stopniowe uspokojenie rynku. Wielomodalny rozkład a posteriori punktu zmiany sugeruje, że proces ten przebiegał etapami.
+
+\vspace{1em}
+Oba podejścia są ze sobą spójne w zakresie głównego wniosku: zmienność stóp zwrotu ropy Brent uległa istotnej zmianie w związku z wybuchem wojny w Ukrainie, przy czym podwyższona zmienność utrzymywała się przez kilkanaście miesięcy po wybuchu konfliktu.

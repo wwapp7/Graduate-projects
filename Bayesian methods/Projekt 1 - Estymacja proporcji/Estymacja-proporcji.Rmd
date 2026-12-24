@@ -1,0 +1,570 @@
+---
+title: "Projekt nr 1"
+author: "Katarzyna Wróbel, Wojciech Kantor, Mateusz Włoczek, Wiktor Wójcik"
+date: "2026-04-13"
+output: 
+  pdf_document:
+    template: eisvogel
+    latex_engine: xelatex
+    toc: false
+    pandoc_args: ["--lua-filter=wciecia.lua"]
+mainfont: "Times New Roman"
+header-includes:
+  - \usepackage{polyglossia}
+  - \setdefaultlanguage{polish}
+  - \AtBeginDocument{\renewcommand{\tablename}{Tabela}}
+  - \AtBeginDocument{\renewcommand{\figurename}{Rysunek}}
+  - \usepackage{pdflscape}
+  - \usepackage{tcolorbox}
+  - \usepackage{float}
+  - \usepackage{tocloft}
+  - \renewcommand{\cftsecfont}{}             
+  - \renewcommand{\cftsecpagefont}{}         
+  - \renewcommand{\cftsubsecfont}{}          
+  - \renewcommand{\cftsubsecpagefont}{}      
+  - \setlength{\cftsubsecindent}{1.5em}     
+  - \setlength{\cftsubsubsecindent}{3em}    
+  - \renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+  - \renewcommand{\cftsubsecleader}{\cftdotfill{\cftdotsep}}
+  - \newlistof{myequations}{equ}{Spis wzorów}
+---
+
+```{r setup, include=FALSE}
+library(knitr)
+library(tinytex)
+library(readxl)
+library(ggplot2)
+library(tidyr)
+library(dplyr)
+library(patchwork)
+library(HDInterval)
+library(showtext)
+czcionka <- c("/Library/Fonts/Times New Roman.ttf",
+              "/System/Library/Fonts/Supplemental/Times New Roman.ttf")
+czcionka <- czcionka[file.exists(czcionka)]
+if (length(czcionka) > 0) {
+  font_add("Times New Roman", czcionka[1])
+}
+showtext_auto() 
+
+set.seed(123)
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+
+```
+
+```{=latex}
+\begin{titlepage}
+
+\centering
+
+\vspace{1cm}
+
+\includegraphics[width=0.5\textwidth]{img/logo_agh.png}
+
+\vspace{1cm}
+
+{\large AKADEMIA GÓRNICZO–HUTNICZA IM. STANISŁAWA STASZICA W KRAKOWIE}
+
+\vspace{0.5cm}
+
+{\large WYDZIAŁ ZARZĄDZANIA}
+
+\vspace{0.3cm}
+
+\vspace{0.5cm}
+
+{\LARGE \textbf{Projekt nr 1}}
+
+\vspace{0.5cm}
+
+{\Large Metody Bayesowskie}
+
+\vspace{0.7cm}
+
+\vfill
+
+\begin{flushleft}
+\Large Autorzy: \hfill 
+\parbox[t]{0.7\textwidth}{Katarzyna Wróbel, Wojciech Kantor, Mateusz Włoczek,\\ Wiktor Wójcik} \\[0.3cm]
+\Large Kierunek studiów: \hfill Informatyka i Ekonometria \\[0.3cm]
+\end{flushleft}
+
+\vfill
+
+{\textit{\large Kraków, 2026}}
+
+\end{titlepage}
+
+\clearpage
+\renewcommand{\contentsname}{Spis treści}
+\tableofcontents
+\clearpage
+```
+
+# Część A
+
+## Badany problem i opis danych
+
+Celem pierwszej części projektu było zbadanie wielkości odsetka studentów popierających pomysł zorganizowania referendum w sprawie odwołania obecnie urzędującego prezydenta miasta Krakowa. Zgodnie z założeniami, badana cecha, miała rozkład zero – jedynkowy z parametrem *p* oznaczającym, w tym przypadku, szansę na osobę popierającą wcześniej wspomnianą ideę.  
+
+Aby móc przeprowadzić analizę, konieczne było zebranie danych, które miało miejsce poprzez zorganizowanie ankiety wśród osób z kierunku. Ankieta składała się z jednego pytania (*„Czy jesteś za przeprowadzeniem referendum?”*), a możliwymi odpowiedziami były tak lub nie. Trzydzieści trzy osoby wzięły udział w ankiecie, z czego dwadzieścia sześć zagłosowało za (ok. 79%), a siedem przeciw (ok. 21%). Uznano, że dla analizowanego problemu jest to wystarczająca próbka. 
+
+## Rozkład a-priori
+
+Z racji braku wcześniejszej wiedzy, o realnym poparciu zorganizowania referendum wśród obywateli Krakowa, przyjęto rozkład a priori parametru p pochodzącego z rozkładu dwumianowego, opisującego prawdopodobieństwo tej formy demokracji bezpośredniej.
+Przy wyborze wartości parametru oraz wartości prawdopodobieństw kierowano się intuicją, przeczuciem oraz własną wiedzą.  
+
+Wzięto pod uwagę następujące wartości parametru *p* wraz z odpowiadającymi im prawdopodobieństwami $P(X = p)$:
+
+\begin{equation}
+\{(p_i, P(X = p_i))\}_{i=1}^5 
+= \{(0.1, 0.05), (0.25, 0.15), (0.5, 0.3), (0.75, 0.4), (0.9, 0.1)\}
+\end{equation}
+
+Za najbardziej prawdopodobne uznano wyższe wartości poziomu poparcia (od 50% do 75%), za mało prawdopodobne przyjęto bardzo niskie i bardzo wysokie poziomy poparcia.
+
+## Rozkład a posteriori
+
+W celu aktualizacji prawdopodobieństw wraz z napływem danych, wykorzystano wzór Bayesa o postaci:
+\begin{equation}
+P(B_i \mid A) = \frac{P(A \mid B_i) \cdot P(B_i)}{\sum_{i=1}^{n} P(A \mid B_i) \cdot P(B_i)}
+\end{equation}
+gdzie:  
+$P(B_i \mid A)$ - prawdopodobieństwo, że parametr $\theta$ przyjmuje wartość $\theta_i$ po uwzględnieniu danych $x$ (rozkład a posteriori),  
+
+$P(A \mid B_i)$ - prawdopodobieństwo zaobserwowania danych $x$, jeżeli $\theta = \theta_i$ (funkcja wiarygodności),  
+  
+$P(B_i)$ - rozkład a priori parametru $\theta$, opisujący przekonania o jego wartości przed obserwacją danych.  
+  
+## Ewolucja rozkładu a posteriori
+
+Najpierw, w celu obliczenia nowych prawdopodobieństw, użyto wcześniej ustalonych wartości rozkładu a priori. Następnie, uwzględniając każdą kolejną obserwację (odpowiedź w ankiecie) aktualizowano rozkład a posteriori, który stawał się rozkładem a priori w kolejnej iteracji.
+
+```{r wykres_aposteriori, fig.cap="Ewolucja rozkładu a-posteriori", fig.height=3}
+Dane_referendum <- read_excel("data/Dane_referendum.xlsx", col_names = FALSE)
+
+wartosci_oczekiwane <- c()
+
+apriori <- c(0.05, 0.15, 0.3, 0.4, 0.1)
+
+wartosci_p <- c(0.1, 0.25, 0.5, 0.75, 0.9)
+
+apriori <- rbind(wartosci_p, apriori)
+
+prawd_1 <- wartosci_p
+
+estymator_mnw <- c()
+
+wartosc_funkcji_wiarygodnosci <- c(1, 1, 1, 1, 1)
+
+for (i in 1:nrow(Dane_referendum))
+{
+  if (as.numeric(Dane_referendum[i, 1]))
+  {
+    p_i <- apriori[i + 1,] * prawd_1
+    wartosc_funkcji_wiarygodnosci <- wartosc_funkcji_wiarygodnosci * prawd_1
+  } else {
+    p_i <- apriori[i + 1,] * (1 - prawd_1)
+    wartosc_funkcji_wiarygodnosci <- wartosc_funkcji_wiarygodnosci * (1 - prawd_1)
+  }
+  p_a <- sum(p_i)
+  aposteriori <- p_i / p_a
+  wartosc_oczekiwana <- sum(wartosci_p * aposteriori)
+  wartosci_oczekiwane <- rbind(wartosci_oczekiwane, wartosc_oczekiwana)
+  estymator_mnw <- rbind(estymator_mnw, wartosci_p[which.max(wartosc_funkcji_wiarygodnosci)])
+  apriori <- rbind(apriori, aposteriori)
+}
+colnames(apriori) <- wartosci_p
+df <- as.data.frame(apriori[-1,])
+colnames(df) <- wartosci_p
+
+df$`Liczba obserwacji` <- 0:(nrow(df) - 1)
+
+df_long <- df %>%
+  pivot_longer(
+    cols = -`Liczba obserwacji`,
+    names_to = "Wartość p",
+    values_to = "A posteriori"
+  )
+
+ggplot(df_long, aes(x = `Liczba obserwacji`, y = `A posteriori`, color = `Wartość p`, group = `Wartość p`)) +
+  geom_line(linewidth = 0.4) +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman"),
+    legend.position = "right"
+  )
+```
+
+Wraz z uwzględnianiem kolejnych danych, wartości prawdopodobieństw wystąpienia niższych wartości *p* (0,1, 0,25, 0,5), maleją, natomiast wartości wyższych, rosną. Ma to oczywiście związek, z faktem, iż znaczna większość odpowiedzi w przeprowadzonej ankiecie była pozytywna, co znacząco sprawia, że szanse kolejnej pozytywnej odpowiedzi rosną. Po uwzględnieniu wszystkich obserwacji, rozkład prawdopodobieństw $P(X = p)$ parametru *p* w przybliżeniu wygląda następująco:
+\begin{equation}
+\{(p_i, P(X = p_i))\}_{i=1}^5 
+= \{(0.1, 0), (0.25, 0), (0.5, 0.002), (0.75, 0.953), (0.9, 0.045)\}
+\end{equation}
+Oznacza to, że na podstawie zebranych danych, najbardziej prawdopodobny poziom poparcia dla przeprowadzenia referendum to 75% (z prawdopodobieństwem około 95%), co jest zgodne z rezultatem ankiety (26 na 33 to głosy „za”).
+
+## Zestawienie estymatorów bayesowskiego i MNW
+
+W badaniu, w każdej iteracji, oprócz wyznaczania nowych prawdopodobieństw rozkładu a posteriori, obliczano również wartości estymatorów bayesowskiego oraz MNW. 
+Zmianę wartości obu estymatorów zaprezentowano poniżej:
+
+```{r wykres_estymatorow, fig.cap="Porównanie estymatora bayesowskiego z estymatorem MNW", fig.height=3}
+df2 <- data.frame(
+  krok = 1:length(wartosci_oczekiwane),
+  Bayes = wartosci_oczekiwane,
+  MNW = as.numeric(estymator_mnw)
+)
+
+df2_long <- df2 %>%
+  tidyr::pivot_longer(
+    cols = c(Bayes, MNW),
+    names_to = "Estymator",
+    values_to = "wartosc"
+  )
+
+ggplot(df2_long, aes(x = krok, y = wartosc, color = Estymator, linetype = Estymator)) +
+  geom_line(linewidth = 0.4) +
+  labs(
+    x = "Liczba obserwacji",
+    y = "Wartość estymatora"
+  ) +
+  scale_linetype_manual(values = c("Bayes" = "solid", "MNW" = "dashed")) +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman"),
+    legend.position = "right"
+  )
+```
+
+Po rozpoczęciu brania pod uwagę danych, estymator MNW przyjmuje wyraźnie wyższą wartość niż estymator Bayesa (0,9), co jest logicznym skutkiem pozytywnych odpowiedzi na starcie. Nagłe spadki estymatora MNW, aż do wartości 0,5 po czwartej i dziesiątej obserwacji, są efektem tego, że dana obserwacja była zerem, tzn. ankietowany odpowiedział, iż nie jest za przeprowadzeniem referendum. Od jedenastej obserwacji estymator MNW pozostaje stały na poziomie 0,75. Estymator Bayesa zmienia się łagodniej, w przedziale od ok. 0,56 do ok. 0,75, a po uwzględnieniu wszystkich danych wynosi ok. 0,756, czyli niemal tyle samo co estymator MNW.
+
+## Wnioski
+
+Analiza wykazała, że najbardziej prawdopodobny poziom poparcia dla referendum w Krakowie wynosi 75%, co jest bezpośrednim odzwierciedleniem dominacji pozytywnych odpowiedzi w zebranych danych.  
+  
+Ewolucja rozkładu a posteriori potwierdziła, że wraz z napływem kolejnych obserwacji subiektywne przekonania o niskim poparciu zostały wyparte przez dane wskazujące na wysokie prawdopodobieństwo sukcesu.  
+  
+Zestawienie estymatorów pokazało, że metoda bayesowska zapewnia większą stabilność wyników w początkowej fazie badania, choć wraz ze wzrostem liczby danych oba podejścia ostatecznie dały niemal identyczne rezultaty
+
+# Część B
+
+## Badany problem i opis danych
+
+Celem drugiej części projektu było zbadanie odsetka studentów, którzy planują w święta wielkanocne spotkać się z rodziną. Zgodnie z założeniami, badana cecha, miała rozkład zero – jedynkowy z parametrem *p*, oznaczający w tym przypadku chęć spędzenia tego czasu z najbliższymi.  
+
+Aby móc przeprowadzić analizę, konieczne było zebranie danych, które miało miejsce poprzez zorganizowanie ankiety wśród osób z kierunku. Ankieta składała się z jednego pytania (*"Czy wracasz do domu na święta?"*), a możliwymi odpowiedziami były tak lub nie. Dwadzieścia jeden osób wzięło udział w ankiecie, z czego dwadzieścia miało w planach wracać do domu na święta (ok. 95%), a tylko jedna osoba nie (ok. 5%).
+Kluczem projektu, było przyjęcie, iż badany parametr *p*, ma rozkład a priori Beta, który jest rozkładem sprzężonym rozkładu Bernoulliego. Oznacza to, że rozkład a posteriori parametru *p*, to również rozkład Beta.
+
+## Rozkład a-priori
+
+Za rozkład a priori parametru *p*, przyjęto rozkład beta. Przyjęto, że wartość oczekiwana rozkładu wynosi ok. 0.95 oraz z 90 procentowym prawdopodobieństwem znajduje się w przedziale (0.91-0.99). Wiedza ta, umożliwiła wyznaczyć parametry rozkładu Beta. Proces obliczania parametrów zawarty jest w pliku *„parametry.xlsx”*. Aby uzyskać parametry rozkładu Beta rozwiązano następujący układ równań. 
+
+\begin{equation}
+\begin{cases}
+\mathbb{E}[X] = \frac{\alpha}{\alpha + \beta} \\
+F(0{,}99) - F(0{,}91) = 0{,}9
+\end{cases}
+\end{equation}
+gdzie:  
+
+$\mathbb{E}[X]$ - wartość oczekiwana rozkładu a priori,  
+  
+$\alpha, \beta$ - parametry rozkładu a priori,  
+  
+$F$ - dystrybuanta rozkładu a priori.  
+  
+Uzyskano następujące wartości parametrów:
+
+\begin{equation}
+\begin{cases}
+\alpha = 62.04 \\
+\beta = 3.26
+\end{cases}
+\end{equation}
+
+## Rozkład a posteriori
+
+Z racji, iż przyjęto, że rozkład a priori parametru *p*, to rozkład Beta, rozkład a posteriori parametru *p* to również rozkład beta.
+
+\begin{equation}
+p \mid x \sim \mathrm{Beta}(\alpha + k,\; \beta + n - k)
+\end{equation}
+gdzie:  
+  
+$\alpha, \beta$ - jak powyżej,  
+  
+$n$ - liczba obserwacji,  
+  
+$k$ - liczba sukcesów.
+
+## Ewolucja rozkładu a posteriori
+
+Wraz z każdą obserwacją aktualizowana była postać rozkładu a posteriori. Ewolucję rozkładu przedstawiono na wykresie poniżej. Ze względu na czytelność wykresu zdecydowano się przedstawić rozkład gęstości co piątą iterację. 
+
+```{r wykres_rozkladu, fig.cap="Ewolucja rozkładu a posteriori", fig.height=3}
+alpha <- 62.04
+beta <- 3.26
+
+posterior_samples <- list()
+
+parametry_alpha <- c(parametry_alpha = alpha)
+parametry_beta <- c(parametry_beta = beta)
+liczba_sukcesow <- 0
+mnw_w_czasie <- c(NA)
+
+p = seq(0, 1, by=0.00001)
+
+dane_wielkanoc <- read_excel("data/dane_wielkanoc.xlsx")
+
+alpha_nowe <- alpha
+beta_nowe <- beta
+
+hpdi_values <- hdi <- hdi(qbeta, shape1 = alpha_nowe, shape2 = beta_nowe, credMass = 0.9)
+
+for (i in 1:nrow(dane_wielkanoc))
+{
+  if (dane_wielkanoc[i,1] == 1)
+  {
+    alpha_nowe <- alpha_nowe + 1
+    beta_nowe <- beta_nowe + 0
+    liczba_sukcesow <- liczba_sukcesow + 1
+  }
+  else
+  {
+    beta_nowe <- beta_nowe + 1
+    alpha_nowe <- alpha_nowe + 0
+  }
+  parametry_alpha <- rbind(parametry_alpha, alpha_nowe) 
+  parametry_beta <- rbind(parametry_beta, beta_nowe)
+  mnw_w_czasie <- rbind(mnw_w_czasie, liczba_sukcesow / i)
+  
+  if (i %% 5 == 0) 
+  {
+    posterior_samples[[length(posterior_samples) + 1]] <- dbeta(p, alpha_nowe, beta_nowe)
+  }
+  
+  hpdi_values_nowe <- hdi(qbeta,
+                         shape1 = alpha_nowe,
+                         shape2 = beta_nowe,
+                         credMass = 0.9)
+  hpdi_values <- rbind(hpdi_values, hpdi_values_nowe)
+}
+
+df_base <- data.frame(
+  p = p,
+  density = dbeta(p, alpha, beta),
+  iter = "start"
+)
+
+df_list <- list(df_base)
+
+for (i in seq_along(posterior_samples)) {
+  df_list[[i + 1]] <- data.frame(
+    p = p,
+    density = posterior_samples[[i]],
+    iter = as.character(i * 5)
+  )
+}
+
+df <- bind_rows(df_list)
+
+df$iter <- factor(df$iter, levels = c("start", "5", "10", "15", "20"))
+
+ggplot(df, aes(x = p, y = density, color = iter)) +
+  geom_line(linewidth = 0.4) +
+  scale_color_manual(values = c(
+    "start" = "blue",
+    setNames(
+      c("red", "green", "purple", "orange", "brown", "pink"),
+      seq(5, length(posterior_samples) * 5, by = 5)
+    )
+  )) +
+  labs(
+    x = "Wartość parametru p",
+    y = "Gęstość prawdopodobieństwa",
+    color = "Iteracja"
+  ) +
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"))
+```
+
+Jedynymi wnioskami, jakie można wysnuć na temat ewolucji rozkładu a posteriori, jest to, że widoczna jest niewielka zmiana. Aby wyciągnąć dokładniejsze wnioski, sprawdzono, jak zmieniły się wartości parametrów rozkładu Beta.
+
+```{r wykres_parametrow, fig.cap="Ewolucja parametrów rozkładu Beta", fig.height=3}
+df_params <- data.frame(
+  iter = 0:(length(parametry_alpha) - 1),
+  alpha = as.numeric(parametry_alpha),
+  beta  = as.numeric(parametry_beta)
+)
+
+p_alpha <- ggplot(df_params, aes(x = iter, y = alpha)) +
+  geom_line(linewidth = 0.4) +
+  labs(
+    x = "Liczba obserwacji",
+    y = expression("Wartość parametru " ~ alpha)
+  ) +
+  coord_cartesian(xlim = c(0, 30), ylim = c(0, 90)) +
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"))
+
+p_beta <- ggplot(df_params, aes(x = iter, y = beta)) +
+  geom_line(linewidth = 0.4) +
+  labs(
+    x = "Liczba obserwacji",
+    y = expression("Wartość parametru " ~ beta)
+  ) +
+  coord_cartesian(xlim = c(0, 30), ylim = c(0, 5)) +
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"))
+
+p_alpha + p_beta
+```
+
+Widać, że zarówno parametr $\alpha$, jak i $\beta$ wzrosły (co jest zgodne z teorią). Wartość parametru $\alpha$ zwiększyła się z ok. 62,04 do ok. 82,04, natomiast parametr $\beta$ jedynie z ok. 3 do ok. 4. Wynika to z faktu, że tylko jedna z 21 ankietowanych osób nie zamierzała spędzić świąt w domu z rodziną. Co istotne, osoba ta wypełniła ankietę jako jedenasta, przez co w tym momencie parametr $\alpha$ nie uległ zmianie, w przeciwieństwie do parametru $\beta$.  
+  
+Aby lepiej zrozumieć postać rozkładu a posteriori, przeanalizowano zmiany wartości oczekiwanej oraz odchylenia standardowego. Warto podkreślić, że bayesowski estymator parametru *p* jest równy wartości oczekiwanej rozkładu a posteriori.
+
+```{r wykres_parametru_p, fig.cap="Ewolucja bayesowskiego estymatora parametru p", fig.height=3}
+wartosci_oczekiwane <- parametry_alpha/(parametry_alpha+parametry_beta)
+colnames(wartosci_oczekiwane) <- c("bayes")
+
+hpdi <- data.frame(
+  x = 0:(nrow(hpdi_values) - 1),
+  hpdi_lower = hpdi_values[,1],
+  hpdi_higher = hpdi_values[,2],
+  wartosci_oczekiwane = wartosci_oczekiwane
+)
+
+ggplot(hpdi, aes(x = x)) +
+  geom_ribbon(aes(ymin = hpdi_lower, ymax = hpdi_higher), fill = "lightblue", alpha = 0.5) +
+  geom_line(aes(y = wartosci_oczekiwane), color = "red", linewidth = 0.4) +
+  labs(x = "Liczba obserwacji", y = "Wartość oczekiwana") +
+  theme_minimal() + 
+  expand_limits(y = 0.85) +
+  theme(text = element_text(family = "Times New Roman"))
+```
+
+Wartość oczekiwana oscyluje wokół 0,95. Przede wszystkim wyróżnia się jeden charakterystyczny punkt – w okolicach 11. obserwacji, gdzie widoczne jest załamanie tendencji rosnącej. Wynika ono z faktu, że 11. respondent nie planuje spędzać świąt z rodziną. Zmiana ta wskazuje na wpływ pojedynczej obserwacji, która chwilowo obniżyła wartość oczekiwaną, jednak nie wpłynęła trwale na ogólną tendencję w badanej grupie. Przedział wiarygodności nie uległ istotnemu zawężeniu wraz z kolejnymi obserwacjami, co wynika z przyjęcia silnego rozkładu a priori o dużych parametrach, który w dużym stopniu dominuje nad informacją pochodzącą z danych.  
+  
+Ponadto przeanalizowano zmiany odchylenia standardowego rozkładu a posteriori.
+
+```{r wykres_odchylenia, fig.cap="Ewolucja odchylenia standardowego", fig.height=3}
+odchylenia <- sqrt((parametry_alpha*parametry_beta)/ ((parametry_alpha+parametry_beta)^2*(parametry_alpha+parametry_beta+1)))
+
+df_odch <- data.frame(
+  iter = 0:(length(odchylenia) - 1),
+  sd = as.numeric(odchylenia)
+)
+
+ggplot(df_odch, aes(x = iter, y = sd)) +
+  geom_line(linewidth = 0.4) +
+  labs(
+    x = "Kolejna obserwacja",
+    y = "Odchylenie standardowe"
+  ) +
+  coord_cartesian(
+    xlim = c(0, 22),
+    ylim = c(0.021, 0.027)
+  ) +
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"))
+```
+
+Widać, że wraz z każdą pozytywną obserwacją odchylenie standardowe maleje. Przy jedenastej obserwacji następuje wzrost jego wartości, co oznacza zwiększenie „niepewności” wyniku. Następnie jednak odchylenie standardowe ponownie maleje, a jego końcowa wartość znajduje się w przedziale 0,023–0,024.
+
+## Zestawienie estymatorów bayesowskiego i MNW
+
+Z racji tego, że badana przez nas cecha ma rozkład Bernoulliego, estymator wartości oczekiwanej uzyskany metodą największej wiarygodności wylicza się ze wzoru.
+
+\begin{equation}
+\hat{p} = \frac{\sum_{i=1}^{n} x_i}{n}
+\end{equation}
+gdzie:  
+   
+$x_i$ - przyjmuje wartości 1 lub 0, w zależności od wystąpienia sukcesu lub porażki,  
+  
+$n$ - liczba obserwacji.  
+  
+Sporządzono wykres, gdzie porównano ewolucję estymatorów bayesowskiego i MNW. 
+
+```{r wykres_porownanie, fig.cap="Porównanie ewolucji estymatora Bayesa i MNW", fig.height=3}
+df <- data.frame(
+  x = 0:(length(wartosci_oczekiwane) - 1),
+  bayes = wartosci_oczekiwane,
+  mnw = mnw_w_czasie,
+  hpdi_lower = hpdi_values[,1],
+  hpdi_upper = hpdi_values[,2]
+)
+
+ggplot(df, aes(x = x)) +
+  geom_ribbon(aes(ymin = hpdi_lower, ymax = hpdi_upper),
+              fill = "lightblue", alpha = 0.4) +
+  geom_line(aes(y = bayes, color = "Bayes"), linewidth = 0.4) +
+  geom_line(aes(y = mnw, color = "MNW"), linewidth = 0.4) +
+  labs(
+    x = "Liczba obserwacji",
+    y = "Wartość estymatora",
+    color = "Estymator"
+  ) +
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"))
+```
+
+Estymator bayesowski jest wyraźnie bardziej stabilny niż estymator MNW – zmienia się łagodnie i jest mniej podatny na pojedyncze obserwacje. Estymator MNW zareagował bardzo gwałtownie na jedną negatywną odpowiedź i zmniejszył swoją wartość z 1 do ok. 0,91. Na początku estymator Bayesa pozostaje blisko wartości wynikającej z rozkładu a priori, co pokazuje, że wcześniejsza wiedza ma duże znaczenie przy małej liczbie danych. Wraz ze wzrostem liczby obserwacji oba estymatory zaczynają się do siebie zbliżać, co oznacza, że wpływ rozkładu a priori maleje, a dominującą rolę zaczynają odgrywać dane.  
+  
+Poniższy wykres przedstawia porównanie rozkładu a priori oraz rozkładu a posteriori analizowanego parametru *p* po uwzględnieniu wszystkich obserwacji, wraz z zaznaczonym bayesowskim estymatorem wartości oczekiwanej oraz HPDI.
+
+```{r wykres_porownanie_rozkladow, fig.cap="Porównanie rozkładów a priori i a posteriori", fig.height=3}
+df_dist <- data.frame(
+  p = p,
+  prior = dbeta(p, alpha, beta),
+  posterior = dbeta(p, alpha_nowe, beta_nowe)
+)
+
+bayes_est <- alpha_nowe / (alpha_nowe + beta_nowe)
+hpdi_final <- hdi(qbeta,
+                  shape1 = alpha_nowe,
+                  shape2 = beta_nowe,
+                  credMass = 0.9)
+
+ggplot(df_dist, aes(x = p)) +
+  geom_line(aes(y = prior, color = "A priori"), linewidth = 0.4) +
+  geom_line(aes(y = posterior, color = "A posteriori"), linewidth = 0.4) +
+  
+  geom_vline(aes(xintercept = bayes_est, color = "Wartość oczekiwana (Bayes)"),
+             linetype = "dashed", linewidth = 0.4) +
+  
+  geom_vline(aes(xintercept = hpdi_final[1], color = "HPDI"),
+             linetype = "dotted") +
+  geom_vline(aes(xintercept = hpdi_final[2], color = "HPDI"),
+             linetype = "dotted") +
+  
+  scale_color_manual(
+    values = c(
+      "A priori" = "black",
+      "A posteriori" = "red",
+      "Wartość oczekiwana (Bayes)" = "blue",
+      "HPDI" = "darkgreen"
+    )
+  ) +
+  
+  labs(
+    x = "Wartość parametru p",
+    y = "Gęstość prawdopodobieństwa",
+    color = "Element wykresu"
+  ) +
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"))
+```
+
+Rozkład a posteriori jest bardzo zbliżony do rozkładu a priori, co oznacza, że nowe dane nie wpłynęły istotnie na zmianę przekonań o parametrze *p*. Oba rozkłady są silnie skoncentrowane w pobliżu wartości bliskich 1, co wskazuje, że zarówno założenia początkowe, jak i dane sugerują bardzo wysokie prawdopodobieństwo sukcesu. Dodatkowo 90-procentowy przedział HPDI dla parametru *p* osiągnął zakres ok. (0,916-0,987).
+
+## Wnioski
+
+Wykorzystanie silnego rozkładu a priori Beta spowodowało, że ostateczny rozkład a posteriori pozostał do niego bardzo zbliżony, co świadczy o dominacji wcześniejszej wiedzy nad nieliczną próbą danych. 
+  
+
+Badanie wykazało, że estymator bayesowski cechuje się wysoką odpornością na pojedyncze obserwacje odstające, reagując na nie znacznie łagodniej niż estymator największej wiarygodności. 
+  
+
+Mimo wystąpienia jednej negatywnej odpowiedzi, która chwilowo zwiększyła niepewność modelu, analiza potwierdziła bardzo wysokie, sięgające 95%, prawdopodobieństwo powrotów studentów do domów na święta.

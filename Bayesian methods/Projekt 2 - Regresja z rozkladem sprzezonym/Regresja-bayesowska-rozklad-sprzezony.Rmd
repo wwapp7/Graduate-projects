@@ -1,0 +1,1485 @@
+---
+title: "Projekt nr 2"
+author: "Katarzyna Wróbel, Wojciech Kantor, Mateusz Włoczek, Wiktor Wójcik"
+date: "2026-04-27"
+output: 
+  pdf_document:
+    template: eisvogel
+    latex_engine: xelatex
+    toc: false
+    pandoc_args: ["--lua-filter=wciecia.lua"]
+mainfont: "Times New Roman"
+header-includes:
+  - \usepackage{polyglossia}
+  - \setdefaultlanguage{polish}
+  - \AtBeginDocument{\renewcommand{\tablename}{Tabela}}
+  - \AtBeginDocument{\renewcommand{\figurename}{Rysunek}}
+  - \usepackage{pdflscape}
+  - \usepackage{tcolorbox}
+  - \usepackage{float}
+  - \usepackage{tocloft}
+  - \renewcommand{\cftsecfont}{}             
+  - \renewcommand{\cftsecpagefont}{}         
+  - \renewcommand{\cftsubsecfont}{}          
+  - \renewcommand{\cftsubsecpagefont}{}      
+  - \setlength{\cftsubsecindent}{1.5em}     
+  - \setlength{\cftsubsubsecindent}{3em}    
+  - \renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}}
+  - \renewcommand{\cftsubsecleader}{\cftdotfill{\cftdotsep}}
+  - \newlistof{myequations}{equ}{Spis wzorów}
+  - \AtBeginDocument{
+      \setlength{\parindent}{0pt}
+      \setlength{\parskip}{0pt}
+    }
+  - \usepackage{indentfirst}
+---
+
+```{r setup, include=FALSE}
+library(knitr)
+library(tinytex)
+library(kableExtra)
+library(readxl)
+library(lmtest)
+library(car)
+library(metRology)
+library(ggplot2)
+library(tidyr)
+library(broom)
+library(dplyr)
+library(coda)
+library(patchwork)
+library(HDInterval)
+library(showtext)
+showtext_auto() 
+czcionka <- c("/Library/Fonts/Times New Roman.ttf",
+              "/System/Library/Fonts/Supplemental/Times New Roman.ttf")
+czcionka <- czcionka[file.exists(czcionka)]
+if (length(czcionka) > 0) {
+  font_add("Times New Roman", czcionka[1])
+}
+
+set.seed(123)
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+
+```
+
+```{=latex}
+\begin{titlepage}
+
+\centering
+
+\vspace{1cm}
+
+\includegraphics[width=0.5\textwidth]{img/logo_agh.png}
+
+\vspace{1cm}
+
+{\large AKADEMIA GÓRNICZO–HUTNICZA IM. STANISŁAWA STASZICA W KRAKOWIE}
+
+\vspace{0.5cm}
+
+{\large WYDZIAŁ ZARZĄDZANIA}
+
+\vspace{0.3cm}
+
+\vspace{0.5cm}
+
+{\LARGE \textbf{Projekt nr 2}}
+
+\vspace{0.5cm}
+
+{\Large Metody Bayesowskie}
+
+\vspace{0.7cm}
+
+\vfill
+
+\begin{flushleft}
+\Large Autorzy: \hfill 
+\parbox[t]{0.7\textwidth}{\raggedleft
+Katarzyna Wróbel, Wojciech Kantor,\\ Mateusz Włoczek,
+Wiktor Wójcik} \\[0.3cm]
+
+\Large Kierunek studiów: \hfill Informatyka i Ekonometria \\[0.3cm]
+\end{flushleft}
+
+\vfill
+
+{\textit{\large Kraków, 2026}}
+
+\end{titlepage}
+
+\clearpage
+\renewcommand{\contentsname}{Spis treści}
+\tableofcontents
+\clearpage
+```
+
+# Opis danych
+
+\noindent\hspace*{1.5em} Celem badania jest zastosowanie wnioskowania bayesowskiego w modelu regresji wielorakiej. Dane przekrojowe uwzględnione w badaniu pochodzą z 380 powiatów znajdujących się w Rzeczypospolitej Polskiej. Zmienną objaśnianą jest liczba bezrobotnych zarejestrowana przez [Główny Urząd Statystyczny](https://bdl.stat.gov.pl/bdl/dane/podgrup/temat) na terenie każdej z wcześniej wspomnianych jednostek terytorialnych. Na wyjaśnienie jej zmienności zdecydowano się na wytypowanie czterech cech objaśniających pobranych z tego samego źródła. Są nimi:  
+  
+*X1* - liczba budynków mieszkalnych na terenie powiatu,  
+  
+*X2* - przeciętne wynagrodzenie brutto dla pracowników zamieszkujących teren powiatu,  
+  
+*X3* - liczba podmiotów gospodarki narodowej wyrejestrowanych z rejestru REGON z siedzibą na terenie powiatu,  
+  
+*X4* - liczba łóżek szpitalnych na terenie powiatu.  
+  
+\vspace{1em}    
+Warto dodać w tym miejscu, że w danych występowały braki danych dla 22 powiatów, które zostały w późniejszych częściach pominięte.
+  
+# Poprzednie badanie
+
+\noindent\hspace*{1.5em} W celu wyznaczenia rozkładu a priori zdecydowano się na przeprowadzenie estymacji regresji na podstawie danych pochodzących z 2023 r., podczas gdy właściwe badanie będzie wykorzystywać rekordy z następnego roku, tj. 2024.  
+  
+\vspace{1em}
+W procesie tworzenia modelu pomocniczego zdecydowano się na przekształcenie regresji do postaci:
+\begin{equation}
+log(y) = log(X1) + log(X2) + log(X3) + X4
+\label{eq:wzor_regresja}
+\end{equation}
+gdzie:  
+  
+$y$ - zmienna objaśniana,  
+  
+$X1, X2, X3, X4$ - zmienne objaśniające,  
+  
+\vspace{1em}
+gdyż na podstawie eksperymentowania z różnymi postaciami regresji to ta konfiguracja gwarantowała najodpowiedniejsze dla dalszej części badania wyniki. Dodatkowo, aby umożliwić powyższe przekształcenia, z danych z 2023 r. usunięto jeden powiat, dla którego przeciętne wynagrodzenie wynosiło 0, co oznacza w rzeczywistości brak danych. Wartości zerowe liczby łóżek szpitalnych pozostawiono bez zmian, gdyż zmienna ta nie jest logarytmowana. 
+  
+\newpage
+Po przeprowadzeniu estymacji otrzymano oszacowania parametrów znajdujące się w tabeli poniżej.
+
+```{r}
+dane_poprzednie_badanie <- na.omit(read_excel("data/dane_projekt.xlsx", 
+                        sheet = "2023"))
+
+dane_poprzednie_badanie <- dane_poprzednie_badanie[dane_poprzednie_badanie$wynagrodzenie_2023 > 0, ]
+dane_poprzednie_badanie <- dane_poprzednie_badanie %>%
+  rename(
+    y = bezrobotni_2023,
+    X1 = budynki_mieszkalne_2023,
+    X2 = wynagrodzenie_2023,
+    X3 = wycofane_firmy_2023,
+    X4 = szpitale_lozka_2023
+  ) %>%
+  mutate(
+    y=log(y),
+    X1=log(X1),
+    X2=log(X2),
+    X3=log(X3)
+  )
+model0 <- lm(y ~ X1+X2+X3+X4, data = dane_poprzednie_badanie)
+
+tabela <- tidy(model0) %>%
+  select(term, estimate, std.error) %>%
+  mutate(
+    term = recode(term,
+                  "(Intercept)" = "Wyraz wolny")
+  )
+
+colnames(tabela) <- c("Zmienna", "Wartość oszacowanego parametru", "Błąd standardowy")
+kable(tabela, caption = "Oszacowania parametrów regresji liniowej w poprzednim badaniu")  %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+Zauważono, że zmienne *X1*, *X3* i *X4* mają dodatni wpływ na zmienną zależną, przy czym największy dodatni współczynnik oszacowano dla zlogarytmizowanej *X3* (liczba podmiotów gospodarki narodowej wyrejestrowanych z rejestru REGON). Ujemny wpływ na liczbę bezrobotnych ma natomiast przeciętne wynagrodzenie (*X2*). 
+
+\vspace{1em}
+Oprócz tego obliczono sumę kwadratów reszt modelu, gdyż będzie ona potrzebna do wyznaczenia rozkładu a priori.
+
+```{r}
+reszty <- residuals(model0)
+
+reszty_tabela <- data.frame(
+  Statystyka = "Suma kwadratów reszt",
+  Wartość = sum(reszty^2)
+)
+
+kable(reszty_tabela, caption = "Suma kwadratów reszt regresji liniowej w poprzednim badaniu")  %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Dodatkowo sprawdzono założenie dotyczące normalności oraz braku heteroskedastyczności reszt. Wyniki testów statystycznych przedstawiono poniżej.
+```{r}
+testy_tabela <- data.frame(
+  Test = c("Shapiro-Wilka na normalność reszt", "Breuscha-Pagana na heteroskedastyczność reszt"),
+  "Wartość p-value" = c(shapiro.test(model0$residuals)$p.value, bptest(model0)$p.value)
+)
+colnames(testy_tabela) <- c("Test", "Wartość p-value")
+rownames(testy_tabela) <- NULL
+kable(testy_tabela, caption = "Wyniki testów statystycznych dla reszt regresji liniowej w poprzednim badaniu")  %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Na podstawie przeprowadzonego testu odrzucamy hipotezę zerową o normalności reszt na poziomie 0,05, więc jedno z założeń regresji liniowej nie jest spełnione. Mimo to zdecydowano się dalej analizować model. Z kolei test Breuscha-Pagana wskazuje brak istotnej heteroskedastyczności.
+
+\newpage
+# Rozkład a priori
+
+\noindent\hspace*{1.5em} Modelem tworzonym w pracy jest regresja wieloraka postaci:  
+
+\begin{equation}
+y = X\beta + \varepsilon,\quad \varepsilon \sim \mathcal{N}(0, \sigma^2 I)
+\end{equation}
+gdzie:  
+  
+$y$ - wektor składający się z wartości zmiennej objaśnianej,  
+  
+$X$ - macierz wartości zmiennych objaśniających,  
+  
+$\beta$ - wektor nieznanych parametrów regresji,  
+  
+$\varepsilon$ - składnik losowy,  
+  
+$\mathcal{N}(0, \sigma^2 I)$ - założenie rozkładu normalnego składnika losowego.  
+  
+\vspace{1em}  
+Z tego względu w badaniu przyjęto postać rozkładu a priori wariancji błędu jako:
+
+\begin{equation}
+\pi(\sigma^2) \sim \mathrm{IG}\left(\frac{\alpha_0}{2}, \frac{\delta_0}{2}\right)
+\end{equation}
+gdzie:  
+  
+
+$\pi(\sigma^2)$ - rozkład wariancji błędu,  
+  
+$\mathrm{IG}\left(\frac{\alpha_0}{2}, \frac{\delta_0}{2}\right)$ - odwrotny rozkład Gamma z parametrami $\frac{\alpha_0}{2}$ i $\frac{\delta_0}{2}$.  
+  
+\vspace{1em}
+Natomiast dla współczynników regresji:  
+  
+\begin{equation}
+\pi(\beta \mid \sigma^2) \sim \mathcal{N}\left(\beta_0,\; \sigma^2 \Sigma_0 \right)
+\end{equation}
+gdzie:  
+  
+$\pi(\beta \mid \sigma^2)$ - rozkład współczynników regresji zależny od wariancji błędu,  
+  
+$\mathcal{N}\left(\beta_0,\; \sigma^2 \Sigma_0 \right)$ - rozkład normalny zależny od wariancji błędu z parametrami $\beta_0$ i $\sigma^2 \Sigma_0$.  
+  
+\vspace{1em}  
+Na podstawie tych założeń oraz wyników poprzedniego badania wyznaczono potrzebne parametry rozkładu a priori za pomocą poniższych obliczeń.
+
+\begin{equation}
+\hat{\beta}_0 = (\beta_0, \beta_{X1}, \beta_{X2}, \beta_{X3}, \beta_{X4})
+\end{equation}
+gdzie:  
+  
+$\hat{\beta}_0$ - estymator wektora parametrów $\beta_0$ rozkładu a priori,  
+  
+$\beta_0, \beta_{X1}, \beta_{X2}, \beta_{X3}, \beta_{X4}$ - wyestymowane wartości parametrów modelu regresji liniowej z poprzedniego badania.  
+
+\newpage
+\begin{equation}
+\hat{\alpha}_0 = n - k
+\end{equation}
+gdzie:  
+  
+$\alpha_0$ - estymator wartości parametru $\alpha_0$ rozkładu a priori,  
+  
+$n$ - liczba obserwacji z poprzedniego badania,  
+  
+$k$ - liczba estymowanych parametrów regresji liniowej w poprzednim badaniu.  
+  
+\begin{equation}
+\hat{\delta}_0 = \sum_{i=1}^{n} \hat{\varepsilon}_i^2
+\end{equation}
+gdzie:  
+  
+$n$ - jak powyżej,  
+  
+$\delta_0$ - estymator wartości parametru $\delta_0$ rozkładu a priori,  
+  
+$\varepsilon$ - reszty modelu z poprzedniego badania.  
+  
+\begin{equation}
+\hat{\Sigma}_0 = \frac{\widehat{\mathrm{Var}}(\hat{\beta})}{\delta_0 / \alpha_0}
+\end{equation}
+gdzie:  
+  
+$\Sigma_0$ - estymator macierzy $\Sigma_0$ rozkładu a priori,  
+  
+$\widehat{\mathrm{Var}}(\hat{\beta})$ - macierz wariancji-kowariancji parametrów modelu regresji liniowej otrzymana z poprzedniego badania,  
+  
+$\alpha_0, \delta_0$ - estymatory wartości parametrów $\alpha_0$ i $\delta_0$ rozkładu a priori.  
+  
+\vspace{1em}
+Ostatecznie otrzymano następujące wartości parametrów rozkładu a priori.
+
+```{r}
+beta0 <- coef(model0)
+
+alpha0 <- nrow(dane_poprzednie_badanie) - (length(beta0))
+
+reszty <- residuals(model0)
+delta0 <- sum(reszty^2)
+
+sigma0 <- vcov(model0)/(delta0/alpha0)
+
+tabela_prior <- data.frame(
+  Parametr = c(
+    "$\\alpha_0$",
+    "$\\delta_0$"
+  ),
+  Wartość = c(
+    alpha0,
+    delta0
+  )
+)
+
+kable(tabela_prior,
+      escape = FALSE,
+      format = "latex",
+      caption = "Parametry $\\alpha_0$ i $\\delta_0$ rozkładu a priori") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+W powyższej tabeli przedstawiono początkowe wartości parametrów odpowiadających za sumę kwadratów reszt modelu oraz liczbę stopni swobody.
+
+\newpage
+```{r}
+beta_tab <- data.frame(
+  Zmienna = c("$\\beta_{0_0}$",
+    "$\\beta_{0_1}$",
+    "$\\beta_{0_2}$",
+    "$\\beta_{0_3}$",
+    "$\\beta_{0_4}$"),
+  Wartość = as.numeric(beta0)
+)
+
+kable(beta_tab,
+      escape = FALSE,
+      format = "latex",
+      booktabs = TRUE, linesep = "", longtable = TRUE,
+      caption = "Wektor $\\beta_0$ rozkładu a priori") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Wektor $\beta_0$ rozkładu a priori odzwierciedla wartości oszacowane w pierwszym modelu regresji (Tabela 1), co oznacza, że przyjęto je jako punkt wyjścia do dalszej analizy, traktując je jako wstępne wartości parametrów przed uwzględnieniem nowych danych.
+
+```{r}
+sigma_tab <- as.data.frame(sigma0)
+
+colnames(sigma_tab) <- c(
+  "$\\beta_0$",
+  "$\\beta_1$",
+  "$\\beta_2$",
+  "$\\beta_3$",
+  "$\\beta_4$"
+)
+
+rownames(sigma_tab) <- c(
+  "$\\beta_0$",
+  "$\\beta_1$",
+  "$\\beta_2$",
+  "$\\beta_3$",
+  "$\\beta_4$"
+)
+
+kable(sigma_tab,
+      escape = FALSE,
+      format = "latex", booktabs = TRUE, linesep = "", longtable = TRUE,
+      caption = "Macierz kowariancji $\\Sigma_0$ rozkładu a priori") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+W kontekście macierzy $\Sigma_0$ największą wariancję zaobserwowano dla $\beta_{0_0}$, co oznacza, że wyraz wolny jest najmniej pewny w przyjętym rozkładzie a priori. Wariancje dla pozostałych parametrów są znacznie mniejsze. Większość kowariancji między parametrami jest niewielka, wyjątkiem jest jednak silna ujemna kowariancja wyrazu wolnego i $\beta_{0_2}$ (współczynnik korelacji ok. -0,99), wynikająca z tego, że logarytm wynagrodzenia przyjmuje w powiatach zbliżone wartości.
+
+# Model oszacowany za pomocą Metody Najmniejszych Kwadratów
+
+\noindent\hspace*{1.5em} Przy estymacji regresji  wykorzystano analogiczne dane do poprzedniego badania z 2024 r., a także zachowano dokładnie takie same przekształcenia zmiennych \eqref{eq:wzor_regresja}. Jedyną rożnicą przy tworzeniu modelu było wyłączenie 50 obserwacji ze zbioru treningowego w celu wykorzystania ich do późniejszego porównania prognoz.  
+  
+\newpage
+Po kolejnej estymacji otrzymano następujące szacowania parametrów.
+
+```{r}
+dane_nowe <- na.omit(read_excel("data/dane_projekt.xlsx", 
+                                                   sheet = "2024"))
+
+dane_nowe <- dane_nowe[dane_nowe$wynagrodzenie_2024 > 0, ]
+
+
+dane_nowe <- dane_nowe %>%
+  rename(
+    y = bezrobotni_2024,
+    X1 = budynki_mieszkalne_2024,
+    X2 = wynagrodzenie_2024,
+    X3 = wycofane_firmy_2024,
+    X4 = szpitale_lozka_2024
+  ) %>%
+  mutate(
+    y=log(y),
+    X1=log(X1),
+    X2=log(X2),
+    X3=log(X3)
+  )
+n <- nrow(dane_nowe)
+dane_train <- dane_nowe[1:(n-50), ]
+dane_test  <- dane_nowe[(n-49):n, ]
+model1 <- lm(y ~ X1+X2+X3+X4, data = dane_train)
+
+tabela_model2 <- tidy(model1) %>%
+  select(term, estimate, std.error) %>%
+  mutate(
+    term = recode(term,
+                  "(Intercept)" = "Wyraz wolny")
+  )
+
+colnames(tabela_model2) <- c("Zmienna", "Wartość oszacowanego parametru", "Błąd standardowy")
+kable(tabela_model2, caption = "Oszacowania parametrów regresji liniowej")  %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+Widać, że wyniki przedstawione w tabeli nr 7 różnią się od wartości parametrów w tabeli nr 1. Kierunki wpływu wszystkich zmiennych pozostały jednak takie same. Wartość wyrazu wolnego wzrosła z 8,989 do 11,169, a współczynnik przy *X2* zmalał z -0,718 do -0,933. Pozostałe parametry oraz błędy standardowe zmieniły się stosunkowo niewiele.
+
+\vspace{1em}
+Analogicznie zbadano również normalność oraz brak heteroskedastyczności reszt modelu.
+
+```{r}
+testy_tabela_model2 <- data.frame(
+  Test = c("Shapiro-Wilka na normalność reszt", "Breuscha-Pagana na heteroskedastyczność reszt"),
+  "Wartość p-value" = c(shapiro.test(model1$residuals)$p.value, bptest(model1)$p.value)
+)
+colnames(testy_tabela_model2) <- c("Test", "Wartość p-value")
+rownames(testy_tabela_model2) <- NULL
+kable(testy_tabela_model2, caption = "Wyniki testów statystycznych dla reszt regresji liniowej")  %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Tym razem nie odrzucono hipotezy ani o normalności ani o homoskedastyczności reszt modelu. Można więc stwierdzić, że w tym modelu reszty spełniają podstawowe założenia regresji liniowej.
+
+# Rozkład a posteriori
+
+\noindent\hspace*{1.5em} Następnie na podstawie rozkładu a priori oraz modelu oszacowanego za pomocą Metody Najmniejszych Kwadratów wyznaczono parametry rozkładu a posteriori na podstawie poniższych wzorów.
+
+\begin{equation}
+\Sigma_1 = \left(X'X + \Sigma_0^{-1}\right)^{-1}
+\end{equation}
+gdzie:  
+  
+$\Sigma_1$ - estymator macierzy $\Sigma_1$ rozkładu a posteriori,  
+  
+$\Sigma_0$ - macierz $\Sigma_0$ rozkładu a priori,  
+  
+$X$ - macierz wartości zmiennych objaśniających uwzględnionych w szacowaniu modelu.  
+  
+\begin{equation}
+\beta_1 = \Sigma_1 \left(X'y + \Sigma_0^{-1}\beta_0\right)
+\end{equation}
+gdzie:  
+  
+$\Sigma_1, X, \Sigma_0$ - jak powyżej,  
+  
+$\beta_1$ - estymator wektora parametrów $\beta_1$ rozkładu a posteriori,  
+  
+$y$ - wektor składający się z wartości zmiennej objaśnianej uwzględnionych w szacowaniu modelu,  
+  
+$\beta_0$ - wektor parametrów $\beta_0$ rozkładu a priori.  
+  
+\begin{equation}
+\alpha_1 = \alpha_0 + n
+\end{equation}
+gdzie:  
+  
+$\alpha_1$ - estymator parametru $\alpha_1$ rozkładu a posteriori,  
+  
+$\alpha_0$ - parametr $\alpha_0$ rozkładu a priori,  
+  
+$n$ - liczba obserwacji uwzględnionych w szacowaniu modelu.  
+  
+\begin{equation}
+\delta_1 =
+\delta_0 + y'y
+- \beta_1' \Sigma_1^{-1} \beta_1
++ \beta_0' \Sigma_0^{-1} \beta_0
+\end{equation}
+gdzie:  
+  
+$y, \beta_1, \Sigma_1, \beta_0$ - jak powyżej,  
+  
+$\delta_1$ - estymator parametru $\delta_1$ rozkładu a posteriori,  
+  
+$\delta_0$ - parametr $\delta_0$ rozkładu a priori.  
+  
+\vspace{1em}
+Ostatecznie otrzymano następujące wartości parametrów rozkładu a posteriori.  
+
+```{r}
+y <- dane_train$y
+X <- as.matrix(dane_train[, c("X1", "X2", "X3", "X4")])
+X <- cbind(1, X)
+Sigma1 <- solve(t(X) %*% X + solve(sigma0))
+beta1 <- Sigma1 %*% (t(X) %*% y + solve(sigma0) %*% beta0)
+
+alpha1 <- alpha0 + nrow(dane_train)
+
+delta1 <- delta0 + t(y) %*% y - t(beta1) %*% solve(Sigma1) %*% beta1 + t(beta0) %*% solve(sigma0) %*% beta0
+
+
+tabela_posterior <- data.frame(
+  Parametr = c(
+    "$\\alpha_1$",
+    "$\\delta_1$"
+  ),
+  Wartość = c(
+    alpha1,
+    delta1
+  )
+)
+
+kable(tabela_posterior,
+      escape = FALSE,
+      format = "latex", booktabs = TRUE, linesep = "", longtable = TRUE,
+      caption = "Parametry $\\alpha_1$ i $\\delta_1$ rozkładu a posteriori") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Przedstawione wyżej parametry rozkłady a posteriori pokazują wartości po uwzględnieniu danych empirycznych.
+
+\newpage
+```{r}
+beta_tab2 <- data.frame(
+  Zmienna = c("$\\beta_{1_0}$",
+    "$\\beta_{1_1}$",
+    "$\\beta_{1_2}$",
+    "$\\beta_{1_3}$",
+    "$\\beta_{1_4}$"),
+  Wartość = as.numeric(beta1)
+)
+
+kable(beta_tab2,
+      escape = FALSE,
+      format = "latex", booktabs = TRUE, linesep = "", longtable = TRUE,
+      caption = "Wektor $\\beta_1$ rozkładu a posteriori") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Analiza rozkładu a posteriori pokazuje, że współczynniki przy *X1*, *X3* i *X4* pozostają zbliżone zarówno do wartości a priori, jak i do oszacowań MNK. Wyraźnie zmieniły się natomiast wyraz wolny (z 8,989 do 5,704) oraz współczynnik przy *X2* (z -0,718 do -0,339). Oba parametry znalazły się poza przedziałem wyznaczonym przez wartości a priori i oszacowania MNK. Jest to możliwe ze względu na bardzo silną ujemną korelację tych dwóch parametrów zarówno w rozkładzie a priori, jak i w danych z 2024 r. Wektor $\beta_1$ jest bowiem średnią ważoną macierzami precyzji całego wektora parametrów, a nie każdego parametru z osobna.
+
+```{r}
+sigma_tab2 <- as.data.frame(Sigma1)
+
+colnames(sigma_tab2) <- c(
+  "$\\beta_0$",
+  "$\\beta_1$",
+  "$\\beta_2$",
+  "$\\beta_3$",
+  "$\\beta_4$"
+)
+
+rownames(sigma_tab2) <- c(
+  "$\\beta_0$",
+  "$\\beta_1$",
+  "$\\beta_2$",
+  "$\\beta_3$",
+  "$\\beta_4$"
+)
+
+kable(sigma_tab2,
+      escape = FALSE,
+      format = "latex", booktabs = TRUE, linesep = "", longtable = TRUE,
+      caption = "Macierz kowariancji $\\Sigma_1$ rozkładu a posteriori") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+W zaktualizowanej macierzy wariancji i kowariancji widać zmniejszenie wariancji wszystkich parametrów, najwyraźniejsze dla wyrazu wolnego oraz współczynnika przy *X2*.
+
+# Rozkłady brzegowe parametrów rozkładów a posteriori i a priori
+
+\noindent\hspace*{1.5em} Po aktualizacji bayesowskiej rozkład a posteriori ma postać:
+\begin{equation}
+\beta \mid y \sim t_{\alpha_1}\left(\beta_1, \frac{\delta_1}{\alpha_1} \Sigma_1\right)
+\end{equation}
+gdzie:  
+  
+$\beta \mid y$ - rozkład parametrów $\beta$ zależny od wartości zmiennej objaśniającej,  
+  
+$t_{\alpha_1}\left(\beta_1, \frac{\delta_1}{\alpha_1} \Sigma_1\right)$ - rozkład t-Studenta z $\alpha_1$ stopniami swobody ze zaktualizowanymi parametrami $\alpha_1$, $\delta_1$ i macierzą wariancji i kowariancji $\Sigma_1$.  
+  
+\vspace{1em}
+Tak więc dla *i*-tego parametru:
+\begin{equation}
+\beta_i \mid y \sim t_{\alpha_1}\left(\beta_{1,i}, \frac{\delta_1}{\alpha_1} \Sigma_{1,ii}\right)
+\label{eq:rozklad_beta_i}
+\end{equation}
+gdzie:  
+  
+$\beta_{1,i}$ - wartość *i*-tego parametru z wektora $\beta_1$ rozkładu a posteriori,  
+  
+$\Sigma_{1,ii}$ - wartość wariancji *i*-tego parametru z macierzy wariancji i kowariancji $\Sigma_1$ rozkładu a posteriori.  
+  
+\vspace{1em}
+Jednak implikuje to, że rozkład t-Studenta pojedynczego parametru ma parametry *location* i *scale* równe:
+\begin{equation}
+\mu_i = \beta_{1,i}, \quad s_i = \sqrt{\frac{\delta_1}{\alpha_1} \Sigma_{1, ii}}
+\end{equation}
+gdzie:  
+  
+$\mu_i$ - parametr *location* rozkładu t-Studenta dla *i*-tego parametru z wektora $\beta_1$,  
+  
+$s_i$ - parametr *scale* rozkładu t-Studenta dla *i*-tego parametru z wektora $\beta_1$.  
+  
+\vspace{1em}
+Natomiast standardowy rozkład t-Studenta ma wartości 0 oraz 1. Dlatego w celu wyznaczenia rozkładów brzegowych przeprowadzono standaryzację Z.
+
+\begin{equation}
+Z = \frac{X - \mu}{s} \sim t_v\left(0,1\right)
+\end{equation}
+gdzie:  
+  
+$\mu, s$ - tak jak powyżej,  
+  
+$Z$ - zestandaryzowana zmienna losowa,  
+  
+$X$ - zmienna losowa,  
+  
+$t_v\left(0,1\right)$ - standardowy rozkład t-Studenta o $v$ stopniach swobody.  
+  
+\vspace{1em}
+W tym przypadku zadaną wzorem:
+
+\begin{equation}
+\frac{x - \beta_{1,i}}{\sqrt{\frac{\delta_1}{\alpha_1} \Sigma_{1, ii}}} \sim t_{\alpha_1}\left(0,1\right)
+\end{equation}
+gdzie:  
+  
+$\beta_{1,i}, \delta_1, \alpha_1, \Sigma_{1, ii}$ - tak jak powyżej,  
+  
+$x$ - parametr $\beta_i$, który w ujęciu bayesowskim traktowany jest jako zmienna losowa, której rozkład a posteriori ma rozkładu t-Studenta,  
+  
+$t_{\alpha_1}\left(0,1\right)$ - standardowy rozkład t-Studenta o $\alpha_1$ stopniach swobody.  
+  
+\newpage
+Ostatecznie gęstość rozkładu brzegowego *i*-tego parametru $\beta$ ma postać:
+
+\begin{equation}
+f_{\beta_i \mid y}(x) = \frac{1}{s_i} \cdot t_{\alpha_1}\left(\frac{x - \mu_i}{s_i}\right)
+\end{equation}
+gdzie:  
+  
+$x, s_i, \mu_i$ - tak jak powyżej,  
+  
+$f_{\beta_i \mid y}(x)$ - rozkład brzegowy parametru $\beta_i$.
+
+\vspace{1em}
+Analogicznie postąpiono dla rozkładów brzegowych parametrów na podstawie rozkładu a priori, aby następnie porównać je graficznie w zakresie czterokrotności wyznaczonego parametru *scale* od wartości *location* rozkładów t-Studenta.
+
+\vspace{1em}
+Analogicznie wyznaczono rozkład brzegowy parametru $\sigma^2$. Po aktualizacji bayesowskiej ma on postać:
+\begin{equation}
+\sigma^2 \mid y \sim \text{Inv-Gamma}\left(\frac{\alpha_1}{2}, \frac{\delta_1}{2}\right)
+\end{equation}
+gdzie:  
+
+$\sigma^2 \mid y$ - wariancja składnika losowego warunkowa względem danych,  
+
+$\frac{\alpha_1}{2}$ - parametr \textit{shape},  
+
+$\frac{\delta_1}{2}$ - parametr \textit{scale}.  
+
+\vspace{1em}
+W przeciwieństwie do parametrów $\beta$, które mają rozkłady t-Studenta, parametr $\sigma^2$ ma rozkład odwrotnego gamma, co wynika z przyjętej sprzężoności rozkładów a priori.
+
+\vspace{1em}
+Gęstość rozkładu brzegowego $\sigma^2$ dana jest wzorem:
+\begin{equation}
+f_{\sigma^2 \mid y}(x) =
+\frac{\left(\frac{\delta_1}{2}\right)^{\frac{\alpha_1}{2}}}{\Gamma\left(\frac{\alpha_1}{2}\right)}
+x^{-\left(\frac{\alpha_1}{2}+1\right)} \exp\left(-\frac{\delta_1}{2x}\right)
+\end{equation}
+
+dla $x > 0$.
+
+```{r wykres_brzegowe, fig.cap="Porównanie rozkładów brzegowych parametrów dla rozkładów a priori i a posteriori"}
+rozkład_posterior_parametry <- function(i) {
+  list(
+    location = as.numeric(beta1[i]),
+    scale = as.numeric(sqrt(delta1 / alpha1) * sqrt(Sigma1[i, i])),
+    df = alpha1
+  )
+}
+
+rozkład_prior_parametry <- function(i) {
+  list(
+    location = as.numeric(beta0[i]),
+    scale = as.numeric(sqrt(delta0 / alpha0) * sqrt(sigma0[i, i])),
+    df = alpha0
+  )
+}
+
+k <- length(beta1)
+
+lista_df <- lapply(1:k, function(i) {
+  post <- rozkład_posterior_parametry(i)
+  prior <- rozkład_prior_parametry(i)
+
+  min_x <- min(post$location - 4*post$scale,
+               prior$location - 4*prior$scale)
+  max_x <- max(post$location + 4*post$scale,
+               prior$location + 4*prior$scale)
+  
+  x <- seq(min_x, max_x, length.out = 1000)
+  
+  dens_post <- dt((x - post$location)/post$scale, df = post$df) / post$scale
+  dens_prior <- dt((x - prior$location)/prior$scale, df = prior$df) / prior$scale
+  
+  data.frame(
+    x = rep(x, 2),
+    density = c(dens_post, dens_prior),
+    typ = rep(c("A posteriori", "A priori"), each = length(x)),
+    parametr = paste0("beta[", i-1, "]")
+  )
+})
+
+dinvgamma <- function(x, shape, scale) {
+  exp(
+    shape * log(scale) - lgamma(shape) -
+    (shape + 1) * log(x) - scale / x
+  )
+}
+
+df_plot <- bind_rows(lista_df)
+shape_post <- alpha1 / 2
+scale_post <- delta1 / 2
+
+shape_prior <- alpha0 / 2
+scale_prior <- delta0 / 2
+
+qinv_gamma <- function(p, shape, scale) {
+  1 / qgamma(1 - p, shape = shape, rate = scale)
+}
+
+x_sigma <- seq(
+  min(
+    qinv_gamma(0.01, shape_post, scale_post),
+    qinv_gamma(0.01, shape_prior, scale_prior)
+  ),
+  max(
+    qinv_gamma(0.99, shape_post, scale_post),
+    qinv_gamma(0.99, shape_prior, scale_prior)
+  ),
+  length.out = 1000
+)
+
+dens_post_sigma <- dinvgamma(x_sigma, shape_post, scale_post)
+dens_prior_sigma <- dinvgamma(x_sigma, shape_prior, scale_prior)
+
+df_sigma <- data.frame(
+  x = rep(x_sigma, 2),
+  density = c(dens_post_sigma, dens_prior_sigma),
+  typ = rep(c("A posteriori", "A priori"), each = length(x_sigma)),
+  parametr = "sigma^2"
+)
+
+df_plot_all <- bind_rows(df_plot, df_sigma)
+
+ggplot(df_plot_all, aes(x = x, y = density, color = typ)) +
+  geom_line(linewidth = 0.4) +
+  facet_wrap(~parametr, scales = "free",  labeller = label_parsed) +
+  labs(
+    x = "Wartość parametru",
+    y = "Gęstość prawdopodobieństwa",
+    color = "Rozkład"
+  ) +
+  scale_color_manual(values = c("A posteriori" = "lightblue", "A priori" = "red")) +
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"),
+        axis.text.x = element_text(angle = 45, hjust = 1))
+```
+
+Widać, że rozkłady a posteriori są węższe i bardziej skoncentrowane wokół wartości środkowych w porównaniu z a priori, co wskazuje na zmniejszenie niepewności parametrów po uwzględnieniu danych. Kształty rozkładów pozostają podobne, co sugeruje, że dane potwierdzają wcześniejsze oczekiwania co do wartości parametrów, ale jednocześnie dodają precyzji szacunkom. Wyjątkiem są wyraz wolny oraz $\beta_2$, których rozkłady a posteriori są nie tylko węższe, ale też wyraźnie przesunięte w stronę zera względem rozkładów a priori. Natomiast w przypadku parametru dotyczącego wariancji modelu można zaobserwować dość znaczące w porównaniu do pozostałych wykresów przesunięcie rozkładu.
+
+# Porównanie estymatorów bayesowskich i MNK
+
+\noindent\hspace*{1.5em} Kolejnym krokiem badania było porównanie estymatorów bayesowskich z tymi otrzymanymi z oszacowania modelu Metodą Najmniejszych Kwadratów.  
+  
+\vspace{1em}
+Z uwagi na to, że rozkład parametru $\beta_i$ ma rozkład t-Studenta postaci \eqref{eq:rozklad_beta_i}, który jest symetryczny, jego wartość oczekiwana będzie równa estymatorowi bayesowskiemu.
+
+\begin{equation}
+\widehat{\beta}^{\,\text{Bayes}}_i = \mathbb{E}[\beta_i \mid y] = \beta_{1,i}
+\end{equation}
+gdzie:  
+  
+$\widehat{\beta}^{\,\text{Bayes}}_i$ - estymator bayesowski parametru $\beta_i$,  
+  
+$\mathbb{E}[\beta_i \mid y]$ - wartość oczekiwana rozkładu parametru $\beta_i$ zależnego od wartości zmiennej objaśnianej,  
+  
+$\beta_{1,i}$ - *i*-ta wartość wektora $\beta_1$ rozkładu a posteriori.  
+  
+\vspace{1em}
+Natomiast jego HPDI będzie równe przedziałowi kwantylowemu postaci:
+\begin{equation}
+HPDI_{1 - \alpha}^{\beta_i} = [\mu_i + s_i t_{\frac{\alpha}{2}}, \mu_i + s_i t_{\frac{1 - \alpha}{2}}]
+\end{equation}
+gdzie:  
+  
+$HPDI_{1 - \alpha}^{\beta_i}$ - odpowiednik przedziału ufności dla metod bayesowskich z poziomem istotności $\alpha$ dla parametru $\beta_i$,  
+  
+$\mu_i$ - parametr *location* rozkładu t-Studenta parametru $\beta_i$,  
+  
+$s_i$ - parametr *scale* rozkładu t-Studenta parametru $\beta_i$.  
+  
+\vspace{1em}
+Na podstawie tak wyznaczonych wartości sprawdzono istotność estymatorów bayesowskich za pomocą warunku:
+\begin{equation}
+0 \notin HPDI_{1 - \alpha}^{\beta_i}
+\end{equation}
+gdzie:  
+  
+$HPDI_{1 - \alpha}^{\beta_i}$ - jak powyżej.  
+  
+\vspace{1em}
+W przypadku gdy powyższy warunek był spełniony estymator bayesowski parametru $\beta_i$ był uznawany za istotny, ponieważ jego wartość na zadanym poziomie istotności, czyli w tym przypadku $\alpha = 0.05$, nie mogła wynosić 0. Wyniki tego testu oraz porównanie ich z tymi otrzymanymi przy estymacji modelu regresji liniowej przedstawiono w tabeli poniżej. Oczywiście w tym sprawdzeniu nie ma sensu brać pod uwagę estymatora $\sigma^2$, gdyż nie ma on takiej samej własności do zbadania jak parametry $\beta$.
+
+```{r}
+alpha <- 0.05
+
+hpdi <- t(sapply(1:k, function(i) {
+  post <- rozkład_posterior_parametry(i)
+  
+  lower <- post$location + post$scale * qt(alpha/2, df = post$df)
+  upper <- post$location + post$scale * qt(1 - alpha/2, df = post$df)
+  
+  c(lower = lower, upper = upper)
+}))
+
+istotne_bayes <- ifelse(
+  (hpdi[,1] > 0) | (hpdi[,2] < 0),
+  "istotny",
+  "nieistotny"
+)
+
+istotne_mnk <- ifelse(
+  summary(model1)$coefficients[, 4] < 0.05,
+  "istotny",
+  "nieistotny")
+
+istotnosc_tab <- data.frame(
+  Estymator = c("$\\widehat{\\beta}_0$",
+    "$\\widehat{\\beta}_1$",
+    "$\\widehat{\\beta}_2$",
+    "$\\widehat{\\beta}_3$",
+    "$\\widehat{\\beta}_4$"),
+  "Wynik dla estymatora regresji liniowej" = istotne_mnk,
+  "Wynik dla estymatora bayesowskiego" = istotne_bayes
+)
+rownames(istotnosc_tab) <- NULL
+colnames(istotnosc_tab) <- c("Estymator", "Wynik dla estymatora regresji liniowej",
+                             "Wynik dla estymatora bayesowskiego")
+
+kable(istotnosc_tab,
+      escape = FALSE,
+      format = "latex", booktabs = TRUE, linesep = "", longtable = TRUE,
+      caption = "Porównanie istotności estymatorów regresji liniowej i bayesowskich") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Nie ma różnic, jeśli chodzi o istotność parametrów pomiędzy estymatorem regresji liniowej a estymatorem bayesowskim. Parametry $\beta_0$, $\beta_1$, $\beta_2$ i $\beta_3$ są istotne statystycznie w obu podejściach, natomiast $\beta_4$ pozostaje nieistotny. 
+
+\vspace{1em}
+Następnie porównano graficznie estymatory bayesowskie z tymi otrzymanymi z Metody Najmniejszych Kwadratów.
+
+```{r wykres_estymatory, fig.cap="Porównanie estymatorów bayesowskich i MNK"}
+beta_ols <- coef(model1)
+conf_ols <- confint(model1)
+
+sigma2_ols <- summary(model1)$sigma^2
+
+n <- nobs(model1)
+p <- length(coef(model1))
+alpha <- 0.05
+
+sigma2_ols_lower <- ( (n - p) * sigma2_ols ) / qchisq(1 - alpha/2, df = n - p)
+sigma2_ols_upper <- ( (n - p) * sigma2_ols ) / qchisq(alpha/2, df = n - p)
+
+sigma2_samples <- 1 / rgamma(10000,
+                             shape = alpha1 / 2,
+                             rate = delta1 / 2)
+
+sigma2_bayes <- mean(sigma2_samples)
+
+hpdi_sigma2 <- hdi(sigma2_samples, credMass = 0.95)
+
+df_plot_est <- data.frame(
+  parametr = c(paste0("beta[", 0:(k-1), "]"), "sigma^2"),
+  
+  Bayes = c(beta1, sigma2_bayes),
+  HPDI_lower = c(hpdi[,1], hpdi_sigma2[1]),
+  HPDI_upper = c(hpdi[,2], hpdi_sigma2[2]),
+  
+  OLS = c(beta_ols, sigma2_ols),
+  OLS_lower = c(conf_ols[,1], sigma2_ols_lower),
+  OLS_upper = c(conf_ols[,2], sigma2_ols_upper)
+)
+
+df_long <- df_plot_est %>%
+  pivot_longer(cols = c(Bayes, OLS),
+               names_to = "typ",
+               values_to = "estimate") %>%
+  mutate(
+    lower = ifelse(typ == "Bayes", HPDI_lower, OLS_lower),
+    upper = ifelse(typ == "Bayes", HPDI_upper, OLS_upper),
+    
+    typ = recode(typ,
+                 Bayes = "Bayes",
+                 OLS = "MNK")
+  )
+
+ggplot(df_long, aes(x = estimate, y = typ, color = typ)) +
+  geom_point(size = 2) +
+  geom_errorbarh(aes(xmin = lower, xmax = upper),
+                 height = 0.2,
+                 linewidth = 0.5) +
+  facet_wrap(~parametr, scales = "free", labeller = label_parsed) +
+  geom_vline(xintercept = 0, linetype = "dashed") +
+  labs(
+    x = "Wartość parametru",
+    y = "",
+    color = "Metoda"
+  ) +
+  scale_color_manual(values = c("Bayes" = "lightblue",
+                                "MNK" = "red")) +
+  theme_minimal() +
+  theme(
+    text = element_text(family = "Times New Roman"),
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    legend.position = "none"
+  )
+```
+
+Na Rysunku 2 porównano klasyczne przedziały ufności dla estymatorów MNK z HPDI dla estymatorów bayesowskich. Widać, że estymatory MNK i bayesowskie różnią się dla wyrazu wolnego jak i dla $\beta_2$, natomiast dla pozostałych parametrów wartości są względnie podobne. Dla $\beta_2$ HPDI leży wyraźnie bliżej zera niż przedział ufności MNK, jednak nie obejmuje tej wartości. Ponadto estymatory bayesowskie mają węższe przedziały HPDI, co świadczy o większej precyzji szacunków w porównaniu do klasycznych przedziałów ufności MNK.
+
+# Rozkłady predykcyjne
+
+\noindent\hspace*{1.5em} Ostatnim etapem badania było wyznaczenie bayesowskiego rozkładu predykcyjnego dla nowych obserwacji ze zbioru testowego.  
+
+\vspace{1em}
+Dla pojedynczej nowej obserwacji o wektorze cech objaśniających:
+
+\[
+x_0 = (1,x_{01},x_{02},x_{03},x_{04})'
+\]
+
+zakłada się model:
+
+\begin{equation}
+y_0 = x_0'\beta + \varepsilon_0, \qquad \varepsilon_0 \sim \mathcal N(0,\sigma^2)
+\end{equation}
+
+gdzie:
+
+$y_0$ - nowa wartość zmiennej objaśnianej,  
+
+$x_0$ - wektor nowych wartości zmiennych objaśniających,  
+
+$\beta$ - wektor parametrów regresji,  
+
+$\varepsilon_0$ - nowy składnik losowy.  
+
+\vspace{1em}
+
+Ponieważ:
+
+\begin{equation}
+y_0 \mid \beta,\sigma^2 \sim \mathcal N(x_0'\beta,\sigma^2),
+\end{equation}
+
+to zgodnie z definicją rozkładu predykcyjnego:
+
+\begin{equation}
+p(y_0 \mid y)=\int\int p(y_0\mid\beta,\sigma^2)\,p(\beta,\sigma^2\mid y)\,d\beta\,d\sigma^2
+\end{equation}
+
+gdzie:
+
+$p(y_0 \mid y)$ - rozkład predykcyjny nowej obserwacji,  
+
+$p(\beta,\sigma^2\mid y)$ - rozkład a posteriori parametrów modelu.  
+
+\vspace{1em}
+
+Z poprzedniej części pracy otrzymano rozkład a posteriori postaci:
+
+\begin{equation}
+\beta \mid \sigma^2,y \sim \mathcal N(\beta_1,\sigma^2\Sigma_1)
+\end{equation}
+
+z założeniem:
+
+\begin{equation}
+\sigma^2 \mid y \sim IG\left(\frac{\alpha_1}{2},\frac{\delta_1}{2}\right)
+\end{equation}
+
+\vspace{1em}
+
+Najpierw całkujemy względem parametru $\beta$. Korzystając z własności rozkładu normalnego:
+
+\[
+x_0'\beta \mid \sigma^2,y \sim \mathcal N(x_0'\beta_1,\sigma^2 x_0'\Sigma_1 x_0)
+\]
+
+oraz uwzględniając:
+
+\[
+y_0=x_0'\beta+\varepsilon_0
+\]
+
+otrzymujemy:
+
+\begin{equation}
+y_0 \mid \sigma^2,y \sim \mathcal N\left(x_0'\beta_1,\sigma^2(1+x_0'\Sigma_1x_0)\right)
+\end{equation}
+
+Wariancja składa się więc z dwóch elementów:
+
+\begin{equation}
+\sigma^2(1+x_0'\Sigma_1x_0)
+=
+\sigma^2+\sigma^2x_0'\Sigma_1x_0
+\end{equation}
+
+gdzie:
+
+$\sigma^2$ - losowość nowej obserwacji,  
+
+$\sigma^2x_0'\Sigma_1x_0$ - niepewność estymacji parametrów modelu.  
+
+\vspace{1em}
+
+Następnie całkujemy względem $\sigma^2$:
+
+\begin{equation}
+p(y_0\mid y)=
+\int
+\mathcal N\left(x_0'\beta_1,\sigma^2(1+x_0'\Sigma_1x_0)\right)
+\cdot
+IG\left(\frac{\alpha_1}{2},\frac{\delta_1}{2}\right)
+d\sigma^2
+\end{equation}
+
+Całka ta prowadzi do rozkładu t-Studenta, zatem:
+
+\begin{equation}
+y_0\mid y \sim t_{\alpha_1}
+\left(
+x_0'\beta_1,\;
+\frac{\delta_1}{\alpha_1}(1+x_0'\Sigma_1x_0)
+\right)
+\end{equation}
+
+gdzie:
+
+$x_0'\beta_1$ - wartość oczekiwana prognozy,  
+
+$\dfrac{\delta_1}{\alpha_1}(1+x_0'\Sigma_1x_0)$ - wariancja predykcyjna,  
+
+$\alpha_1$ - liczba stopni swobody.  
+
+\vspace{1em}
+
+Oznacza to, że parametr *location* rozkładu predykcyjnego wynosi:
+
+\begin{equation}
+\mu_0=x_0'\beta_1
+\end{equation}
+
+natomiast parametr *scale*:
+
+\begin{equation}
+s_0=\sqrt{
+\frac{\delta_1}{\alpha_1}(1+x_0'\Sigma_1x_0)
+}
+\end{equation}
+
+\vspace{1em}
+
+Wobec tego gęstość rozkładu predykcyjnego można zapisać jako:
+
+\begin{equation}
+f(y_0\mid y)=
+\frac{1}{s_0}
+t_{\alpha_1}\left(
+\frac{y_0-\mu_0}{s_0}
+\right)
+\end{equation}
+
+\newpage
+
+Na potrzeby porównania z klasyczną regresją liniową wyznaczono również 95\% bayesowskie przedziały predykcyjne:
+
+\begin{equation}
+PI_{0.95}^{Bayes}=
+\left[
+\mu_0+s_0 t_{0.025,\alpha_1},
+\mu_0+s_0 t_{0.975,\alpha_1}
+\right]
+\end{equation}
+
+gdzie:
+
+$t_{p,\alpha_1}$ - kwantyl rzędu $p$ rozkładu t-Studenta o $\alpha_1$ stopniach swobody.
+
+\vspace{1em}
+W celu głębszej interpretacji zdecydowano się na zilustrowanie pięciu przypadków nowych obserwacji dla których zwykły model regresji poradził sobie najlepiej oraz pięciu w których błąd (MAE) był największy.
+
+```{r wykre_najlepsze, fig.cap="Wykresy rozkładów predykcyjnych dla pięciu nowych obserwacji najmniej problematycznych dla modelu regresji"}
+X_test <- as.matrix(dane_test[, c("X1","X2","X3","X4")])
+X_test <- cbind(1, X_test)
+n_test <- nrow(X_test)
+
+mu_pred <- numeric(n_test)
+sd_pred <- numeric(n_test)
+x0 <- matrix(X_test[1, ], ncol=1)
+
+for(i in 1:n_test){
+  x0 <- matrix(X_test[i, ], ncol=1)
+  
+  mu_pred[i] <- t(x0) %*% beta1
+  var_i <- (delta1 / alpha1) * (1 + t(x0) %*% Sigma1 %*% x0)
+  
+  sd_pred[i] <- sqrt(var_i)
+}
+
+alpha <- 0.05
+
+lower_bayes <- mu_pred + sd_pred * qt(alpha/2, df = alpha1)
+upper_bayes <- mu_pred + sd_pred * qt(1 - alpha/2, df = alpha1)
+
+pred_ols <- predict(model1, newdata = dane_test, interval = "prediction", level = 0.95)
+porownanie <- data.frame(
+  y_true = dane_test$y,
+  
+  Bayes_mean = mu_pred,
+  Bayes_lower = lower_bayes,
+  Bayes_upper = upper_bayes,
+  
+  OLS_mean = pred_ols[, "fit"],
+  OLS_lower = pred_ols[, "lwr"],
+  OLS_upper = pred_ols[, "upr"]
+)
+
+porownanie$blad <- abs(porownanie$y_true - porownanie$Bayes_mean)
+
+k_best <- 5
+k_worst <- 5
+
+idx_best <- order(porownanie$blad)[1:k_best]
+idx_worst <- order(porownanie$blad, decreasing = TRUE)[1:k_worst]
+
+idx_selected <- c(idx_best, idx_worst)
+
+dane_selected <- porownanie[idx_selected, ]
+X_selected <- X_test[idx_selected, ]
+
+lista_pred <- lapply(1:nrow(dane_selected), function(i) {
+  
+  x0 <- matrix(X_selected[i, ], ncol = 1)
+  
+  mu <- as.numeric(t(x0) %*% beta1)
+  var <- (delta1 / alpha1) * (1 + t(x0) %*% Sigma1 %*% x0)
+  sd <- sqrt(var)
+  
+  df <- alpha1
+  
+  x_seq <- seq(mu - 4*sd, mu + 4*sd, length.out = 1000)
+  
+  dens <- dt((x_seq - mu)/sd, df = df) / sd
+  
+  data.frame(
+    x = x_seq,
+    density = dens,
+    id = i,
+    typ = ifelse(i <= k_best, "Najlepsze dopasowanie", "Najgorsze dopasowanie"),
+    
+    mu = mu,
+    lower_bayes = dane_selected$Bayes_lower[i],
+    upper_bayes = dane_selected$Bayes_upper[i],
+    
+    ols = dane_selected$OLS_mean[i],
+    ols_lower = dane_selected$OLS_lower[i],
+    ols_upper = dane_selected$OLS_upper[i],
+    
+    y_true = dane_selected$y_true[i]
+  )
+})
+
+df_pred_plot <- bind_rows(lista_pred)
+
+df_best <- df_pred_plot %>% filter(typ == "Najlepsze dopasowanie")
+df_worst <- df_pred_plot %>% filter(typ == "Najgorsze dopasowanie")
+
+ggplot(df_best, aes(x = x, y = density)) +
+  
+  geom_line(aes(color = "Rozkład predykcyjny"), linewidth = 0.4) +
+  
+  geom_vline(aes(xintercept = y_true, color = "Wartość rzeczywista"), linewidth = 0.7) +
+  
+  geom_vline(aes(xintercept = mu, color = "Predykcja bayesowska"), linewidth = 0.4) +
+  
+  geom_vline(aes(xintercept = lower_bayes, linetype = "HPDI predykcji"), color = "lightblue") +
+  geom_vline(aes(xintercept = upper_bayes, linetype = "HPDI predykcji"), color = "lightblue") +
+  
+  geom_vline(aes(xintercept = ols, color = "Predykcja regresji"), linewidth = 0.4) +
+  
+  geom_vline(aes(xintercept = ols_lower, linetype = "Przedział ufności predykcji"), color = "red") +
+  geom_vline(aes(xintercept = ols_upper, linetype = "Przedział ufności predykcji"), color = "red") +
+  
+  facet_wrap(~id, scales = "free") +
+  
+  scale_color_manual(
+    name = "Linie",
+    values = c(
+      "Rozkład predykcyjny" = "lightblue",
+      "Wartość rzeczywista" = "black",
+      "Predykcja bayesowska" = "lightblue",
+      "Predykcja regresji" = "red"
+    )
+  ) +
+  
+  scale_linetype_manual(
+    name = "Przedziały",
+    values = c(
+      "HPDI predykcji" = "dashed",
+      "Przedział ufności predykcji" = "dotted"
+    )
+  ) +
+  
+  labs(
+    x = "Wartość y",
+    y = "Gęstość prawdopodobieństwa"
+  ) +
+  
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"))
+```
+
+Wykresy rozkładów predykcyjnych w pierwszym przypadku pokazują, że zarówno estymacja bayesowska, jak i klasyczna MNK dają bardzo spójne prognozy dla nowych obserwacji, ale mimo to te pierwsze są minimalnie bliższe prawdy. Dodatkowo widać, że wartości rzeczywiste nowych obserwacji mieszczą się w przewidywanych przedziałach obu metod.
+
+```{r wykre_najgorsze, fig.cap="Wykresy rozkładów predykcyjnych dla pięciu nowych obserwacji najbardziej problematycznych dla modelu regresji"}
+ggplot(df_worst, aes(x = x, y = density)) +
+  
+  geom_line(aes(color = "Rozkład predykcyjny"), linewidth = 0.4) +
+  
+  geom_vline(aes(xintercept = y_true, color = "Wartość rzeczywista"), linewidth = 0.7) +
+  
+  geom_vline(aes(xintercept = mu, color = "Predykcja bayesowska"), linewidth = 0.4) +
+  
+  geom_vline(aes(xintercept = lower_bayes, linetype = "HPDI predykcji"), color = "lightblue") +
+  geom_vline(aes(xintercept = upper_bayes, linetype = "HPDI predykcji"), color = "lightblue") +
+  
+  geom_vline(aes(xintercept = ols, color = "Predykcja regresji"), linewidth = 0.4) +
+  
+  geom_vline(aes(xintercept = ols_lower, linetype = "Przedział ufności predykcji"), color = "red") +
+  geom_vline(aes(xintercept = ols_upper, linetype = "Przedział ufności predykcji"), color = "red") +
+  
+  facet_wrap(~id, scales = "free") +
+  
+  scale_color_manual(
+    name = "Linie",
+    values = c(
+      "Rozkład predykcyjny" = "lightblue",
+      "Wartość rzeczywista" = "black",
+      "Predykcja bayesowska" = "lightblue",
+      "Predykcja regresji" = "red"
+    )
+  ) +
+  
+  scale_linetype_manual(
+    name = "Przedziały",
+    values = c(
+      "HPDI predykcji" = "dashed",
+      "Przedział ufności predykcji" = "dotted"
+    )
+  ) +
+  
+  labs(
+    x = "Wartość y",
+    y = "Gęstość prawdopodobieństwa"
+  ) +
+  
+  theme_minimal() +
+  theme(text = element_text(family = "Times New Roman"))
+```
+
+Pomimo że w tych przypadkach również estymacja bayesowska jest lepsza, to widoczny jest fakt, że oba modele mają trudności z trafnym przewidzeniem wartości y. Wartości rzeczywiste znajdują się poza 95% przedziałami predykcyjnymi obu metod. Rozkłady bayesowskie są wąskie i skoncentrowane, podobnie jak wcześniej, co pokazuje, że model wciąż przewiduje w sposób spójny, ale niektóre obserwacje mają charakterystyczne cechy, które nie są dobrze uchwycone przez model.
+
+# Badanie istotności zmiennej
+
+\noindent\hspace*{1.5em} W niniejszym badaniu weryfikację hipotez na temat istotności zmiennych przeprowadzono z wykorzystaniem metod klasycznych oraz w głównej mierze, podejścia bayesowskiego. W ramach statystyki klasycznej posłużono się standardowym testem t-Studenta do oceny istotności pojedynczych parametrów oraz testem ilorazu wiarygodności (LR Test) do badania łącznej istotności zmiennych.
+
+\vspace{1em}
+W podejściu bayesowskim do zbadania indywidualnej istotności zmiennych objaśniających wykorzystano metodę opartą na ilorazie brzegowych funkcji gęstości prawdopodobieństwa. Metoda ta polega na obliczeniu stosunku gęstości rozkładu a priori do gęstości rozkładu a posteriori, przy czym obie te wartości wyznaczane są w punkcie zero.
+
+\begin{equation}
+R_{12} = \frac{f(\beta_i = 0)}{f(\beta_i = 0 \mid y)}
+\end{equation}
+
+Otrzymany wynik zlogarytmowano, a wartość porównano ze skalą Jeffreysa.
+
+```{r}
+wyniki_test1 <- data.frame(
+  Zmienna = character(),
+  `Wynik (log10)` = numeric(),
+  Interpretacja = character(),
+  Decyzja = character(),
+  stringsAsFactors = FALSE
+)
+
+for (i in 2:length(beta1)) {
+  post <- rozkład_posterior_parametry(i)
+  prior <- rozkład_prior_parametry(i)
+  
+  dens_post_0 <- dt((0 - post$location) / post$scale, df = post$df) / post$scale
+  dens_prior_0 <- dt((0 - prior$location) / prior$scale, df = prior$df) / prior$scale
+  
+  log10_R12 <- log10(dens_prior_0 / dens_post_0)
+  
+  interpretacja <- if (log10_R12 > 2) {
+    "Dowód rozstrzygający"
+  } else if (log10_R12 > 1) {
+    "Silny dowód"
+  } else if (log10_R12 > 0.5) {
+    "Umiarkowany dowód"
+  } else if (log10_R12 > 0) {
+    "Słaby dowód"
+  } else {
+    "Wspiera model zredukowany"
+  }
+  
+  decyzja <- if (log10_R12 > 0) {
+    "Zmienna istotna"
+  } else {
+    "Zmienna nie istotna"
+  }
+  
+  wyniki_test1 <- rbind(
+    wyniki_test1,
+    data.frame(
+      Zmienna = names(coef(model1))[i],
+      `Wynik (log10)` = round(log10_R12, 4),
+      Interpretacja = interpretacja,
+      Decyzja = decyzja
+    )
+  )
+}
+
+colnames(wyniki_test1) <- c("Zmienna", "Wynik (log10)", "Interpretacja", "Decyzja")
+
+kable(wyniki_test1,
+      escape = FALSE,
+      format = "latex", booktabs = TRUE, linesep = "", longtable = TRUE,
+      caption = "Wyniki badań istotności zmiennych") %>%
+  kable_styling(latex_options = c("striped", "hold_position"))
+```
+
+Zmienne *X1* i *X3* osiągnęły bardzo wysokie wyniki, co daje nam twarde dowody na ich istotność. Z kolei wyniki dla zmiennych *X2* i *X4* są ujemne. Oznacza to, że według tego kryterium te dwie zmienne nie wnoszą do modelu istotnej informacji. Dla *X2* wynik ten stoi jednak w sprzeczności z HPDI, które nie obejmuje zera. Wynika to z tego, że rozkład a posteriori $\beta_2$ jest przesunięty w stronę zera względem rozkładu a priori, przez co jego gęstość w zerze jest większa niż gęstość rozkładu a priori.
+
+# Badanie łącznej istotności zmiennych
+
+\noindent\hspace*{1.5em} Łączną istotność wybranej grupy zmiennych weryfikowano poprzez analityczne obliczenie wiarygodności brzegowej dla rozpatrywanych modeli. Ponieważ analizowano modele oparte na sprzężonych rozkładach a priori z rodziny Normalny-odwrotny Gamma, skomplikowane całkowanie w mianowniku wzoru Bayesa można było rozwiązać w sposób analityczny. Prowadzi to do następującej postaci wiarygodności brzegowej:
+
+\begin{equation}
+P(y \mid M) =
+\frac{1}{\pi^{\frac{n}{2}}}
+\cdot \sqrt{\frac{|\Sigma_1|}{|\Sigma_0|}}
+\cdot \frac{\delta_0^{\frac{\alpha_0}{2}}}{\delta_1^{\frac{\alpha_1}{2}}}
+\cdot \frac{\Gamma\left(\frac{\alpha_1}{2}\right)}{\Gamma\left(\frac{\alpha_0}{2}\right)}
+\end{equation}
+
+Bezpośrednie zastosowanie powyższego wzoru w programie obliczeniowym napotyka jednak na poważny problem natury numerycznej. Ze względu na wartości funkcji Gamma dla wysokich argumentów, dochodziło do przekroczenia zakresu pamięci zmiennoprzecinkowej komputera (błąd skutkujący wynikiem NaN). Aby ominąć ten problem cały powyższy wzór został zlogarytmowany obustronnie przy użyciu logarytmu naturalnego. Pozwoliło to na zamianę problematycznego potęgowania, mnożenia i dzielenia gigantycznych liczb na bezpieczne operacje dodawania i odejmowania mniejszych wartości. Dopiero tak wyliczony, stabilny wynik w skali logarytmu naturalnego poddano transformacji zmiany podstawy na dziesiętną. Pozwoliło to na interpretację uzyskanego czynnika Bayesa przy użyciu skali Jeffreysa.
+
+\vspace{1em}
+Zmienne X2 i X4 okazały się nieistotne w pojedynkę na podstawie ilorazu gęstości, postanowiono więc sprawdzić, co się stanie, gdy zostaną usunięte obie na raz. W tym celu porównano ze sobą dwa modele:  
+  
+- Model pełny (zawierający wszystkie 4 zmienne),  
+
+- Model zredukowany (zawierający tylko zmienne pojedynczo istotne, czyli X1 i X3).  
+
+Dodatkowo badanie przeprowadzono testem ilorazu wiarygodności:
+
+```{r}
+model_zredukowany <- lm(y ~ X1 + X3, data = dane_train)
+
+n_obs <- length(y)
+y_wektor <- as.matrix(y)
+
+
+M1_stala <- -(n_obs / 2) * log(pi)
+M1_gamma <- lgamma(alpha1 / 2) - lgamma(alpha0 / 2)
+M1_delta <- (alpha0 / 2) * log(delta0) - (alpha1 / 2) * log(delta1)
+M1_sigma <- 0.5 * as.numeric(determinant(Sigma1, logarithm = TRUE)$modulus) - 
+  0.5 * as.numeric(determinant(sigma0, logarithm = TRUE)$modulus)
+
+lml_M1 <- M1_stala + M1_gamma + M1_delta + M1_sigma
+
+model0_M2 <- lm(y ~ X1 + X3, data = dane_poprzednie_badanie)
+beta0_M2  <- as.matrix(coef(model0_M2))
+alpha0_M2 <- nrow(dane_poprzednie_badanie) - length(beta0_M2)
+delta0_M2 <- sum(residuals(model0_M2)^2)
+sigma0_M2 <- vcov(model0_M2) / (delta0_M2 / alpha0_M2)
+
+
+X_M2 <- as.matrix(dane_train[, c("X1", "X3")])
+X_M2 <- cbind(1, X_M2) 
+Sigma1_M2 <- solve(t(X_M2) %*% X_M2 + solve(sigma0_M2))
+beta1_M2  <- Sigma1_M2 %*% (t(X_M2) %*% y_wektor + solve(sigma0_M2) %*% beta0_M2)
+alpha1_M2 <- alpha0_M2 + n_obs
+delta1_M2 <- delta0_M2 + t(y_wektor) %*% y_wektor - 
+  t(beta1_M2) %*% solve(Sigma1_M2) %*% beta1_M2 + 
+  t(beta0_M2) %*% solve(sigma0_M2) %*% beta0_M2
+
+
+
+M2_stala <- -(n_obs / 2) * log(pi)
+M2_gamma <- lgamma(alpha1_M2 / 2) - lgamma(alpha0_M2 / 2)
+M2_delta <- (alpha0_M2 / 2) * log(delta0_M2) - (alpha1_M2 / 2) * log(as.numeric(delta1_M2))
+M2_sigma <- 0.5 * as.numeric(determinant(Sigma1_M2, logarithm = TRUE)$modulus) - 
+  0.5 * as.numeric(determinant(sigma0_M2, logarithm = TRUE)$modulus)
+
+lml_M2 <- M2_stala + M2_gamma + M2_delta + M2_sigma
+
+log10_BF_12 <- (lml_M1 - lml_M2) / log(10)
+lr <- lrtest(model_zredukowany, model1)
+p_value <- lr$`Pr(>Chisq)`[2]
+
+model_lr <- if (p_value < 0.05) {
+  "Model pełny"
+} else {
+  "Model zredukowany"
+}
+
+model_bayes <- if (log10_BF_12 > 0) {
+  "Model pełny"
+} else {
+  "Model zredukowany"
+}
+
+wyniki_test2 <- data.frame(
+  Metoda = c(
+    "Klasyczna (Iloraz wiarygodności)",
+    "Bayesowska"
+  ),
+  `Wynik testu` = c(
+    paste0("p-value = ", round(p_value, 4)),
+    paste0("log10 = ", round(log10_BF_12, 4))
+  ),
+  `Wskazany model` = c(
+    model_lr,
+    model_bayes
+  ),
+  stringsAsFactors = FALSE
+)
+
+colnames(wyniki_test2) <- c("Metoda", "Wynik testu", "Wskazany model")
+
+kable(wyniki_test2,
+             format = "latex",
+             booktabs = TRUE, linesep = "",
+             caption = "Wyniki badania łącznej istotności dwóch zmiennych") %>%
+  kable_styling(latex_options = c("hold_position", "striped"))
+```
+
+Otrzymano bardzo interesującą sytuację, w której zastosowane metody dały sprzeczne wyniki. Z jednej strony, podejście klasyczne wykazało, że zmienne *X2* i *X4* są łącznie istotne ($p-value < 0.05$), co z tradycyjnego punktu widzenia sugerowałoby pozostawienie wszystkich zmiennych w modelu. Z drugiej jednak strony, podejście bayesowskie dało wynik ujemny, co wyraźnie wskazuje na przewagę modelu zredukowanego. Ta rozbieżność wynika z faktu, że algorytmy bayesowskie nakładają na model wbudowaną "karę" za nadmierne i niepotrzebne skomplikowanie. W efekcie test wykazał, że choć dodatkowe zmienne *X2* i *X4* matematycznie nieco lepiej dopasowują się do danych, to w rzeczywistości wnoszą do modelu więcej szumu informacyjnego niż realnej, użytecznej wiedzy.
