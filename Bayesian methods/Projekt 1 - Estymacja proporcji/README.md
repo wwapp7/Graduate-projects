@@ -2,12 +2,9 @@
 
 # Project 1: Bayesian estimation of a proportion
 
+[View the full PDF report](Estymacja-proporcji.pdf)
+
 Two Bayesian analyses of a proportion based on short surveys among students. Part A uses a discrete prior and updates it with Bayes' theorem after each answer. Part B uses a conjugate Beta prior for the Bernoulli distribution. In both parts the evolution of the posterior is compared with the maximum likelihood estimator.
-
-**Authors:** Katarzyna Wróbel, Wojciech Kantor, Mateusz Włoczek, Wiktor Wójcik
-**Course:** Bayesian Methods (Metody bayesowskie), AGH University of Krakow, Faculty of Management, April 2026
-
-📄 **Report (Polish):** [Estymacja-proporcji.pdf](Estymacja-proporcji.pdf)
 
 ## My contribution
 
@@ -50,3 +47,11 @@ The report needs R with the packages `rmarkdown`, `knitr`, `tinytex`, `readxl`, 
 ```r
 rmarkdown::render("Estymacja-proporcji.Rmd")
 ```
+
+## Course
+
+Bayesian Methods (Metody bayesowskie), AGH University of Krakow, Faculty of Management, April 2026
+
+## Authors
+
+Katarzyna Wróbel, Wojciech Kantor, Mateusz Włoczek, Wiktor Wójcik

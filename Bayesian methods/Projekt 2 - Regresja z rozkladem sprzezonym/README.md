@@ -2,12 +2,9 @@
 
 # Project 2: Bayesian linear regression with a conjugate prior
 
+[View the full PDF report](Regresja-bayesowska-rozklad-sprzezony.pdf)
+
 Bayesian inference in a multiple regression of registered unemployment in Polish counties. A regression on 2023 data provides a Normal–inverse-Gamma prior, which is updated with 2024 data. The project compares Bayesian and least squares estimates, builds predictive distributions for a test set and tests the significance of variables with Bayes factors.
-
-**Authors:** Katarzyna Wróbel, Wojciech Kantor, Mateusz Włoczek, Wiktor Wójcik
-**Course:** Bayesian Methods (Metody bayesowskie), AGH University of Krakow, Faculty of Management, April 2026
-
-📄 **Report (Polish):** [Regresja-bayesowska-rozklad-sprzezony.pdf](Regresja-bayesowska-rozklad-sprzezony.pdf)
 
 ## My contribution
 
@@ -65,3 +62,11 @@ rmarkdown::render("Regresja-bayesowska-rozklad-sprzezony.Rmd")
 ## Data source
 
 Statistics Poland, Local Data Bank (BDL). Own calculations.
+
+## Course
+
+Bayesian Methods (Metody bayesowskie), AGH University of Krakow, Faculty of Management, April 2026
+
+## Authors
+
+Katarzyna Wróbel, Wojciech Kantor, Mateusz Włoczek, Wiktor Wójcik

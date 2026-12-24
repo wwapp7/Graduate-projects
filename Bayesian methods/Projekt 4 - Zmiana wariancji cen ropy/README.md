@@ -2,12 +2,9 @@
 
 # Project 4: Change in the variance of Brent crude oil returns
 
+[View the full PDF report](Zmiana-wariancji-cen-ropy.pdf)
+
 A Bayesian change-point analysis of daily log returns of Brent crude oil in 2021–2024. The first model fixes the change point at the Russian invasion of Ukraine (24 February 2022) and models the scale of Student's t errors before and after it. The second model estimates the date of the change from the data.
-
-**Authors:** Katarzyna Wróbel, Wojciech Kantor, Mateusz Włoczek, Wiktor Wójcik
-**Course:** Bayesian Methods (Metody bayesowskie), AGH University of Krakow, Faculty of Management, June 2026
-
-📄 **Report (Polish):** [Zmiana-wariancji-cen-ropy.pdf](Zmiana-wariancji-cen-ropy.pdf)
 
 ## My contribution
 
@@ -48,3 +45,11 @@ The report needs R with the packages `rmarkdown`, `knitr`, `tinytex`, `kableExtr
 ```r
 rmarkdown::render("Zmiana-wariancji-cen-ropy.Rmd")
 ```
+
+## Course
+
+Bayesian Methods (Metody bayesowskie), AGH University of Krakow, Faculty of Management, June 2026
+
+## Authors
+
+Katarzyna Wróbel, Wojciech Kantor, Mateusz Włoczek, Wiktor Wójcik

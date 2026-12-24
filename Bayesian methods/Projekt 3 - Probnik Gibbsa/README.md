@@ -2,12 +2,9 @@
 
 # Project 3: Bayesian regression with the Gibbs sampler
 
+[View the full PDF report](Regresja-bayesowska-probnik-Gibbsa.pdf)
+
 A continuation of Project 2 with independent Normal and inverse Gamma priors, for which the posterior has no closed form. Two models are estimated with a Gibbs sampler written from scratch: one with homoskedastic errors and one with heteroskedastic errors (Student's t errors with ν = 5 through observation-specific weights λᵢ). Both are compared with least squares and with the conjugate model from Project 2.
-
-**Authors:** Katarzyna Wróbel, Wojciech Kantor, Mateusz Włoczek, Wiktor Wójcik
-**Course:** Bayesian Methods (Metody bayesowskie), AGH University of Krakow, Faculty of Management, May 2026
-
-📄 **Report (Polish):** [Regresja-bayesowska-probnik-Gibbsa.pdf](Regresja-bayesowska-probnik-Gibbsa.pdf)
 
 ## My contribution
 
@@ -57,3 +54,11 @@ rmarkdown::render("Regresja-bayesowska-probnik-Gibbsa.Rmd")
 ## Data source
 
 Statistics Poland, Local Data Bank (BDL). Own calculations.
+
+## Course
+
+Bayesian Methods (Metody bayesowskie), AGH University of Krakow, Faculty of Management, May 2026
+
+## Authors
+
+Katarzyna Wróbel, Wojciech Kantor, Mateusz Włoczek, Wiktor Wójcik
