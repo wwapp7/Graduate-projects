@@ -6,6 +6,12 @@
 
 A spatial market analysis in R Markdown. It checks whether Krakow needs a new cinema and in which district it should be built. Nine existing cinemas are described by an attractiveness index and compared with eight candidate locations using the Huff model and real car travel times from the district centres.
 
+## My contribution
+
+- Corrected errors in the code and updated the related descriptions, e.g. removed a double normalisation of the features of the candidate cinemas
+- Described the theory used in the project
+- Prepared the final report in R Markdown
+
 ## Data
 
 - **Cinemas** (`data/kina.xlsx`): nine Krakow cinemas compiled by the authors – Google rating, number of screens, location in a shopping centre, IMAX, price of a standard ticket and coordinates from Google Maps.

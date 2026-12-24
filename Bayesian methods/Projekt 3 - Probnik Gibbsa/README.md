@@ -9,6 +9,12 @@ A continuation of Project 2 with independent Normal and inverse Gamma priors, fo
 
 📄 **Report (Polish):** [Regresja-bayesowska-probnik-Gibbsa.pdf](Regresja-bayesowska-probnik-Gibbsa.pdf)
 
+## My contribution
+
+- Wrote most of the code, including the Gibbs sampler implemented from scratch
+- Described the statistical theory used in the project
+- Prepared the final report in R Markdown
+
 ## Data
 
 The same county-level data from the [Local Data Bank of Statistics Poland](https://bdl.stat.gov.pl/) (GUS BDL) as in Project 2, in `data/dane_projekt.xlsx`. The prior comes from the 2023 regression, the model is estimated on 2024 data, and the last 50 counties form the test set.

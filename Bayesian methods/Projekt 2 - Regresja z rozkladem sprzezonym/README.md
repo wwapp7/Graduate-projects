@@ -9,6 +9,12 @@ Bayesian inference in a multiple regression of registered unemployment in Polish
 
 📄 **Report (Polish):** [Regresja-bayesowska-rozklad-sprzezony.pdf](Regresja-bayesowska-rozklad-sprzezony.pdf)
 
+## My contribution
+
+- Wrote most of the code
+- Described the statistical theory used in the project
+- Prepared the final report in R Markdown
+
 ## Data
 
 County-level data for 2023 and 2024 from the [Local Data Bank of Statistics Poland](https://bdl.stat.gov.pl/) (GUS BDL), in `data/dane_projekt.xlsx`:

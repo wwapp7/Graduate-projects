@@ -8,6 +8,13 @@ An interactive **Streamlit** dashboard for exploring match results and statistic
 
 The app's interface is in Polish.
 
+## My contribution
+
+- Came up with the idea for the application and found the data source
+- Fixed bugs in the betting simulation: the high-odds strategy no longer counts a $1 loss when no bet is placed, and matches without odds are skipped
+- Wrote the description of the application and its features shown in the app
+- Prepared the project for publication on GitHub after submission
+
 ## Features
 
 The league and season are chosen in the sidebar (Premier League, Bundesliga, La Liga, Serie A and Ligue 1; seasons 2005/06 – 2025/26). The data are then shown in four tabs:

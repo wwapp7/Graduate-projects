@@ -9,6 +9,11 @@ A Bayesian change-point analysis of daily log returns of Brent crude oil in 2021
 
 📄 **Report (Polish):** [Zmiana-wariancji-cen-ropy.pdf](Zmiana-wariancji-cen-ropy.pdf)
 
+## My contribution
+
+- Corrected errors after submission, before the project was published on GitHub
+- Prepared the final report in R Markdown
+
 ## Data
 
 Daily closing prices of Brent crude oil futures (`BZ=F`) from [Yahoo Finance](https://finance.yahoo.com/quote/BZ%3DF/), downloaded with `quantmod` when the report is rendered. The data are not stored in the repository.

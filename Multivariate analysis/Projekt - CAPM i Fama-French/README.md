@@ -8,6 +8,12 @@ A comparison of three asset pricing models – CAPM, Fama-French 3 and Fama-Fren
 
 The backtest is written in Python. The report is an R Markdown document with Python code chunks (`reticulate`) and is written in Polish.
 
+## My contribution
+
+- Came up with the idea for the experiment
+- Wrote all of the code in `main.py`: data download, backtest, model comparison and statistical tests
+- Prepared the final report in R Markdown
+
 ## Key findings
 
 | Portfolio | CAGR | Sharpe | Max drawdown | Months beating SPY |

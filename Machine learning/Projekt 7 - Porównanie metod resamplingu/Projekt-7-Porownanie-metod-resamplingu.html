@@ -5065,11 +5065,14 @@ nowoutworzonych zbiorach sprawdzić wpływ metod resamplingu, w takim sam
 sposób jak w części pierwszej.</p>
 <div id="symulacja" class="section level2">
 <h2>Symulacja</h2>
-<p>Następnie przeprowadzono symulację, której wyniki zaprezentowano w
-poniższej tabeli. Stworzono zbiory danych z określonym udziałem klasy
-pozytywnej (losowanie ze zwracaniem), zastosowano metodę KNN w
-zależności od liczby sąsiadów, sprawdzono efekty braku samplingu,
-undersamplingu i oversamplingu dla zbiorów treningowego i testowego.</p>
+<p>W kolejnym kroku przeprowadzono symulację, której wyniki
+zaprezentowano w poniższej tabeli. Dane podzielono najpierw na część
+treningową i testową, a następnie z każdej z nich osobno wylosowano ze
+zwracaniem zbiór o określonym udziale klasy pozytywnej. Dzięki temu ta
+sama osoba nie mogła znaleźć się jednocześnie w obu zbiorach. Następnie
+zastosowano metodę KNN w zależności od liczby sąsiadów, sprawdzono
+efekty braku samplingu, undersamplingu i oversamplingu dla zbiorów
+treningowego i testowego.</p>
 <pre class="r"><code>proporcje &lt;- c(0.1, 0.2, 0.3, 0.4)
 
 oblicz_metryki &lt;- function(pred, real, metoda, proporcja, zbior, k) {
@@ -5088,15 +5091,12 @@ oblicz_metryki &lt;- function(pred, real, metoda, proporcja, zbior, k) {
   )
 }
 
-wyniki_symulacji &lt;- data.frame()
-
-for (p in proporcje) {
+losuj_z_proporcja &lt;- function(zbior, p) {
+  pozytywne &lt;- zbior %&gt;% filter(stroke == &quot;1&quot;)
+  negatywne &lt;- zbior %&gt;% filter(stroke == &quot;0&quot;)
   
-  pozytywne &lt;- stroke %&gt;% filter(stroke == &quot;1&quot;)
-  negatywne &lt;- stroke %&gt;% filter(stroke == &quot;0&quot;)
-  
-  n_pos &lt;- round(nrow(stroke) * p)
-  n_neg &lt;- round(nrow(stroke) * (1-p))
+  n_pos &lt;- round(nrow(zbior) * p)
+  n_neg &lt;- round(nrow(zbior) * (1-p))
   
   zbior_sim &lt;- rbind(
     pozytywne[sample(1:nrow(pozytywne), n_pos, replace = TRUE), ],
@@ -5104,10 +5104,21 @@ for (p in proporcje) {
   )
   
   zbior_sim$stroke &lt;- factor(zbior_sim$stroke, levels=c(&quot;0&quot;,&quot;1&quot;))
+  zbior_sim
+}
 
-  indeksy &lt;- createDataPartition(zbior_sim$stroke, p = 0.8, list = FALSE)
-  train &lt;- zbior_sim[indeksy, ]
-  test  &lt;- zbior_sim[-indeksy, ]
+# Podział na zbiory przed losowaniem ze zwracaniem, aby ta sama osoba
+# nie trafiła jednocześnie do zbioru treningowego i testowego
+indeksy_sim &lt;- createDataPartition(stroke$stroke, p = 0.8, list = FALSE)
+pula_treningowa &lt;- stroke[indeksy_sim, ]
+pula_testowa    &lt;- stroke[-indeksy_sim, ]
+
+wyniki_symulacji &lt;- data.frame()
+
+for (p in proporcje) {
+  
+  train &lt;- losuj_z_proporcja(pula_treningowa, p)
+  test  &lt;- losuj_z_proporcja(pula_testowa, p)
   
   train_num &lt;- train[, stroke_zmienne_numeryczne]
   test_num  &lt;- test[, stroke_zmienne_numeryczne]
@@ -5234,13 +5245,13 @@ Brak
 3
 </td>
 <td style="text-align:center;">
-0.9425
+0.9547
 </td>
 <td style="text-align:center;">
-0.8044
+0.8386
 </td>
 <td style="text-align:center;">
-0.9579
+0.9677
 </td>
 </tr>
 <tr>
@@ -5260,13 +5271,13 @@ Brak
 3
 </td>
 <td style="text-align:center;">
-0.8844
+0.8433
 </td>
 <td style="text-align:center;">
-0.4510
+0.2353
 </td>
 <td style="text-align:center;">
-0.9325
+0.9108
 </td>
 </tr>
 <tr>
@@ -5286,13 +5297,13 @@ Brak
 5
 </td>
 <td style="text-align:center;">
-0.9269
+0.9327
 </td>
 <td style="text-align:center;">
-0.6308
+0.6724
 </td>
 <td style="text-align:center;">
-0.9598
+0.9617
 </td>
 </tr>
 <tr>
@@ -5312,13 +5323,13 @@ Brak
 5
 </td>
 <td style="text-align:center;">
-0.8932
+0.8550
 </td>
 <td style="text-align:center;">
-0.3627
+0.2451
 </td>
 <td style="text-align:center;">
-0.9521
+0.9227
 </td>
 </tr>
 <tr>
@@ -5338,13 +5349,13 @@ Brak
 7
 </td>
 <td style="text-align:center;">
-0.9188
+0.9261
 </td>
 <td style="text-align:center;">
-0.4743
+0.5183
 </td>
 <td style="text-align:center;">
-0.9682
+0.9715
 </td>
 </tr>
 <tr>
@@ -5364,13 +5375,13 @@ Brak
 7
 </td>
 <td style="text-align:center;">
-0.8952
+0.8678
 </td>
 <td style="text-align:center;">
-0.3039
+0.1471
 </td>
 <td style="text-align:center;">
-0.9608
+0.9478
 </td>
 </tr>
 <tr>
@@ -5390,13 +5401,13 @@ Brak
 9
 </td>
 <td style="text-align:center;">
-0.9107
+0.9178
 </td>
 <td style="text-align:center;">
-0.3667
+0.4132
 </td>
 <td style="text-align:center;">
-0.9712
+0.9739
 </td>
 </tr>
 <tr>
@@ -5416,13 +5427,13 @@ Brak
 9
 </td>
 <td style="text-align:center;">
-0.8962
+0.8550
 </td>
 <td style="text-align:center;">
-0.2745
+0.0392
 </td>
 <td style="text-align:center;">
-0.9652
+0.9456
 </td>
 </tr>
 <tr>
@@ -5442,13 +5453,13 @@ Undersampling
 3
 </td>
 <td style="text-align:center;">
-0.8667
+0.8606
 </td>
 <td style="text-align:center;">
-0.9511
+0.9633
 </td>
 <td style="text-align:center;">
-0.7824
+0.7579
 </td>
 </tr>
 <tr>
@@ -5468,65 +5479,65 @@ Undersampling
 3
 </td>
 <td style="text-align:center;">
-0.7052
-</td>
-<td style="text-align:center;">
-0.9216
-</td>
-<td style="text-align:center;">
-0.6812
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Undersampling
-</td>
-<td style="text-align:center;">
-0.1
-</td>
-<td style="text-align:center;">
-5
-</td>
-<td style="text-align:center;">
-0.8203
-</td>
-<td style="text-align:center;">
-0.9315
-</td>
-<td style="text-align:center;">
-0.7090
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Undersampling
-</td>
-<td style="text-align:center;">
-0.1
-</td>
-<td style="text-align:center;">
-5
-</td>
-<td style="text-align:center;">
-0.6807
+0.6503
 </td>
 <td style="text-align:center;">
 0.8529
 </td>
 <td style="text-align:center;">
-0.6616
+0.6279
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Undersampling
+</td>
+<td style="text-align:center;">
+0.1
+</td>
+<td style="text-align:center;">
+5
+</td>
+<td style="text-align:center;">
+0.8215
+</td>
+<td style="text-align:center;">
+0.9120
+</td>
+<td style="text-align:center;">
+0.7311
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Undersampling
+</td>
+<td style="text-align:center;">
+0.1
+</td>
+<td style="text-align:center;">
+5
+</td>
+<td style="text-align:center;">
+0.6827
+</td>
+<td style="text-align:center;">
+0.8137
+</td>
+<td style="text-align:center;">
+0.6681
 </td>
 </tr>
 <tr>
@@ -5546,13 +5557,13 @@ Undersampling
 7
 </td>
 <td style="text-align:center;">
-0.7934
+0.8154
 </td>
 <td style="text-align:center;">
-0.8924
+0.9267
 </td>
 <td style="text-align:center;">
-0.6944
+0.7042
 </td>
 </tr>
 <tr>
@@ -5572,10 +5583,10 @@ Undersampling
 7
 </td>
 <td style="text-align:center;">
-0.6738
+0.6827
 </td>
 <td style="text-align:center;">
-0.8039
+0.8922
 </td>
 <td style="text-align:center;">
 0.6594
@@ -5598,13 +5609,13 @@ Undersampling
 9
 </td>
 <td style="text-align:center;">
-0.8007
+0.8044
 </td>
 <td style="text-align:center;">
-0.8924
+0.8655
 </td>
 <td style="text-align:center;">
-0.7090
+0.7433
 </td>
 </tr>
 <tr>
@@ -5624,13 +5635,13 @@ Undersampling
 9
 </td>
 <td style="text-align:center;">
-0.6856
+0.7013
 </td>
 <td style="text-align:center;">
-0.8137
+0.8725
 </td>
 <td style="text-align:center;">
-0.6714
+0.6823
 </td>
 </tr>
 <tr>
@@ -5650,13 +5661,13 @@ Oversampling
 3
 </td>
 <td style="text-align:center;">
-0.9615
+0.9725
 </td>
 <td style="text-align:center;">
 1.0000
 </td>
 <td style="text-align:center;">
-0.9231
+0.9451
 </td>
 </tr>
 <tr>
@@ -5674,379 +5685,379 @@ Oversampling
 </td>
 <td style="text-align:center;">
 3
-</td>
-<td style="text-align:center;">
-0.8795
-</td>
-<td style="text-align:center;">
-0.8333
-</td>
-<td style="text-align:center;">
-0.8847
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Oversampling
-</td>
-<td style="text-align:center;">
-0.1
-</td>
-<td style="text-align:center;">
-5
-</td>
-<td style="text-align:center;">
-0.9284
-</td>
-<td style="text-align:center;">
-1.0000
-</td>
-<td style="text-align:center;">
-0.8568
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Oversampling
-</td>
-<td style="text-align:center;">
-0.1
-</td>
-<td style="text-align:center;">
-5
-</td>
-<td style="text-align:center;">
-0.8443
-</td>
-<td style="text-align:center;">
-0.9118
-</td>
-<td style="text-align:center;">
-0.8368
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Oversampling
-</td>
-<td style="text-align:center;">
-0.1
-</td>
-<td style="text-align:center;">
-7
-</td>
-<td style="text-align:center;">
-0.9017
-</td>
-<td style="text-align:center;">
-1.0000
-</td>
-<td style="text-align:center;">
-0.8035
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Oversampling
-</td>
-<td style="text-align:center;">
-0.1
-</td>
-<td style="text-align:center;">
-7
-</td>
-<td style="text-align:center;">
-0.7982
-</td>
-<td style="text-align:center;">
-0.9216
-</td>
-<td style="text-align:center;">
-0.7845
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Oversampling
-</td>
-<td style="text-align:center;">
-0.1
-</td>
-<td style="text-align:center;">
-9
-</td>
-<td style="text-align:center;">
-0.8842
-</td>
-<td style="text-align:center;">
-0.9989
-</td>
-<td style="text-align:center;">
-0.7695
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Oversampling
-</td>
-<td style="text-align:center;">
-0.1
-</td>
-<td style="text-align:center;">
-9
-</td>
-<td style="text-align:center;">
-0.7708
-</td>
-<td style="text-align:center;">
-0.9216
-</td>
-<td style="text-align:center;">
-0.7541
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Brak
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-3
-</td>
-<td style="text-align:center;">
-0.9366
-</td>
-<td style="text-align:center;">
-0.9633
-</td>
-<td style="text-align:center;">
-0.9300
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Brak
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-3
-</td>
-<td style="text-align:center;">
-0.8903
-</td>
-<td style="text-align:center;">
-0.8922
-</td>
-<td style="text-align:center;">
-0.8898
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Brak
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-5
-</td>
-<td style="text-align:center;">
-0.8936
-</td>
-<td style="text-align:center;">
-0.8826
-</td>
-<td style="text-align:center;">
-0.8963
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Brak
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-5
-</td>
-<td style="text-align:center;">
-0.8423
-</td>
-<td style="text-align:center;">
-0.7500
-</td>
-<td style="text-align:center;">
-0.8654
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Brak
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-7
-</td>
-<td style="text-align:center;">
-0.8718
-</td>
-<td style="text-align:center;">
-0.8154
-</td>
-<td style="text-align:center;">
-0.8859
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Brak
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-7
-</td>
-<td style="text-align:center;">
-0.8374
-</td>
-<td style="text-align:center;">
-0.6667
-</td>
-<td style="text-align:center;">
-0.8800
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Brak
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-9
-</td>
-<td style="text-align:center;">
-0.8630
-</td>
-<td style="text-align:center;">
-0.7237
-</td>
-<td style="text-align:center;">
-0.8979
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Brak
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-9
 </td>
 <td style="text-align:center;">
 0.8335
 </td>
 <td style="text-align:center;">
-0.6127
+0.4216
 </td>
 <td style="text-align:center;">
-0.8886
+0.8792
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Oversampling
+</td>
+<td style="text-align:center;">
+0.1
+</td>
+<td style="text-align:center;">
+5
+</td>
+<td style="text-align:center;">
+0.9379
+</td>
+<td style="text-align:center;">
+1.0000
+</td>
+<td style="text-align:center;">
+0.8758
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Oversampling
+</td>
+<td style="text-align:center;">
+0.1
+</td>
+<td style="text-align:center;">
+5
+</td>
+<td style="text-align:center;">
+0.7982
+</td>
+<td style="text-align:center;">
+0.5784
+</td>
+<td style="text-align:center;">
+0.8226
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Oversampling
+</td>
+<td style="text-align:center;">
+0.1
+</td>
+<td style="text-align:center;">
+7
+</td>
+<td style="text-align:center;">
+0.9136
+</td>
+<td style="text-align:center;">
+1.0000
+</td>
+<td style="text-align:center;">
+0.8271
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Oversampling
+</td>
+<td style="text-align:center;">
+0.1
+</td>
+<td style="text-align:center;">
+7
+</td>
+<td style="text-align:center;">
+0.7522
+</td>
+<td style="text-align:center;">
+0.6569
+</td>
+<td style="text-align:center;">
+0.7628
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Oversampling
+</td>
+<td style="text-align:center;">
+0.1
+</td>
+<td style="text-align:center;">
+9
+</td>
+<td style="text-align:center;">
+0.8941
+</td>
+<td style="text-align:center;">
+0.9989
+</td>
+<td style="text-align:center;">
+0.7893
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Oversampling
+</td>
+<td style="text-align:center;">
+0.1
+</td>
+<td style="text-align:center;">
+9
+</td>
+<td style="text-align:center;">
+0.7248
+</td>
+<td style="text-align:center;">
+0.7255
+</td>
+<td style="text-align:center;">
+0.7247
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Brak
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
+3
+</td>
+<td style="text-align:center;">
+0.9425
+</td>
+<td style="text-align:center;">
+0.9731
+</td>
+<td style="text-align:center;">
+0.9349
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Brak
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
+3
+</td>
+<td style="text-align:center;">
+0.7777
+</td>
+<td style="text-align:center;">
+0.4314
+</td>
+<td style="text-align:center;">
+0.8641
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Brak
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
+5
+</td>
+<td style="text-align:center;">
+0.8894
+</td>
+<td style="text-align:center;">
+0.8900
+</td>
+<td style="text-align:center;">
+0.8893
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Brak
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
+5
+</td>
+<td style="text-align:center;">
+0.7747
+</td>
+<td style="text-align:center;">
+0.5392
+</td>
+<td style="text-align:center;">
+0.8335
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Brak
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
+7
+</td>
+<td style="text-align:center;">
+0.8730
+</td>
+<td style="text-align:center;">
+0.8313
+</td>
+<td style="text-align:center;">
+0.8835
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Brak
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
+7
+</td>
+<td style="text-align:center;">
+0.7718
+</td>
+<td style="text-align:center;">
+0.5098
+</td>
+<td style="text-align:center;">
+0.8372
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Brak
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
+9
+</td>
+<td style="text-align:center;">
+0.8674
+</td>
+<td style="text-align:center;">
+0.7873
+</td>
+<td style="text-align:center;">
+0.8875
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Brak
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
+9
+</td>
+<td style="text-align:center;">
+0.7865
+</td>
+<td style="text-align:center;">
+0.4951
+</td>
+<td style="text-align:center;">
+0.8592
 </td>
 </tr>
 <tr>
@@ -6066,13 +6077,13 @@ Undersampling
 3
 </td>
 <td style="text-align:center;">
-0.8790
+0.8961
 </td>
 <td style="text-align:center;">
-0.9866
+0.9902
 </td>
 <td style="text-align:center;">
-0.7714
+0.8020
 </td>
 </tr>
 <tr>
@@ -6092,62 +6103,10 @@ Undersampling
 3
 </td>
 <td style="text-align:center;">
-0.7708
+0.6729
 </td>
 <td style="text-align:center;">
-0.9510
-</td>
-<td style="text-align:center;">
-0.7258
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Undersampling
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-5
-</td>
-<td style="text-align:center;">
-0.8264
-</td>
-<td style="text-align:center;">
-0.9535
-</td>
-<td style="text-align:center;">
-0.6993
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Undersampling
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-5
-</td>
-<td style="text-align:center;">
-0.7258
-</td>
-<td style="text-align:center;">
-0.9363
+0.6716
 </td>
 <td style="text-align:center;">
 0.6732
@@ -6167,16 +6126,68 @@ Undersampling
 0.2
 </td>
 <td style="text-align:center;">
+5
+</td>
+<td style="text-align:center;">
+0.8429
+</td>
+<td style="text-align:center;">
+0.9597
+</td>
+<td style="text-align:center;">
+0.7262
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Undersampling
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
+5
+</td>
+<td style="text-align:center;">
+0.6660
+</td>
+<td style="text-align:center;">
+0.7745
+</td>
+<td style="text-align:center;">
+0.6389
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Undersampling
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
 7
 </td>
 <td style="text-align:center;">
-0.8142
+0.8240
 </td>
 <td style="text-align:center;">
-0.9303
+0.9425
 </td>
 <td style="text-align:center;">
-0.6980
+0.7054
 </td>
 </tr>
 <tr>
@@ -6196,13 +6207,13 @@ Undersampling
 7
 </td>
 <td style="text-align:center;">
-0.6954
+0.6690
 </td>
 <td style="text-align:center;">
-0.8775
+0.8284
 </td>
 <td style="text-align:center;">
-0.6499
+0.6291
 </td>
 </tr>
 <tr>
@@ -6222,13 +6233,13 @@ Undersampling
 9
 </td>
 <td style="text-align:center;">
-0.7952
+0.8295
 </td>
 <td style="text-align:center;">
-0.9046
+0.9352
 </td>
 <td style="text-align:center;">
-0.6858
+0.7237
 </td>
 </tr>
 <tr>
@@ -6248,13 +6259,13 @@ Undersampling
 9
 </td>
 <td style="text-align:center;">
-0.7111
+0.6562
 </td>
 <td style="text-align:center;">
-0.8775
+0.8039
 </td>
 <td style="text-align:center;">
-0.6695
+0.6193
 </td>
 </tr>
 <tr>
@@ -6274,13 +6285,13 @@ Oversampling
 3
 </td>
 <td style="text-align:center;">
-0.9564
+0.9612
 </td>
 <td style="text-align:center;">
-0.9994
+0.9997
 </td>
 <td style="text-align:center;">
-0.9135
+0.9226
 </td>
 </tr>
 <tr>
@@ -6298,172 +6309,172 @@ Oversampling
 </td>
 <td style="text-align:center;">
 3
-</td>
-<td style="text-align:center;">
-0.8893
-</td>
-<td style="text-align:center;">
-0.9706
-</td>
-<td style="text-align:center;">
-0.8690
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Oversampling
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-5
-</td>
-<td style="text-align:center;">
-0.9135
-</td>
-<td style="text-align:center;">
-0.9976
-</td>
-<td style="text-align:center;">
-0.8294
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Oversampling
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-5
-</td>
-<td style="text-align:center;">
-0.8296
-</td>
-<td style="text-align:center;">
-0.9804
-</td>
-<td style="text-align:center;">
-0.7919
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Oversampling
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-7
-</td>
-<td style="text-align:center;">
-0.8821
-</td>
-<td style="text-align:center;">
-0.9933
-</td>
-<td style="text-align:center;">
-0.7709
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Oversampling
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-7
-</td>
-<td style="text-align:center;">
-0.8012
-</td>
-<td style="text-align:center;">
-0.9755
-</td>
-<td style="text-align:center;">
-0.7576
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Oversampling
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-9
-</td>
-<td style="text-align:center;">
-0.8638
-</td>
-<td style="text-align:center;">
-0.9890
-</td>
-<td style="text-align:center;">
-0.7385
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Oversampling
-</td>
-<td style="text-align:center;">
-0.2
-</td>
-<td style="text-align:center;">
-9
 </td>
 <td style="text-align:center;">
 0.7728
 </td>
 <td style="text-align:center;">
-0.9608
+0.4608
+</td>
+<td style="text-align:center;">
+0.8507
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Oversampling
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
+5
+</td>
+<td style="text-align:center;">
+0.9199
+</td>
+<td style="text-align:center;">
+0.9991
+</td>
+<td style="text-align:center;">
+0.8407
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Oversampling
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
+5
+</td>
+<td style="text-align:center;">
+0.7522
+</td>
+<td style="text-align:center;">
+0.6422
+</td>
+<td style="text-align:center;">
+0.7797
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Oversampling
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
+7
+</td>
+<td style="text-align:center;">
+0.8934
+</td>
+<td style="text-align:center;">
+0.9966
+</td>
+<td style="text-align:center;">
+0.7902
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Oversampling
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
+7
 </td>
 <td style="text-align:center;">
 0.7258
 </td>
+<td style="text-align:center;">
+0.6716
+</td>
+<td style="text-align:center;">
+0.7393
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Oversampling
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
+9
+</td>
+<td style="text-align:center;">
+0.8737
+</td>
+<td style="text-align:center;">
+0.9960
+</td>
+<td style="text-align:center;">
+0.7514
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Oversampling
+</td>
+<td style="text-align:center;">
+0.2
+</td>
+<td style="text-align:center;">
+9
+</td>
+<td style="text-align:center;">
+0.7023
+</td>
+<td style="text-align:center;">
+0.7157
+</td>
+<td style="text-align:center;">
+0.6989
+</td>
 </tr>
 <tr>
 <td style="text-align:center;">
@@ -6482,13 +6493,13 @@ Brak
 3
 </td>
 <td style="text-align:center;">
-0.9315
+0.9379
 </td>
 <td style="text-align:center;">
-0.9910
+0.9976
 </td>
 <td style="text-align:center;">
-0.9060
+0.9123
 </td>
 </tr>
 <tr>
@@ -6508,13 +6519,13 @@ Brak
 3
 </td>
 <td style="text-align:center;">
-0.8825
+0.7120
 </td>
 <td style="text-align:center;">
-0.9608
+0.4085
 </td>
 <td style="text-align:center;">
-0.8490
+0.8420
 </td>
 </tr>
 <tr>
@@ -6534,13 +6545,13 @@ Brak
 5
 </td>
 <td style="text-align:center;">
-0.8828
+0.8770
 </td>
 <td style="text-align:center;">
-0.9739
+0.9861
 </td>
 <td style="text-align:center;">
-0.8438
+0.8302
 </td>
 </tr>
 <tr>
@@ -6560,62 +6571,10 @@ Brak
 5
 </td>
 <td style="text-align:center;">
-0.8433
+0.7336
 </td>
 <td style="text-align:center;">
-0.9444
-</td>
-<td style="text-align:center;">
-0.8000
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Brak
-</td>
-<td style="text-align:center;">
-0.3
-</td>
-<td style="text-align:center;">
-7
-</td>
-<td style="text-align:center;">
-0.8525
-</td>
-<td style="text-align:center;">
-0.9560
-</td>
-<td style="text-align:center;">
-0.8081
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Brak
-</td>
-<td style="text-align:center;">
-0.3
-</td>
-<td style="text-align:center;">
-7
-</td>
-<td style="text-align:center;">
-0.8188
-</td>
-<td style="text-align:center;">
-0.9020
+0.6176
 </td>
 <td style="text-align:center;">
 0.7832
@@ -6635,16 +6594,68 @@ Brak
 0.3
 </td>
 <td style="text-align:center;">
+7
+</td>
+<td style="text-align:center;">
+0.8476
+</td>
+<td style="text-align:center;">
+0.9690
+</td>
+<td style="text-align:center;">
+0.7956
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Brak
+</td>
+<td style="text-align:center;">
+0.3
+</td>
+<td style="text-align:center;">
+7
+</td>
+<td style="text-align:center;">
+0.7248
+</td>
+<td style="text-align:center;">
+0.6405
+</td>
+<td style="text-align:center;">
+0.7608
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Brak
+</td>
+<td style="text-align:center;">
+0.3
+</td>
+<td style="text-align:center;">
 9
 </td>
 <td style="text-align:center;">
-0.8398
+0.8388
 </td>
 <td style="text-align:center;">
-0.8965
+0.9356
 </td>
 <td style="text-align:center;">
-0.8154
+0.7973
 </td>
 </tr>
 <tr>
@@ -6664,10 +6675,36 @@ Brak
 9
 </td>
 <td style="text-align:center;">
-0.8119
+0.7218
 </td>
 <td style="text-align:center;">
-0.8072
+0.6797
+</td>
+<td style="text-align:center;">
+0.7399
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Undersampling
+</td>
+<td style="text-align:center;">
+0.3
+</td>
+<td style="text-align:center;">
+3
+</td>
+<td style="text-align:center;">
+0.9062
+</td>
+<td style="text-align:center;">
+0.9984
 </td>
 <td style="text-align:center;">
 0.8140
@@ -6678,32 +6715,6 @@ Brak
 KNN
 </td>
 <td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Undersampling
-</td>
-<td style="text-align:center;">
-0.3
-</td>
-<td style="text-align:center;">
-3
-</td>
-<td style="text-align:center;">
-0.9010
-</td>
-<td style="text-align:center;">
-0.9959
-</td>
-<td style="text-align:center;">
-0.8060
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
 Zbiór testowy
 </td>
 <td style="text-align:center;">
@@ -6716,13 +6727,13 @@ Undersampling
 3
 </td>
 <td style="text-align:center;">
-0.8090
+0.6856
 </td>
 <td style="text-align:center;">
-0.9837
+0.6307
 </td>
 <td style="text-align:center;">
-0.7343
+0.7091
 </td>
 </tr>
 <tr>
@@ -6740,93 +6751,93 @@ Undersampling
 </td>
 <td style="text-align:center;">
 5
+</td>
+<td style="text-align:center;">
+0.8515
+</td>
+<td style="text-align:center;">
+0.9951
+</td>
+<td style="text-align:center;">
+0.7080
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Undersampling
+</td>
+<td style="text-align:center;">
+0.3
+</td>
+<td style="text-align:center;">
+5
+</td>
+<td style="text-align:center;">
+0.6748
+</td>
+<td style="text-align:center;">
+0.7778
+</td>
+<td style="text-align:center;">
+0.6308
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Undersampling
+</td>
+<td style="text-align:center;">
+0.3
+</td>
+<td style="text-align:center;">
+7
+</td>
+<td style="text-align:center;">
+0.8381
+</td>
+<td style="text-align:center;">
+0.9861
+</td>
+<td style="text-align:center;">
+0.6900
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Undersampling
+</td>
+<td style="text-align:center;">
+0.3
+</td>
+<td style="text-align:center;">
+7
+</td>
+<td style="text-align:center;">
+0.6729
 </td>
 <td style="text-align:center;">
 0.8464
 </td>
 <td style="text-align:center;">
-0.9902
-</td>
-<td style="text-align:center;">
-0.7025
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Undersampling
-</td>
-<td style="text-align:center;">
-0.3
-</td>
-<td style="text-align:center;">
-5
-</td>
-<td style="text-align:center;">
-0.7483
-</td>
-<td style="text-align:center;">
-0.9804
-</td>
-<td style="text-align:center;">
-0.6490
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Undersampling
-</td>
-<td style="text-align:center;">
-0.3
-</td>
-<td style="text-align:center;">
-7
-</td>
-<td style="text-align:center;">
-0.8183
-</td>
-<td style="text-align:center;">
-0.9690
-</td>
-<td style="text-align:center;">
-0.6675
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Undersampling
-</td>
-<td style="text-align:center;">
-0.3
-</td>
-<td style="text-align:center;">
-7
-</td>
-<td style="text-align:center;">
-0.7140
-</td>
-<td style="text-align:center;">
-0.9346
-</td>
-<td style="text-align:center;">
-0.6196
+0.5986
 </td>
 </tr>
 <tr>
@@ -6846,13 +6857,13 @@ Undersampling
 9
 </td>
 <td style="text-align:center;">
-0.8130
+0.8173
 </td>
 <td style="text-align:center;">
-0.9584
+0.9543
 </td>
 <td style="text-align:center;">
-0.6675
+0.6803
 </td>
 </tr>
 <tr>
@@ -6872,13 +6883,13 @@ Undersampling
 9
 </td>
 <td style="text-align:center;">
-0.7258
+0.6974
 </td>
 <td style="text-align:center;">
-0.9248
+0.9020
 </td>
 <td style="text-align:center;">
-0.6406
+0.6098
 </td>
 </tr>
 <tr>
@@ -6898,13 +6909,13 @@ Oversampling
 3
 </td>
 <td style="text-align:center;">
-0.9486
+0.9553
 </td>
 <td style="text-align:center;">
-0.9986
+0.9997
 </td>
 <td style="text-align:center;">
-0.8986
+0.9109
 </td>
 </tr>
 <tr>
@@ -6924,13 +6935,13 @@ Oversampling
 3
 </td>
 <td style="text-align:center;">
-0.8844
+0.7042
 </td>
 <td style="text-align:center;">
-0.9837
+0.4085
 </td>
 <td style="text-align:center;">
-0.8420
+0.8308
 </td>
 </tr>
 <tr>
@@ -6950,13 +6961,13 @@ Oversampling
 5
 </td>
 <td style="text-align:center;">
-0.9082
+0.9086
 </td>
 <td style="text-align:center;">
-0.9972
+1.0000
 </td>
 <td style="text-align:center;">
-0.8193
+0.8173
 </td>
 </tr>
 <tr>
@@ -6976,13 +6987,13 @@ Oversampling
 5
 </td>
 <td style="text-align:center;">
-0.8374
+0.7277
 </td>
 <td style="text-align:center;">
-0.9869
+0.6699
 </td>
 <td style="text-align:center;">
-0.7734
+0.7524
 </td>
 </tr>
 <tr>
@@ -7002,13 +7013,13 @@ Oversampling
 7
 </td>
 <td style="text-align:center;">
-0.8729
+0.8829
 </td>
 <td style="text-align:center;">
-0.9976
+0.9990
 </td>
 <td style="text-align:center;">
-0.7483
+0.7669
 </td>
 </tr>
 <tr>
@@ -7028,13 +7039,13 @@ Oversampling
 7
 </td>
 <td style="text-align:center;">
-0.7973
+0.7023
 </td>
 <td style="text-align:center;">
-0.9869
+0.6928
 </td>
 <td style="text-align:center;">
-0.7161
+0.7063
 </td>
 </tr>
 <tr>
@@ -7054,13 +7065,13 @@ Oversampling
 9
 </td>
 <td style="text-align:center;">
-0.8497
+0.8608
 </td>
 <td style="text-align:center;">
-0.9927
+0.9944
 </td>
 <td style="text-align:center;">
-0.7067
+0.7271
 </td>
 </tr>
 <tr>
@@ -7080,13 +7091,13 @@ Oversampling
 9
 </td>
 <td style="text-align:center;">
-0.7620
+0.7042
 </td>
 <td style="text-align:center;">
-0.9706
+0.7974
 </td>
 <td style="text-align:center;">
-0.6727
+0.6643
 </td>
 </tr>
 <tr>
@@ -7106,13 +7117,13 @@ Brak
 3
 </td>
 <td style="text-align:center;">
-0.9256
+0.9410
 </td>
 <td style="text-align:center;">
-0.9976
+1.0000
 </td>
 <td style="text-align:center;">
-0.8777
+0.9018
 </td>
 </tr>
 <tr>
@@ -7132,13 +7143,13 @@ Brak
 3
 </td>
 <td style="text-align:center;">
-0.8834
+0.6552
 </td>
 <td style="text-align:center;">
-0.9902
+0.4485
 </td>
 <td style="text-align:center;">
-0.8124
+0.7928
 </td>
 </tr>
 <tr>
@@ -7158,13 +7169,13 @@ Brak
 5
 </td>
 <td style="text-align:center;">
-0.8726
+0.8877
 </td>
 <td style="text-align:center;">
-0.9933
+0.9982
 </td>
 <td style="text-align:center;">
-0.7920
+0.8141
 </td>
 </tr>
 <tr>
@@ -7184,114 +7195,10 @@ Brak
 5
 </td>
 <td style="text-align:center;">
-0.8394
+0.6787
 </td>
 <td style="text-align:center;">
-0.9681
-</td>
-<td style="text-align:center;">
-0.7537
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Brak
-</td>
-<td style="text-align:center;">
-0.4
-</td>
-<td style="text-align:center;">
-7
-</td>
-<td style="text-align:center;">
-0.8430
-</td>
-<td style="text-align:center;">
-0.9762
-</td>
-<td style="text-align:center;">
-0.7541
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Brak
-</td>
-<td style="text-align:center;">
-0.4
-</td>
-<td style="text-align:center;">
-7
-</td>
-<td style="text-align:center;">
-0.8061
-</td>
-<td style="text-align:center;">
-0.9363
-</td>
-<td style="text-align:center;">
-0.7194
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Brak
-</td>
-<td style="text-align:center;">
-0.4
-</td>
-<td style="text-align:center;">
-9
-</td>
-<td style="text-align:center;">
-0.8305
-</td>
-<td style="text-align:center;">
-0.9535
-</td>
-<td style="text-align:center;">
-0.7484
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Brak
-</td>
-<td style="text-align:center;">
-0.4
-</td>
-<td style="text-align:center;">
-9
-</td>
-<td style="text-align:center;">
-0.7973
-</td>
-<td style="text-align:center;">
-0.9093
+0.6127
 </td>
 <td style="text-align:center;">
 0.7227
@@ -7305,6 +7212,110 @@ KNN
 Zbiór treningowy
 </td>
 <td style="text-align:center;">
+Brak
+</td>
+<td style="text-align:center;">
+0.4
+</td>
+<td style="text-align:center;">
+7
+</td>
+<td style="text-align:center;">
+0.8505
+</td>
+<td style="text-align:center;">
+0.9872
+</td>
+<td style="text-align:center;">
+0.7595
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Brak
+</td>
+<td style="text-align:center;">
+0.4
+</td>
+<td style="text-align:center;">
+7
+</td>
+<td style="text-align:center;">
+0.6817
+</td>
+<td style="text-align:center;">
+0.6912
+</td>
+<td style="text-align:center;">
+0.6754
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Brak
+</td>
+<td style="text-align:center;">
+0.4
+</td>
+<td style="text-align:center;">
+9
+</td>
+<td style="text-align:center;">
+0.8312
+</td>
+<td style="text-align:center;">
+0.9713
+</td>
+<td style="text-align:center;">
+0.7379
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Brak
+</td>
+<td style="text-align:center;">
+0.4
+</td>
+<td style="text-align:center;">
+9
+</td>
+<td style="text-align:center;">
+0.6974
+</td>
+<td style="text-align:center;">
+0.7255
+</td>
+<td style="text-align:center;">
+0.6786
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
 Undersampling
 </td>
 <td style="text-align:center;">
@@ -7314,13 +7325,65 @@ Undersampling
 3
 </td>
 <td style="text-align:center;">
-0.9092
+0.9284
+</td>
+<td style="text-align:center;">
+1.0000
+</td>
+<td style="text-align:center;">
+0.8569
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór testowy
+</td>
+<td style="text-align:center;">
+Undersampling
+</td>
+<td style="text-align:center;">
+0.4
+</td>
+<td style="text-align:center;">
+3
+</td>
+<td style="text-align:center;">
+0.6944
+</td>
+<td style="text-align:center;">
+0.6054
+</td>
+<td style="text-align:center;">
+0.7537
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Undersampling
+</td>
+<td style="text-align:center;">
+0.4
+</td>
+<td style="text-align:center;">
+5
+</td>
+<td style="text-align:center;">
+0.8780
 </td>
 <td style="text-align:center;">
 0.9982
 </td>
 <td style="text-align:center;">
-0.8203
+0.7578
 </td>
 </tr>
 <tr>
@@ -7337,16 +7400,16 @@ Undersampling
 0.4
 </td>
 <td style="text-align:center;">
-3
+5
 </td>
 <td style="text-align:center;">
-0.8443
+0.6944
 </td>
 <td style="text-align:center;">
-0.9902
+0.7426
 </td>
 <td style="text-align:center;">
-0.7471
+0.6623
 </td>
 </tr>
 <tr>
@@ -7363,16 +7426,16 @@ Undersampling
 0.4
 </td>
 <td style="text-align:center;">
-5
+7
 </td>
 <td style="text-align:center;">
-0.8600
+0.8410
 </td>
 <td style="text-align:center;">
-0.9933
+0.9884
 </td>
 <td style="text-align:center;">
-0.7268
+0.6936
 </td>
 </tr>
 <tr>
@@ -7389,94 +7452,42 @@ Undersampling
 0.4
 </td>
 <td style="text-align:center;">
-5
+7
 </td>
 <td style="text-align:center;">
-0.8031
+0.7169
+</td>
+<td style="text-align:center;">
+0.8554
+</td>
+<td style="text-align:center;">
+0.6248
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Undersampling
+</td>
+<td style="text-align:center;">
+0.4
+</td>
+<td style="text-align:center;">
+9
+</td>
+<td style="text-align:center;">
+0.8254
 </td>
 <td style="text-align:center;">
 0.9853
 </td>
 <td style="text-align:center;">
-0.6819
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Undersampling
-</td>
-<td style="text-align:center;">
-0.4
-</td>
-<td style="text-align:center;">
-7
-</td>
-<td style="text-align:center;">
-0.8365
-</td>
-<td style="text-align:center;">
-0.9823
-</td>
-<td style="text-align:center;">
-0.6907
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór testowy
-</td>
-<td style="text-align:center;">
-Undersampling
-</td>
-<td style="text-align:center;">
-0.4
-</td>
-<td style="text-align:center;">
-7
-</td>
-<td style="text-align:center;">
-0.7698
-</td>
-<td style="text-align:center;">
-0.9461
-</td>
-<td style="text-align:center;">
-0.6525
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Undersampling
-</td>
-<td style="text-align:center;">
-0.4
-</td>
-<td style="text-align:center;">
-9
-</td>
-<td style="text-align:center;">
-0.8319
-</td>
-<td style="text-align:center;">
-0.9731
-</td>
-<td style="text-align:center;">
-0.6907
+0.6654
 </td>
 </tr>
 <tr>
@@ -7496,13 +7507,13 @@ Undersampling
 9
 </td>
 <td style="text-align:center;">
-0.7738
+0.7013
 </td>
 <td style="text-align:center;">
-0.9436
+0.8284
 </td>
 <td style="text-align:center;">
-0.6607
+0.6166
 </td>
 </tr>
 <tr>
@@ -7522,13 +7533,13 @@ Oversampling
 3
 </td>
 <td style="text-align:center;">
-0.9382
+0.9509
 </td>
 <td style="text-align:center;">
-0.9992
+1.0000
 </td>
 <td style="text-align:center;">
-0.8772
+0.9018
 </td>
 </tr>
 <tr>
@@ -7548,13 +7559,13 @@ Oversampling
 3
 </td>
 <td style="text-align:center;">
-0.8844
+0.6552
 </td>
 <td style="text-align:center;">
-0.9951
+0.4485
 </td>
 <td style="text-align:center;">
-0.8108
+0.7928
 </td>
 </tr>
 <tr>
@@ -7574,13 +7585,13 @@ Oversampling
 5
 </td>
 <td style="text-align:center;">
-0.8887
+0.9056
 </td>
 <td style="text-align:center;">
-0.9976
+1.0000
 </td>
 <td style="text-align:center;">
-0.7798
+0.8113
 </td>
 </tr>
 <tr>
@@ -7600,36 +7611,10 @@ Oversampling
 5
 </td>
 <td style="text-align:center;">
-0.8374
+0.6768
 </td>
 <td style="text-align:center;">
-0.9877
-</td>
-<td style="text-align:center;">
-0.7374
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-KNN
-</td>
-<td style="text-align:center;">
-Zbiór treningowy
-</td>
-<td style="text-align:center;">
-Oversampling
-</td>
-<td style="text-align:center;">
-0.4
-</td>
-<td style="text-align:center;">
-7
-</td>
-<td style="text-align:center;">
-0.8573
-</td>
-<td style="text-align:center;">
-0.9951
+0.6127
 </td>
 <td style="text-align:center;">
 0.7194
@@ -7640,6 +7625,32 @@ Oversampling
 KNN
 </td>
 <td style="text-align:center;">
+Zbiór treningowy
+</td>
+<td style="text-align:center;">
+Oversampling
+</td>
+<td style="text-align:center;">
+0.4
+</td>
+<td style="text-align:center;">
+7
+</td>
+<td style="text-align:center;">
+0.8748
+</td>
+<td style="text-align:center;">
+0.9988
+</td>
+<td style="text-align:center;">
+0.7509
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+KNN
+</td>
+<td style="text-align:center;">
 Zbiór testowy
 </td>
 <td style="text-align:center;">
@@ -7652,13 +7663,13 @@ Oversampling
 7
 </td>
 <td style="text-align:center;">
-0.8080
+0.6827
 </td>
 <td style="text-align:center;">
-0.9828
+0.7010
 </td>
 <td style="text-align:center;">
-0.6917
+0.6705
 </td>
 </tr>
 <tr>
@@ -7678,13 +7689,13 @@ Oversampling
 9
 </td>
 <td style="text-align:center;">
-0.8385
+0.8496
 </td>
 <td style="text-align:center;">
-0.9894
+0.9931
 </td>
 <td style="text-align:center;">
-0.6876
+0.7061
 </td>
 </tr>
 <tr>
@@ -7704,13 +7715,13 @@ Oversampling
 9
 </td>
 <td style="text-align:center;">
-0.7816
+0.6983
 </td>
 <td style="text-align:center;">
-0.9534
+0.7672
 </td>
 <td style="text-align:center;">
-0.6672
+0.6525
 </td>
 </tr>
 </tbody>
@@ -7762,7 +7773,7 @@ wyniki_srednie_long %&gt;%
     legend.text  = element_text(color = &quot;gray50&quot;, size = 10),
     plot.title = element_text(hjust = 0.5, face = &quot;bold&quot;, size = 14)
   )</code></pre>
-<p><img src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0nMS4wJyBlbmNvZGluZz0nVVRGLTgnID8+CjxzdmcgeG1sbnM9J2h0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnJyB4bWxuczp4bGluaz0naHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluaycgY2xhc3M9J3N2Z2xpdGUnIHdpZHRoPSc1NzYuMDBwdCcgaGVpZ2h0PSczNjAuMDBwdCcgdmlld0JveD0nMCAwIDU3Ni4wMCAzNjAuMDAnPgo8ZGVmcz4KICA8c3R5bGUgdHlwZT0ndGV4dC9jc3MnPjwhW0NEQVRBWwogICAgLnN2Z2xpdGUgbGluZSwgLnN2Z2xpdGUgcG9seWxpbmUsIC5zdmdsaXRlIHBvbHlnb24sIC5zdmdsaXRlIHBhdGgsIC5zdmdsaXRlIHJlY3QsIC5zdmdsaXRlIGNpcmNsZSB7CiAgICAgIGZpbGw6IG5vbmU7CiAgICAgIHN0cm9rZTogIzAwMDAwMDsKICAgICAgc3Ryb2tlLWxpbmVjYXA6IHJvdW5kOwogICAgICBzdHJva2UtbGluZWpvaW46IHJvdW5kOwogICAgICBzdHJva2UtbWl0ZXJsaW1pdDogMTAuMDA7CiAgICB9CiAgICAuc3ZnbGl0ZSB0ZXh0IHsKICAgICAgd2hpdGUtc3BhY2U6IHByZTsKICAgIH0KICBdXT48L3N0eWxlPgo8L2RlZnM+CjxyZWN0IHdpZHRoPScxMDAlJyBoZWlnaHQ9JzEwMCUnIHN0eWxlPSdzdHJva2U6IG5vbmU7IGZpbGw6IG5vbmU7Jy8+CjxkZWZzPgogIDxjbGlwUGF0aCBpZD0nY3BNQzR3TUh3MU56WXVNREI4TUM0d01Id3pOakF1TURBPSc+CiAgICA8cmVjdCB4PScwLjAwJyB5PScwLjAwJyB3aWR0aD0nNTc2LjAwJyBoZWlnaHQ9JzM2MC4wMCcgLz4KICA8L2NsaXBQYXRoPgo8L2RlZnM+CjxnIGNsaXAtcGF0aD0ndXJsKCNjcE1DNHdNSHcxTnpZdU1EQjhNQzR3TUh3ek5qQXVNREE9KSc+CjxyZWN0IHg9JzAuMDAnIHk9JzAuMDAnIHdpZHRoPSc1NzYuMDAnIGhlaWdodD0nMzYwLjAwJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAxLjE2OyBzdHJva2U6IG5vbmU7JyAvPgo8L2c+CjxkZWZzPgogIDxjbGlwUGF0aCBpZD0nY3BORFF1TWpoOE1qQXpMakEyZkRRekxqY3dmREk0TkM0eU1BPT0nPgogICAgPHJlY3QgeD0nNDQuMjgnIHk9JzQzLjcwJyB3aWR0aD0nMTU4Ljc5JyBoZWlnaHQ9JzI0MC41MCcgLz4KICA8L2NsaXBQYXRoPgo8L2RlZnM+CjxnIGNsaXAtcGF0aD0ndXJsKCNjcE5EUXVNamg4TWpBekxqQTJmRFF6TGpjd2ZESTROQzR5TUE9PSknPgo8cmVjdCB4PSc0NC4yOCcgeT0nNDMuNzAnIHdpZHRoPScxNTguNzknIGhlaWdodD0nMjQwLjUwJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAxLjE2OyBzdHJva2U6IG5vbmU7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc0NC4yOCwyMzIuMjEgMjAzLjA2LDIzMi4yMSAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc0NC4yOCwxNzkuMTMgMjAzLjA2LDE3OS4xMyAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc0NC4yOCwxMjYuMDQgMjAzLjA2LDEyNi4wNCAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc0NC4yOCw3Mi45NiAyMDMuMDYsNzIuOTYgJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjU4OyBzdHJva2U6ICM3RjdGN0Y7IHN0cm9rZS1saW5lY2FwOiBidXR0OycgLz4KPHBvbHlsaW5lIHBvaW50cz0nNzUuNTUsMjg0LjIwIDc1LjU1LDQzLjcwICcgc3R5bGU9J3N0cm9rZS13aWR0aDogMC41ODsgc3Ryb2tlOiAjN0Y3RjdGOyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+Cjxwb2x5bGluZSBwb2ludHM9JzEyMy42NywyODQuMjAgMTIzLjY3LDQzLjcwICcgc3R5bGU9J3N0cm9rZS13aWR0aDogMC41ODsgc3Ryb2tlOiAjN0Y3RjdGOyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+Cjxwb2x5bGluZSBwb2ludHM9JzE3MS43OSwyODQuMjAgMTcxLjc5LDQzLjcwICcgc3R5bGU9J3N0cm9rZS13aWR0aDogMC41ODsgc3Ryb2tlOiAjN0Y3RjdGOyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+CjxjaXJjbGUgY3g9JzUxLjQ5JyBjeT0nNTQuNjMnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogI0Y4NzY2RDsgZmlsbDogI0Y4NzY2RDsnIC8+CjxjaXJjbGUgY3g9JzUxLjQ5JyBjeT0nMTI3Ljk0JyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICMwMEJBMzg7IGZpbGw6ICMwMEJBMzg7JyAvPgo8Y2lyY2xlIGN4PSc1MS40OScgY3k9JzI3My4yNicgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjNjE5Q0ZGOyBmaWxsOiAjNjE5Q0ZGOycgLz4KPGNpcmNsZSBjeD0nOTkuNjEnIGN5PSc5OC41Nicgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjRjg3NjZEOyBmaWxsOiAjRjg3NjZEOycgLz4KPGNpcmNsZSBjeD0nOTkuNjEnIGN5PScxMjcuOTQnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzAwQkEzODsgZmlsbDogIzAwQkEzODsnIC8+CjxjaXJjbGUgY3g9Jzk5LjYxJyBjeT0nMjMxLjQxJyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICM2MTlDRkY7IGZpbGw6ICM2MTlDRkY7JyAvPgo8Y2lyY2xlIGN4PScxNDcuNzMnIGN5PScxMTEuMDQnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogI0Y4NzY2RDsgZmlsbDogI0Y4NzY2RDsnIC8+CjxjaXJjbGUgY3g9JzE0Ny43MycgY3k9JzEzMS4wNicgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjMDBCQTM4OyBmaWxsOiAjMDBCQTM4OycgLz4KPGNpcmNsZSBjeD0nMTQ3LjczJyBjeT0nMjA2LjQ1JyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICM2MTlDRkY7IGZpbGw6ICM2MTlDRkY7JyAvPgo8Y2lyY2xlIGN4PScxOTUuODUnIGN5PScxMTkuMTAnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogI0Y4NzY2RDsgZmlsbDogI0Y4NzY2RDsnIC8+CjxjaXJjbGUgY3g9JzE5NS44NScgY3k9JzEyMy4wMCcgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjMDBCQTM4OyBmaWxsOiAjMDBCQTM4OycgLz4KPGNpcmNsZSBjeD0nMTk1Ljg1JyBjeT0nMTU0Ljk4JyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICM2MTlDRkY7IGZpbGw6ICM2MTlDRkY7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc1MS40OSw1NC42MyA5OS42MSw5OC41NiAxNDcuNzMsMTExLjA0IDE5NS44NSwxMTkuMTAgJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAyLjEzOyBzdHJva2U6ICNGODc2NkQ7IHN0cm9rZS1saW5lY2FwOiBidXR0OycgLz4KPHBvbHlsaW5lIHBvaW50cz0nNTEuNDksMTI3Ljk0IDk5LjYxLDEyNy45NCAxNDcuNzMsMTMxLjA2IDE5NS44NSwxMjMuMDAgJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAyLjEzOyBzdHJva2U6ICMwMEJBMzg7IHN0cm9rZS1saW5lY2FwOiBidXR0OycgLz4KPHBvbHlsaW5lIHBvaW50cz0nNTEuNDksMjczLjI2IDk5LjYxLDIzMS40MSAxNDcuNzMsMjA2LjQ1IDE5NS44NSwxNTQuOTggJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAyLjEzOyBzdHJva2U6ICM2MTlDRkY7IHN0cm9rZS1saW5lY2FwOiBidXR0OycgLz4KPC9nPgo8ZyBjbGlwLXBhdGg9J3VybCgjY3BNQzR3TUh3MU56WXVNREI4TUM0d01Id3pOakF1TURBPSknPgo8L2c+CjxkZWZzPgogIDxjbGlwUGF0aCBpZD0nY3BNakkzTGpjMmZETTROaTQxTkh3ME15NDNNSHd5T0RRdU1qQT0nPgogICAgPHJlY3QgeD0nMjI3Ljc2JyB5PSc0My43MCcgd2lkdGg9JzE1OC43OScgaGVpZ2h0PScyNDAuNTAnIC8+CiAgPC9jbGlwUGF0aD4KPC9kZWZzPgo8ZyBjbGlwLXBhdGg9J3VybCgjY3BNakkzTGpjMmZETTROaTQxTkh3ME15NDNNSHd5T0RRdU1qQT0pJz4KPHJlY3QgeD0nMjI3Ljc2JyB5PSc0My43MCcgd2lkdGg9JzE1OC43OScgaGVpZ2h0PScyNDAuNTAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDEuMTY7IHN0cm9rZTogbm9uZTsnIC8+Cjxwb2x5bGluZSBwb2ludHM9JzIyNy43NiwyMjAuODYgMzg2LjU0LDIyMC44NiAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPScyMjcuNzYsMTUxLjg5IDM4Ni41NCwxNTEuODkgJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjU4OyBzdHJva2U6ICM3RjdGN0Y7IHN0cm9rZS1saW5lY2FwOiBidXR0OycgLz4KPHBvbHlsaW5lIHBvaW50cz0nMjI3Ljc2LDgyLjkxIDM4Ni41NCw4Mi45MSAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPScyNTkuMDMsMjg0LjIwIDI1OS4wMyw0My43MCAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSczMDcuMTUsMjg0LjIwIDMwNy4xNSw0My43MCAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSczNTUuMjcsMjg0LjIwIDM1NS4yNyw0My43MCAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8Y2lyY2xlIGN4PScyMzQuOTcnIGN5PScyNzMuMjYnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogI0Y4NzY2RDsgZmlsbDogI0Y4NzY2RDsnIC8+CjxjaXJjbGUgY3g9JzIzNC45NycgY3k9JzgzLjkzJyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICMwMEJBMzg7IGZpbGw6ICMwMEJBMzg7JyAvPgo8Y2lyY2xlIGN4PScyMzQuOTcnIGN5PScxMDAuODMnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzYxOUNGRjsgZmlsbDogIzYxOUNGRjsnIC8+CjxjaXJjbGUgY3g9JzI4My4wOScgY3k9JzE0MS40MScgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjRjg3NjZEOyBmaWxsOiAjRjg3NjZEOycgLz4KPGNpcmNsZSBjeD0nMjgzLjA5JyBjeT0nNTguMTUnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzAwQkEzODsgZmlsbDogIzAwQkEzODsnIC8+CjxjaXJjbGUgY3g9JzI4My4wOScgY3k9Jzc5LjI4JyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICM2MTlDRkY7IGZpbGw6ICM2MTlDRkY7JyAvPgo8Y2lyY2xlIGN4PSczMzEuMjEnIGN5PSc4MS42Nycgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjRjg3NjZEOyBmaWxsOiAjRjg3NjZEOycgLz4KPGNpcmNsZSBjeD0nMzMxLjIxJyBjeT0nNTQuNjMnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzAwQkEzODsgZmlsbDogIzAwQkEzODsnIC8+CjxjaXJjbGUgY3g9JzMzMS4yMScgY3k9JzYzLjY0JyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICM2MTlDRkY7IGZpbGw6ICM2MTlDRkY7JyAvPgo8Y2lyY2xlIGN4PSczNzkuMzMnIGN5PSc2NS4zMycgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjRjg3NjZEOyBmaWxsOiAjRjg3NjZEOycgLz4KPGNpcmNsZSBjeD0nMzc5LjMzJyBjeT0nNTUuNDAnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzAwQkEzODsgZmlsbDogIzAwQkEzODsnIC8+CjxjaXJjbGUgY3g9JzM3OS4zMycgY3k9JzYwLjA1JyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICM2MTlDRkY7IGZpbGw6ICM2MTlDRkY7JyAvPgo8cG9seWxpbmUgcG9pbnRzPScyMzQuOTcsMjczLjI2IDI4My4wOSwxNDEuNDEgMzMxLjIxLDgxLjY3IDM3OS4zMyw2NS4zMyAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDIuMTM7IHN0cm9rZTogI0Y4NzY2RDsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPScyMzQuOTcsODMuOTMgMjgzLjA5LDU4LjE1IDMzMS4yMSw1NC42MyAzNzkuMzMsNTUuNDAgJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAyLjEzOyBzdHJva2U6ICMwMEJBMzg7IHN0cm9rZS1saW5lY2FwOiBidXR0OycgLz4KPHBvbHlsaW5lIHBvaW50cz0nMjM0Ljk3LDEwMC44MyAyODMuMDksNzkuMjggMzMxLjIxLDYzLjY0IDM3OS4zMyw2MC4wNSAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDIuMTM7IHN0cm9rZTogIzYxOUNGRjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8L2c+CjxnIGNsaXAtcGF0aD0ndXJsKCNjcE1DNHdNSHcxTnpZdU1EQjhNQzR3TUh3ek5qQXVNREE9KSc+CjwvZz4KPGRlZnM+CiAgPGNsaXBQYXRoIGlkPSdjcE5ERXhMakkwZkRVM01DNHdNbncwTXk0M01Id3lPRFF1TWpBPSc+CiAgICA8cmVjdCB4PSc0MTEuMjQnIHk9JzQzLjcwJyB3aWR0aD0nMTU4Ljc5JyBoZWlnaHQ9JzI0MC41MCcgLz4KICA8L2NsaXBQYXRoPgo8L2RlZnM+CjxnIGNsaXAtcGF0aD0ndXJsKCNjcE5ERXhMakkwZkRVM01DNHdNbncwTXk0M01Id3lPRFF1TWpBPSknPgo8cmVjdCB4PSc0MTEuMjQnIHk9JzQzLjcwJyB3aWR0aD0nMTU4Ljc5JyBoZWlnaHQ9JzI0MC41MCcgc3R5bGU9J3N0cm9rZS13aWR0aDogMS4xNjsgc3Ryb2tlOiBub25lOycgLz4KPHBvbHlsaW5lIHBvaW50cz0nNDExLjI0LDI4MS4zOCA1NzAuMDIsMjgxLjM4ICcgc3R5bGU9J3N0cm9rZS13aWR0aDogMC41ODsgc3Ryb2tlOiAjN0Y3RjdGOyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+Cjxwb2x5bGluZSBwb2ludHM9JzQxMS4yNCwyMDYuNDYgNTcwLjAyLDIwNi40NiAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc0MTEuMjQsMTMxLjU0IDU3MC4wMiwxMzEuNTQgJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjU4OyBzdHJva2U6ICM3RjdGN0Y7IHN0cm9rZS1saW5lY2FwOiBidXR0OycgLz4KPHBvbHlsaW5lIHBvaW50cz0nNDExLjI0LDU2LjYyIDU3MC4wMiw1Ni42MiAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc0NDIuNTEsMjg0LjIwIDQ0Mi41MSw0My43MCAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc0OTAuNjMsMjg0LjIwIDQ5MC42Myw0My43MCAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc1MzguNzUsMjg0LjIwIDUzOC43NSw0My43MCAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8Y2lyY2xlIGN4PSc0MTguNDUnIGN5PSc1NC42Mycgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjRjg3NjZEOyBmaWxsOiAjRjg3NjZEOycgLz4KPGNpcmNsZSBjeD0nNDE4LjQ1JyBjeT0nMTU3Ljc1JyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICMwMEJBMzg7IGZpbGw6ICMwMEJBMzg7JyAvPgo8Y2lyY2xlIGN4PSc0MTguNDUnIGN5PScyNjcuNjEnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzYxOUNGRjsgZmlsbDogIzYxOUNGRjsnIC8+CjxjaXJjbGUgY3g9JzQ2Ni41NycgY3k9JzEwOC4zNCcgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjRjg3NjZEOyBmaWxsOiAjRjg3NjZEOycgLz4KPGNpcmNsZSBjeD0nNDY2LjU3JyBjeT0nMTc5LjQxJyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICMwMEJBMzg7IGZpbGw6ICMwMEJBMzg7JyAvPgo8Y2lyY2xlIGN4PSc0NjYuNTcnIGN5PScyNTkuMTknIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzYxOUNGRjsgZmlsbDogIzYxOUNGRjsnIC8+CjxjaXJjbGUgY3g9JzUxNC42OScgY3k9JzE2MC4zNicgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjRjg3NjZEOyBmaWxsOiAjRjg3NjZEOycgLz4KPGNpcmNsZSBjeD0nNTE0LjY5JyBjeT0nMjA1LjY4JyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICMwMEJBMzg7IGZpbGw6ICMwMEJBMzg7JyAvPgo8Y2lyY2xlIGN4PSc1MTQuNjknIGN5PScyNzMuMjYnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzYxOUNGRjsgZmlsbDogIzYxOUNGRjsnIC8+CjxjaXJjbGUgY3g9JzU2Mi44MCcgY3k9JzIwNC45NCcgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjRjg3NjZEOyBmaWxsOiAjRjg3NjZEOycgLz4KPGNpcmNsZSBjeD0nNTYyLjgwJyBjeT0nMjIzLjg4JyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICMwMEJBMzg7IGZpbGw6ICMwMEJBMzg7JyAvPgo8Y2lyY2xlIGN4PSc1NjIuODAnIGN5PScyNTQuNzQnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzYxOUNGRjsgZmlsbDogIzYxOUNGRjsnIC8+Cjxwb2x5bGluZSBwb2ludHM9JzQxOC40NSw1NC42MyA0NjYuNTcsMTA4LjM0IDUxNC42OSwxNjAuMzYgNTYyLjgwLDIwNC45NCAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDIuMTM7IHN0cm9rZTogI0Y4NzY2RDsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc0MTguNDUsMTU3Ljc1IDQ2Ni41NywxNzkuNDEgNTE0LjY5LDIwNS42OCA1NjIuODAsMjIzLjg4ICcgc3R5bGU9J3N0cm9rZS13aWR0aDogMi4xMzsgc3Ryb2tlOiAjMDBCQTM4OyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+Cjxwb2x5bGluZSBwb2ludHM9JzQxOC40NSwyNjcuNjEgNDY2LjU3LDI1OS4xOSA1MTQuNjksMjczLjI2IDU2Mi44MCwyNTQuNzQgJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAyLjEzOyBzdHJva2U6ICM2MTlDRkY7IHN0cm9rZS1saW5lY2FwOiBidXR0OycgLz4KPC9nPgo8ZyBjbGlwLXBhdGg9J3VybCgjY3BNQzR3TUh3MU56WXVNREI4TUM0d01Id3pOakF1TURBPSknPgo8L2c+CjxkZWZzPgogIDxjbGlwUGF0aCBpZD0nY3BORFF1TWpoOE1qQXpMakEyZkRJMUxqRXlmRFF6TGpjdyc+CiAgICA8cmVjdCB4PSc0NC4yOCcgeT0nMjUuMTInIHdpZHRoPScxNTguNzknIGhlaWdodD0nMTguNTcnIC8+CiAgPC9jbGlwUGF0aD4KPC9kZWZzPgo8ZyBjbGlwLXBhdGg9J3VybCgjY3BORFF1TWpoOE1qQXpMakEyZkRJMUxqRXlmRFF6TGpjdyknPgo8dGV4dCB4PScxMjMuNjcnIHk9JzM3Ljg1JyB0ZXh0LWFuY2hvcj0nbWlkZGxlJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPSc1MC4xMnB4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPkRva8WCYWRub8WbxIc8L3RleHQ+CjwvZz4KPGcgY2xpcC1wYXRoPSd1cmwoI2NwTUM0d01IdzFOell1TURCOE1DNHdNSHd6TmpBdU1EQT0pJz4KPC9nPgo8ZGVmcz4KICA8Y2xpcFBhdGggaWQ9J2NwTWpJM0xqYzJmRE00Tmk0MU5Id3lOUzR4TW53ME15NDNNQT09Jz4KICAgIDxyZWN0IHg9JzIyNy43NicgeT0nMjUuMTInIHdpZHRoPScxNTguNzknIGhlaWdodD0nMTguNTcnIC8+CiAgPC9jbGlwUGF0aD4KPC9kZWZzPgo8ZyBjbGlwLXBhdGg9J3VybCgjY3BNakkzTGpjMmZETTROaTQxTkh3eU5TNHhNbncwTXk0M01BPT0pJz4KPHRleHQgeD0nMzA3LjE1JyB5PSczNy44NScgdGV4dC1hbmNob3I9J21pZGRsZScgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMzQuMTFweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz5DenXFgm/Fm8SHPC90ZXh0Pgo8L2c+CjxnIGNsaXAtcGF0aD0ndXJsKCNjcE1DNHdNSHcxTnpZdU1EQjhNQzR3TUh3ek5qQXVNREE9KSc+CjwvZz4KPGRlZnM+CiAgPGNsaXBQYXRoIGlkPSdjcE5ERXhMakkwZkRVM01DNHdNbnd5TlM0eE1udzBNeTQzTUE9PSc+CiAgICA8cmVjdCB4PSc0MTEuMjQnIHk9JzI1LjEyJyB3aWR0aD0nMTU4Ljc5JyBoZWlnaHQ9JzE4LjU3JyAvPgogIDwvY2xpcFBhdGg+CjwvZGVmcz4KPGcgY2xpcC1wYXRoPSd1cmwoI2NwTkRFeExqSTBmRFUzTUM0d01ud3lOUzR4TW53ME15NDNNQT09KSc+Cjx0ZXh0IHg9JzQ5MC42MycgeT0nMzcuODUnIHRleHQtYW5jaG9yPSdtaWRkbGUnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzQzLjE4cHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+U3dvaXN0b8WbxIc8L3RleHQ+CjwvZz4KPGcgY2xpcC1wYXRoPSd1cmwoI2NwTUM0d01IdzFOell1TURCOE1DNHdNSHd6TmpBdU1EQT0pJz4KPHRleHQgeD0nNTEuNDknIHk9JzI5Ni40NicgdGV4dC1hbmNob3I9J21pZGRsZScgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTMuMzNweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz4wLjE8L3RleHQ+Cjx0ZXh0IHg9Jzk5LjYxJyB5PScyOTYuNDYnIHRleHQtYW5jaG9yPSdtaWRkbGUnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzEzLjMzcHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC4yPC90ZXh0Pgo8dGV4dCB4PScxNDcuNzMnIHk9JzI5Ni40NicgdGV4dC1hbmNob3I9J21pZGRsZScgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTMuMzNweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz4wLjM8L3RleHQ+Cjx0ZXh0IHg9JzE5NS44NScgeT0nMjk2LjQ2JyB0ZXh0LWFuY2hvcj0nbWlkZGxlJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxMy4zM3B4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPjAuNDwvdGV4dD4KPHRleHQgeD0nMjM0Ljk3JyB5PScyOTYuNDYnIHRleHQtYW5jaG9yPSdtaWRkbGUnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzEzLjMzcHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC4xPC90ZXh0Pgo8dGV4dCB4PScyODMuMDknIHk9JzI5Ni40NicgdGV4dC1hbmNob3I9J21pZGRsZScgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTMuMzNweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz4wLjI8L3RleHQ+Cjx0ZXh0IHg9JzMzMS4yMScgeT0nMjk2LjQ2JyB0ZXh0LWFuY2hvcj0nbWlkZGxlJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxMy4zM3B4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPjAuMzwvdGV4dD4KPHRleHQgeD0nMzc5LjMzJyB5PScyOTYuNDYnIHRleHQtYW5jaG9yPSdtaWRkbGUnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzEzLjMzcHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC40PC90ZXh0Pgo8dGV4dCB4PSc0MTguNDUnIHk9JzI5Ni40NicgdGV4dC1hbmNob3I9J21pZGRsZScgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTMuMzNweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz4wLjE8L3RleHQ+Cjx0ZXh0IHg9JzQ2Ni41NycgeT0nMjk2LjQ2JyB0ZXh0LWFuY2hvcj0nbWlkZGxlJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxMy4zM3B4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPjAuMjwvdGV4dD4KPHRleHQgeD0nNTE0LjY5JyB5PScyOTYuNDYnIHRleHQtYW5jaG9yPSdtaWRkbGUnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzEzLjMzcHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC4zPC90ZXh0Pgo8dGV4dCB4PSc1NjIuODAnIHk9JzI5Ni40NicgdGV4dC1hbmNob3I9J21pZGRsZScgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTMuMzNweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz4wLjQ8L3RleHQ+Cjx0ZXh0IHg9JzQwNS44NicgeT0nMjQ3LjM3JyB0ZXh0LWFuY2hvcj0nZW5kJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxMy4zM3B4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPjAuNzwvdGV4dD4KPHRleHQgeD0nNDA1Ljg2JyB5PScxNzIuNDUnIHRleHQtYW5jaG9yPSdlbmQnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzEzLjMzcHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC44PC90ZXh0Pgo8dGV4dCB4PSc0MDUuODYnIHk9Jzk3LjUzJyB0ZXh0LWFuY2hvcj0nZW5kJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxMy4zM3B4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPjAuOTwvdGV4dD4KPHRleHQgeD0nMjIyLjM4JyB5PScyNTguNzknIHRleHQtYW5jaG9yPSdlbmQnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzEzLjMzcHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC40PC90ZXh0Pgo8dGV4dCB4PScyMjIuMzgnIHk9JzE4OS44MScgdGV4dC1hbmNob3I9J2VuZCcgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTMuMzNweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz4wLjY8L3RleHQ+Cjx0ZXh0IHg9JzIyMi4zOCcgeT0nMTIwLjg0JyB0ZXh0LWFuY2hvcj0nZW5kJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxMy4zM3B4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPjAuODwvdGV4dD4KPHRleHQgeD0nMjIyLjM4JyB5PSc1MS44NycgdGV4dC1hbmNob3I9J2VuZCcgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTMuMzNweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz4xLjA8L3RleHQ+Cjx0ZXh0IHg9JzM4LjkwJyB5PScyNjIuMjAnIHRleHQtYW5jaG9yPSdlbmQnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzE4LjY3cHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC43MDwvdGV4dD4KPHRleHQgeD0nMzguOTAnIHk9JzIwOS4xMScgdGV4dC1hbmNob3I9J2VuZCcgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTguNjdweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz4wLjc1PC90ZXh0Pgo8dGV4dCB4PSczOC45MCcgeT0nMTU2LjAzJyB0ZXh0LWFuY2hvcj0nZW5kJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxOC42N3B4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPjAuODA8L3RleHQ+Cjx0ZXh0IHg9JzM4LjkwJyB5PScxMDIuOTQnIHRleHQtYW5jaG9yPSdlbmQnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzE4LjY3cHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC44NTwvdGV4dD4KPHRleHQgeD0nMzguOTAnIHk9JzQ5Ljg1JyB0ZXh0LWFuY2hvcj0nZW5kJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxOC42N3B4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPjAuOTA8L3RleHQ+Cjx0ZXh0IHg9JzMwNy4xNScgeT0nMzEwLjE4JyB0ZXh0LWFuY2hvcj0nbWlkZGxlJyBzdHlsZT0nZm9udC1zaXplOiAxMi4wMHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTQ0LjcxcHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+UHJvcG9yY2phIGtsYXN5IHBvenl0eXduZWo8L3RleHQ+Cjx0ZXh0IHRyYW5zZm9ybT0ndHJhbnNsYXRlKDE0LjU5LDE2My45NSkgcm90YXRlKC05MCknIHRleHQtYW5jaG9yPSdtaWRkbGUnIHN0eWxlPSdmb250LXNpemU6IDEyLjAwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPSc3MC4wMXB4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPk1pYXJhIGpha2/Fm2NpPC90ZXh0Pgo8dGV4dCB4PScxMzUuODknIHk9JzM0My43Micgc3R5bGU9J2ZvbnQtc2l6ZTogMTIuMDBweDsgZm9udC13ZWlnaHQ6IGJvbGQ7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxMDUuMzRweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz5NZXRvZGEgc2FtcGxpbmd1PC90ZXh0Pgo8Y2lyY2xlIGN4PScyNTUuODUnIGN5PSczMzkuNDAnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogI0Y4NzY2RDsgZmlsbDogI0Y4NzY2RDsnIC8+CjxsaW5lIHgxPScyNDguOTQnIHkxPSczMzkuNDAnIHgyPScyNjIuNzYnIHkyPSczMzkuNDAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDIuMTM7IHN0cm9rZTogI0Y4NzY2RDsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8Y2lyY2xlIGN4PSczMDUuNjQnIGN5PSczMzkuNDAnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzAwQkEzODsgZmlsbDogIzAwQkEzODsnIC8+CjxsaW5lIHgxPScyOTguNzMnIHkxPSczMzkuNDAnIHgyPSczMTIuNTUnIHkyPSczMzkuNDAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDIuMTM7IHN0cm9rZTogIzAwQkEzODsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8Y2lyY2xlIGN4PSczOTYuNTUnIGN5PSczMzkuNDAnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzYxOUNGRjsgZmlsbDogIzYxOUNGRjsnIC8+CjxsaW5lIHgxPSczODkuNjQnIHkxPSczMzkuNDAnIHgyPSc0MDMuNDYnIHkyPSczMzkuNDAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDIuMTM7IHN0cm9rZTogIzYxOUNGRjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8dGV4dCB4PScyNzAuNDcnIHk9JzM0Mi45OScgc3R5bGU9J2ZvbnQtc2l6ZTogMTAuMDBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzIwLjU2cHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+QnJhazwvdGV4dD4KPHRleHQgeD0nMzIwLjI2JyB5PSczNDIuOTknIHN0eWxlPSdmb250LXNpemU6IDEwLjAwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPSc2MS42OHB4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPk92ZXJzYW1wbGluZzwvdGV4dD4KPHRleHQgeD0nNDExLjE3JyB5PSczNDIuOTknIHN0eWxlPSdmb250LXNpemU6IDEwLjAwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPSc2Ny4yNHB4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPlVuZGVyc2FtcGxpbmc8L3RleHQ+Cjx0ZXh0IHg9JzMwNy4xNScgeT0nMTYuMDUnIHRleHQtYW5jaG9yPSdtaWRkbGUnIHN0eWxlPSdmb250LXNpemU6IDE0LjAwcHg7IGZvbnQtd2VpZ2h0OiBib2xkO2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nNDcyLjA1cHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+V3DFgnl3IG5pZXpiYWxhbnNvd2FuaWEgbmEgamFrb8WbxIcga2xhc3lmaWthY2ppIEtOTiAodcWbcmVkbmllbmllIHBvIGspPC90ZXh0Pgo8L2c+Cjwvc3ZnPgo=" width="768" /></p>
+<p><img src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0nMS4wJyBlbmNvZGluZz0nVVRGLTgnID8+CjxzdmcgeG1sbnM9J2h0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnJyB4bWxuczp4bGluaz0naHR0cDovL3d3dy53My5vcmcvMTk5OS94bGluaycgY2xhc3M9J3N2Z2xpdGUnIHdpZHRoPSc1NzYuMDBwdCcgaGVpZ2h0PSczNjAuMDBwdCcgdmlld0JveD0nMCAwIDU3Ni4wMCAzNjAuMDAnPgo8ZGVmcz4KICA8c3R5bGUgdHlwZT0ndGV4dC9jc3MnPjwhW0NEQVRBWwogICAgLnN2Z2xpdGUgbGluZSwgLnN2Z2xpdGUgcG9seWxpbmUsIC5zdmdsaXRlIHBvbHlnb24sIC5zdmdsaXRlIHBhdGgsIC5zdmdsaXRlIHJlY3QsIC5zdmdsaXRlIGNpcmNsZSB7CiAgICAgIGZpbGw6IG5vbmU7CiAgICAgIHN0cm9rZTogIzAwMDAwMDsKICAgICAgc3Ryb2tlLWxpbmVjYXA6IHJvdW5kOwogICAgICBzdHJva2UtbGluZWpvaW46IHJvdW5kOwogICAgICBzdHJva2UtbWl0ZXJsaW1pdDogMTAuMDA7CiAgICB9CiAgICAuc3ZnbGl0ZSB0ZXh0IHsKICAgICAgd2hpdGUtc3BhY2U6IHByZTsKICAgIH0KICBdXT48L3N0eWxlPgo8L2RlZnM+CjxyZWN0IHdpZHRoPScxMDAlJyBoZWlnaHQ9JzEwMCUnIHN0eWxlPSdzdHJva2U6IG5vbmU7IGZpbGw6IG5vbmU7Jy8+CjxkZWZzPgogIDxjbGlwUGF0aCBpZD0nY3BNQzR3TUh3MU56WXVNREI4TUM0d01Id3pOakF1TURBPSc+CiAgICA8cmVjdCB4PScwLjAwJyB5PScwLjAwJyB3aWR0aD0nNTc2LjAwJyBoZWlnaHQ9JzM2MC4wMCcgLz4KICA8L2NsaXBQYXRoPgo8L2RlZnM+CjxnIGNsaXAtcGF0aD0ndXJsKCNjcE1DNHdNSHcxTnpZdU1EQjhNQzR3TUh3ek5qQXVNREE9KSc+CjxyZWN0IHg9JzAuMDAnIHk9JzAuMDAnIHdpZHRoPSc1NzYuMDAnIGhlaWdodD0nMzYwLjAwJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAxLjE2OyBzdHJva2U6IG5vbmU7JyAvPgo8L2c+CjxkZWZzPgogIDxjbGlwUGF0aCBpZD0nY3BORFF1TWpoOE1qQXpMakEyZkRRekxqY3dmREk0TkM0eU1BPT0nPgogICAgPHJlY3QgeD0nNDQuMjgnIHk9JzQzLjcwJyB3aWR0aD0nMTU4Ljc5JyBoZWlnaHQ9JzI0MC41MCcgLz4KICA8L2NsaXBQYXRoPgo8L2RlZnM+CjxnIGNsaXAtcGF0aD0ndXJsKCNjcE5EUXVNamg4TWpBekxqQTJmRFF6TGpjd2ZESTROQzR5TUE9PSknPgo8cmVjdCB4PSc0NC4yOCcgeT0nNDMuNzAnIHdpZHRoPScxNTguNzknIGhlaWdodD0nMjQwLjUwJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAxLjE2OyBzdHJva2U6IG5vbmU7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc0NC4yOCwyNjIuODggMjAzLjA2LDI2Mi44OCAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc0NC4yOCwyMDUuMTMgMjAzLjA2LDIwNS4xMyAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc0NC4yOCwxNDcuMzcgMjAzLjA2LDE0Ny4zNyAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc0NC4yOCw4OS42MSAyMDMuMDYsODkuNjEgJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjU4OyBzdHJva2U6ICM3RjdGN0Y7IHN0cm9rZS1saW5lY2FwOiBidXR0OycgLz4KPHBvbHlsaW5lIHBvaW50cz0nNzUuNTUsMjg0LjIwIDc1LjU1LDQzLjcwICcgc3R5bGU9J3N0cm9rZS13aWR0aDogMC41ODsgc3Ryb2tlOiAjN0Y3RjdGOyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+Cjxwb2x5bGluZSBwb2ludHM9JzEyMy42NywyODQuMjAgMTIzLjY3LDQzLjcwICcgc3R5bGU9J3N0cm9rZS13aWR0aDogMC41ODsgc3Ryb2tlOiAjN0Y3RjdGOyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+Cjxwb2x5bGluZSBwb2ludHM9JzE3MS43OSwyODQuMjAgMTcxLjc5LDQzLjcwICcgc3R5bGU9J3N0cm9rZS13aWR0aDogMC41ODsgc3Ryb2tlOiAjN0Y3RjdGOyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+CjxjaXJjbGUgY3g9JzUxLjQ5JyBjeT0nNTQuNjMnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogI0Y4NzY2RDsgZmlsbDogI0Y4NzY2RDsnIC8+CjxjaXJjbGUgY3g9JzUxLjQ5JyBjeT0nMTQ0Ljg1JyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICMwMEJBMzg7IGZpbGw6ICMwMEJBMzg7JyAvPgo8Y2lyY2xlIGN4PSc1MS40OScgY3k9JzI1Ny45OScgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjNjE5Q0ZGOyBmaWxsOiAjNjE5Q0ZGOycgLz4KPGNpcmNsZSBjeD0nOTkuNjEnIGN5PScxNDQuMjknIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogI0Y4NzY2RDsgZmlsbDogI0Y4NzY2RDsnIC8+CjxjaXJjbGUgY3g9Jzk5LjYxJyBjeT0nMTg5LjgzJyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICMwMEJBMzg7IGZpbGw6ICMwMEJBMzg7JyAvPgo8Y2lyY2xlIGN4PSc5OS42MScgY3k9JzI3My4yNicgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjNjE5Q0ZGOyBmaWxsOiAjNjE5Q0ZGOycgLz4KPGNpcmNsZSBjeD0nMTQ3LjczJyBjeT0nMjA3LjM2JyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICNGODc2NkQ7IGZpbGw6ICNGODc2NkQ7JyAvPgo8Y2lyY2xlIGN4PScxNDcuNzMnIGN5PScyMjIuOTInIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzAwQkEzODsgZmlsbDogIzAwQkEzODsnIC8+CjxjaXJjbGUgY3g9JzE0Ny43MycgY3k9JzI1NC4wMycgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjNjE5Q0ZGOyBmaWxsOiAjNjE5Q0ZGOycgLz4KPGNpcmNsZSBjeD0nMTk1Ljg1JyBjeT0nMjU5LjEyJyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICNGODc2NkQ7IGZpbGw6ICNGODc2NkQ7JyAvPgo8Y2lyY2xlIGN4PScxOTUuODUnIGN5PScyNTkuMTInIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzAwQkEzODsgZmlsbDogIzAwQkEzODsnIC8+CjxjaXJjbGUgY3g9JzE5NS44NScgY3k9JzIzMS45Nycgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjNjE5Q0ZGOyBmaWxsOiAjNjE5Q0ZGOycgLz4KPHBvbHlsaW5lIHBvaW50cz0nNTEuNDksNTQuNjMgOTkuNjEsMTQ0LjI5IDE0Ny43MywyMDcuMzYgMTk1Ljg1LDI1OS4xMiAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDIuMTM7IHN0cm9rZTogI0Y4NzY2RDsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc1MS40OSwxNDQuODUgOTkuNjEsMTg5LjgzIDE0Ny43MywyMjIuOTIgMTk1Ljg1LDI1OS4xMiAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDIuMTM7IHN0cm9rZTogIzAwQkEzODsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc1MS40OSwyNTcuOTkgOTkuNjEsMjczLjI2IDE0Ny43MywyNTQuMDMgMTk1Ljg1LDIzMS45NyAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDIuMTM7IHN0cm9rZTogIzYxOUNGRjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8L2c+CjxnIGNsaXAtcGF0aD0ndXJsKCNjcE1DNHdNSHcxTnpZdU1EQjhNQzR3TUh3ek5qQXVNREE9KSc+CjwvZz4KPGRlZnM+CiAgPGNsaXBQYXRoIGlkPSdjcE1qSTNMamMyZkRNNE5pNDFOSHcwTXk0M01Id3lPRFF1TWpBPSc+CiAgICA8cmVjdCB4PScyMjcuNzYnIHk9JzQzLjcwJyB3aWR0aD0nMTU4Ljc5JyBoZWlnaHQ9JzI0MC41MCcgLz4KICA8L2NsaXBQYXRoPgo8L2RlZnM+CjxnIGNsaXAtcGF0aD0ndXJsKCNjcE1qSTNMamMyZkRNNE5pNDFOSHcwTXk0M01Id3lPRFF1TWpBPSknPgo8cmVjdCB4PScyMjcuNzYnIHk9JzQzLjcwJyB3aWR0aD0nMTU4Ljc5JyBoZWlnaHQ9JzI0MC41MCcgc3R5bGU9J3N0cm9rZS13aWR0aDogMS4xNjsgc3Ryb2tlOiBub25lOycgLz4KPHBvbHlsaW5lIHBvaW50cz0nMjI3Ljc2LDI2Mi43MiAzODYuNTQsMjYyLjcyICcgc3R5bGU9J3N0cm9rZS13aWR0aDogMC41ODsgc3Ryb2tlOiAjN0Y3RjdGOyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+Cjxwb2x5bGluZSBwb2ludHM9JzIyNy43NiwxOTkuNDUgMzg2LjU0LDE5OS40NSAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPScyMjcuNzYsMTM2LjE5IDM4Ni41NCwxMzYuMTkgJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjU4OyBzdHJva2U6ICM3RjdGN0Y7IHN0cm9rZS1saW5lY2FwOiBidXR0OycgLz4KPHBvbHlsaW5lIHBvaW50cz0nMjI3Ljc2LDcyLjkyIDM4Ni41NCw3Mi45MiAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPScyNTkuMDMsMjg0LjIwIDI1OS4wMyw0My43MCAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSczMDcuMTUsMjg0LjIwIDMwNy4xNSw0My43MCAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSczNTUuMjcsMjg0LjIwIDM1NS4yNyw0My43MCAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8Y2lyY2xlIGN4PScyMzQuOTcnIGN5PScyNzMuMjYnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogI0Y4NzY2RDsgZmlsbDogI0Y4NzY2RDsnIC8+CjxjaXJjbGUgY3g9JzIzNC45NycgY3k9JzEzNy41OCcgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjMDBCQTM4OyBmaWxsOiAjMDBCQTM4OycgLz4KPGNpcmNsZSBjeD0nMjM0Ljk3JyBjeT0nNTQuNjMnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzYxOUNGRjsgZmlsbDogIzYxOUNGRjsnIC8+CjxjaXJjbGUgY3g9JzI4My4wOScgY3k9JzE2OS43Nicgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjRjg3NjZEOyBmaWxsOiAjRjg3NjZEOycgLz4KPGNpcmNsZSBjeD0nMjgzLjA5JyBjeT0nMTI5LjA2JyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICMwMEJBMzg7IGZpbGw6ICMwMEJBMzg7JyAvPgo8Y2lyY2xlIGN4PScyODMuMDknIGN5PSc4Mi41NCcgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjNjE5Q0ZGOyBmaWxsOiAjNjE5Q0ZGOycgLz4KPGNpcmNsZSBjeD0nMzMxLjIxJyBjeT0nMTQwLjQzJyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICNGODc2NkQ7IGZpbGw6ICNGODc2NkQ7JyAvPgo8Y2lyY2xlIGN4PSczMzEuMjEnIGN5PScxMjIuODUnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzAwQkEzODsgZmlsbDogIzAwQkEzODsnIC8+CjxjaXJjbGUgY3g9JzMzMS4yMScgY3k9Jzc2LjM0JyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICM2MTlDRkY7IGZpbGw6ICM2MTlDRkY7JyAvPgo8Y2lyY2xlIGN4PSczNzkuMzMnIGN5PScxMzAuMDMnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogI0Y4NzY2RDsgZmlsbDogI0Y4NzY2RDsnIC8+CjxjaXJjbGUgY3g9JzM3OS4zMycgY3k9JzEyNS45Nicgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjMDBCQTM4OyBmaWxsOiAjMDBCQTM4OycgLz4KPGNpcmNsZSBjeD0nMzc5LjMzJyBjeT0nODYuMjInIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzYxOUNGRjsgZmlsbDogIzYxOUNGRjsnIC8+Cjxwb2x5bGluZSBwb2ludHM9JzIzNC45NywyNzMuMjYgMjgzLjA5LDE2OS43NiAzMzEuMjEsMTQwLjQzIDM3OS4zMywxMzAuMDMgJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAyLjEzOyBzdHJva2U6ICNGODc2NkQ7IHN0cm9rZS1saW5lY2FwOiBidXR0OycgLz4KPHBvbHlsaW5lIHBvaW50cz0nMjM0Ljk3LDEzNy41OCAyODMuMDksMTI5LjA2IDMzMS4yMSwxMjIuODUgMzc5LjMzLDEyNS45NiAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDIuMTM7IHN0cm9rZTogIzAwQkEzODsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPScyMzQuOTcsNTQuNjMgMjgzLjA5LDgyLjU0IDMzMS4yMSw3Ni4zNCAzNzkuMzMsODYuMjIgJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAyLjEzOyBzdHJva2U6ICM2MTlDRkY7IHN0cm9rZS1saW5lY2FwOiBidXR0OycgLz4KPC9nPgo8ZyBjbGlwLXBhdGg9J3VybCgjY3BNQzR3TUh3MU56WXVNREI4TUM0d01Id3pOakF1TURBPSknPgo8L2c+CjxkZWZzPgogIDxjbGlwUGF0aCBpZD0nY3BOREV4TGpJMGZEVTNNQzR3TW53ME15NDNNSHd5T0RRdU1qQT0nPgogICAgPHJlY3QgeD0nNDExLjI0JyB5PSc0My43MCcgd2lkdGg9JzE1OC43OScgaGVpZ2h0PScyNDAuNTAnIC8+CiAgPC9jbGlwUGF0aD4KPC9kZWZzPgo8ZyBjbGlwLXBhdGg9J3VybCgjY3BOREV4TGpJMGZEVTNNQzR3TW53ME15NDNNSHd5T0RRdU1qQT0pJz4KPHJlY3QgeD0nNDExLjI0JyB5PSc0My43MCcgd2lkdGg9JzE1OC43OScgaGVpZ2h0PScyNDAuNTAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDEuMTY7IHN0cm9rZTogbm9uZTsnIC8+Cjxwb2x5bGluZSBwb2ludHM9JzQxMS4yNCwyNjMuNjYgNTcwLjAyLDI2My42NiAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNTg7IHN0cm9rZTogIzdGN0Y3Rjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8cG9seWxpbmUgcG9pbnRzPSc0MTEuMjQsMTg5LjQ2IDU3MC4wMiwxODkuNDYgJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjU4OyBzdHJva2U6ICM3RjdGN0Y7IHN0cm9rZS1saW5lY2FwOiBidXR0OycgLz4KPHBvbHlsaW5lIHBvaW50cz0nNDExLjI0LDExNS4yNiA1NzAuMDIsMTE1LjI2ICcgc3R5bGU9J3N0cm9rZS13aWR0aDogMC41ODsgc3Ryb2tlOiAjN0Y3RjdGOyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+Cjxwb2x5bGluZSBwb2ludHM9JzQ0Mi41MSwyODQuMjAgNDQyLjUxLDQzLjcwICcgc3R5bGU9J3N0cm9rZS13aWR0aDogMC41ODsgc3Ryb2tlOiAjN0Y3RjdGOyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+Cjxwb2x5bGluZSBwb2ludHM9JzQ5MC42MywyODQuMjAgNDkwLjYzLDQzLjcwICcgc3R5bGU9J3N0cm9rZS13aWR0aDogMC41ODsgc3Ryb2tlOiAjN0Y3RjdGOyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+Cjxwb2x5bGluZSBwb2ludHM9JzUzOC43NSwyODQuMjAgNTM4Ljc1LDQzLjcwICcgc3R5bGU9J3N0cm9rZS13aWR0aDogMC41ODsgc3Ryb2tlOiAjN0Y3RjdGOyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+CjxjaXJjbGUgY3g9JzQxOC40NScgY3k9JzU0LjYzJyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICNGODc2NkQ7IGZpbGw6ICNGODc2NkQ7JyAvPgo8Y2lyY2xlIGN4PSc0MTguNDUnIGN5PScxNTQuMzQnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzAwQkEzODsgZmlsbDogIzAwQkEzODsnIC8+CjxjaXJjbGUgY3g9JzQxOC40NScgY3k9JzI1Ni42OCcgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjNjE5Q0ZGOyBmaWxsOiAjNjE5Q0ZGOycgLz4KPGNpcmNsZSBjeD0nNDY2LjU3JyBjeT0nMTE2LjM1JyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICNGODc2NkQ7IGZpbGw6ICNGODc2NkQ7JyAvPgo8Y2lyY2xlIGN4PSc0NjYuNTcnIGN5PScxNzYuNzUnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzAwQkEzODsgZmlsbDogIzAwQkEzODsnIC8+CjxjaXJjbGUgY3g9JzQ2Ni41NycgY3k9JzI3MC45OCcgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjNjE5Q0ZGOyBmaWxsOiAjNjE5Q0ZGOycgLz4KPGNpcmNsZSBjeD0nNTE0LjY5JyBjeT0nMTY2LjExJyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICNGODc2NkQ7IGZpbGw6ICNGODc2NkQ7JyAvPgo8Y2lyY2xlIGN4PSc1MTQuNjknIGN5PScxOTguMDMnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzAwQkEzODsgZmlsbDogIzAwQkEzODsnIC8+CjxjaXJjbGUgY3g9JzUxNC42OScgY3k9JzI3My4yNicgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjNjE5Q0ZGOyBmaWxsOiAjNjE5Q0ZGOycgLz4KPGNpcmNsZSBjeD0nNTYyLjgwJyBjeT0nMjEzLjY3JyByPSczLjU2JyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAwLjcxOyBzdHJva2U6ICNGODc2NkQ7IGZpbGw6ICNGODc2NkQ7JyAvPgo8Y2lyY2xlIGN4PSc1NjIuODAnIGN5PScyMjAuMDMnIHI9JzMuNTYnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDAuNzE7IHN0cm9rZTogIzAwQkEzODsgZmlsbDogIzAwQkEzODsnIC8+CjxjaXJjbGUgY3g9JzU2Mi44MCcgY3k9JzI1My4wMScgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjNjE5Q0ZGOyBmaWxsOiAjNjE5Q0ZGOycgLz4KPHBvbHlsaW5lIHBvaW50cz0nNDE4LjQ1LDU0LjYzIDQ2Ni41NywxMTYuMzUgNTE0LjY5LDE2Ni4xMSA1NjIuODAsMjEzLjY3ICcgc3R5bGU9J3N0cm9rZS13aWR0aDogMi4xMzsgc3Ryb2tlOiAjRjg3NjZEOyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+Cjxwb2x5bGluZSBwb2ludHM9JzQxOC40NSwxNTQuMzQgNDY2LjU3LDE3Ni43NSA1MTQuNjksMTk4LjAzIDU2Mi44MCwyMjAuMDMgJyBzdHlsZT0nc3Ryb2tlLXdpZHRoOiAyLjEzOyBzdHJva2U6ICMwMEJBMzg7IHN0cm9rZS1saW5lY2FwOiBidXR0OycgLz4KPHBvbHlsaW5lIHBvaW50cz0nNDE4LjQ1LDI1Ni42OCA0NjYuNTcsMjcwLjk4IDUxNC42OSwyNzMuMjYgNTYyLjgwLDI1My4wMSAnIHN0eWxlPSdzdHJva2Utd2lkdGg6IDIuMTM7IHN0cm9rZTogIzYxOUNGRjsgc3Ryb2tlLWxpbmVjYXA6IGJ1dHQ7JyAvPgo8L2c+CjxnIGNsaXAtcGF0aD0ndXJsKCNjcE1DNHdNSHcxTnpZdU1EQjhNQzR3TUh3ek5qQXVNREE9KSc+CjwvZz4KPGRlZnM+CiAgPGNsaXBQYXRoIGlkPSdjcE5EUXVNamg4TWpBekxqQTJmREkxTGpFeWZEUXpMamN3Jz4KICAgIDxyZWN0IHg9JzQ0LjI4JyB5PScyNS4xMicgd2lkdGg9JzE1OC43OScgaGVpZ2h0PScxOC41NycgLz4KICA8L2NsaXBQYXRoPgo8L2RlZnM+CjxnIGNsaXAtcGF0aD0ndXJsKCNjcE5EUXVNamg4TWpBekxqQTJmREkxTGpFeWZEUXpMamN3KSc+Cjx0ZXh0IHg9JzEyMy42NycgeT0nMzcuODUnIHRleHQtYW5jaG9yPSdtaWRkbGUnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzUwLjEycHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+RG9rxYJhZG5vxZvEhzwvdGV4dD4KPC9nPgo8ZyBjbGlwLXBhdGg9J3VybCgjY3BNQzR3TUh3MU56WXVNREI4TUM0d01Id3pOakF1TURBPSknPgo8L2c+CjxkZWZzPgogIDxjbGlwUGF0aCBpZD0nY3BNakkzTGpjMmZETTROaTQxTkh3eU5TNHhNbncwTXk0M01BPT0nPgogICAgPHJlY3QgeD0nMjI3Ljc2JyB5PScyNS4xMicgd2lkdGg9JzE1OC43OScgaGVpZ2h0PScxOC41NycgLz4KICA8L2NsaXBQYXRoPgo8L2RlZnM+CjxnIGNsaXAtcGF0aD0ndXJsKCNjcE1qSTNMamMyZkRNNE5pNDFOSHd5TlM0eE1udzBNeTQzTUE9PSknPgo8dGV4dCB4PSczMDcuMTUnIHk9JzM3Ljg1JyB0ZXh0LWFuY2hvcj0nbWlkZGxlJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPSczNC4xMXB4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPkN6dcWCb8WbxIc8L3RleHQ+CjwvZz4KPGcgY2xpcC1wYXRoPSd1cmwoI2NwTUM0d01IdzFOell1TURCOE1DNHdNSHd6TmpBdU1EQT0pJz4KPC9nPgo8ZGVmcz4KICA8Y2xpcFBhdGggaWQ9J2NwTkRFeExqSTBmRFUzTUM0d01ud3lOUzR4TW53ME15NDNNQT09Jz4KICAgIDxyZWN0IHg9JzQxMS4yNCcgeT0nMjUuMTInIHdpZHRoPScxNTguNzknIGhlaWdodD0nMTguNTcnIC8+CiAgPC9jbGlwUGF0aD4KPC9kZWZzPgo8ZyBjbGlwLXBhdGg9J3VybCgjY3BOREV4TGpJMGZEVTNNQzR3TW53eU5TNHhNbncwTXk0M01BPT0pJz4KPHRleHQgeD0nNDkwLjYzJyB5PSczNy44NScgdGV4dC1hbmNob3I9J21pZGRsZScgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nNDMuMThweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz5Td29pc3RvxZvEhzwvdGV4dD4KPC9nPgo8ZyBjbGlwLXBhdGg9J3VybCgjY3BNQzR3TUh3MU56WXVNREI4TUM0d01Id3pOakF1TURBPSknPgo8dGV4dCB4PSc1MS40OScgeT0nMjk2LjQ2JyB0ZXh0LWFuY2hvcj0nbWlkZGxlJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxMy4zM3B4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPjAuMTwvdGV4dD4KPHRleHQgeD0nOTkuNjEnIHk9JzI5Ni40NicgdGV4dC1hbmNob3I9J21pZGRsZScgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTMuMzNweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz4wLjI8L3RleHQ+Cjx0ZXh0IHg9JzE0Ny43MycgeT0nMjk2LjQ2JyB0ZXh0LWFuY2hvcj0nbWlkZGxlJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxMy4zM3B4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPjAuMzwvdGV4dD4KPHRleHQgeD0nMTk1Ljg1JyB5PScyOTYuNDYnIHRleHQtYW5jaG9yPSdtaWRkbGUnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzEzLjMzcHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC40PC90ZXh0Pgo8dGV4dCB4PScyMzQuOTcnIHk9JzI5Ni40NicgdGV4dC1hbmNob3I9J21pZGRsZScgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTMuMzNweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz4wLjE8L3RleHQ+Cjx0ZXh0IHg9JzI4My4wOScgeT0nMjk2LjQ2JyB0ZXh0LWFuY2hvcj0nbWlkZGxlJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxMy4zM3B4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPjAuMjwvdGV4dD4KPHRleHQgeD0nMzMxLjIxJyB5PScyOTYuNDYnIHRleHQtYW5jaG9yPSdtaWRkbGUnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzEzLjMzcHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC4zPC90ZXh0Pgo8dGV4dCB4PSczNzkuMzMnIHk9JzI5Ni40NicgdGV4dC1hbmNob3I9J21pZGRsZScgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTMuMzNweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz4wLjQ8L3RleHQ+Cjx0ZXh0IHg9JzQxOC40NScgeT0nMjk2LjQ2JyB0ZXh0LWFuY2hvcj0nbWlkZGxlJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxMy4zM3B4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPjAuMTwvdGV4dD4KPHRleHQgeD0nNDY2LjU3JyB5PScyOTYuNDYnIHRleHQtYW5jaG9yPSdtaWRkbGUnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzEzLjMzcHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC4yPC90ZXh0Pgo8dGV4dCB4PSc1MTQuNjknIHk9JzI5Ni40NicgdGV4dC1hbmNob3I9J21pZGRsZScgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTMuMzNweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz4wLjM8L3RleHQ+Cjx0ZXh0IHg9JzU2Mi44MCcgeT0nMjk2LjQ2JyB0ZXh0LWFuY2hvcj0nbWlkZGxlJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxMy4zM3B4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPjAuNDwvdGV4dD4KPHRleHQgeD0nNDA1Ljg2JyB5PScyMzAuMDEnIHRleHQtYW5jaG9yPSdlbmQnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzEzLjMzcHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC43PC90ZXh0Pgo8dGV4dCB4PSc0MDUuODYnIHk9JzE1NS44MScgdGV4dC1hbmNob3I9J2VuZCcgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTMuMzNweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz4wLjg8L3RleHQ+Cjx0ZXh0IHg9JzQwNS44NicgeT0nODEuNjAnIHRleHQtYW5jaG9yPSdlbmQnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzEzLjMzcHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC45PC90ZXh0Pgo8dGV4dCB4PScyMjIuMzgnIHk9JzIzNC41MycgdGV4dC1hbmNob3I9J2VuZCcgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTMuMzNweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz4wLjM8L3RleHQ+Cjx0ZXh0IHg9JzIyMi4zOCcgeT0nMTcxLjI2JyB0ZXh0LWFuY2hvcj0nZW5kJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxMy4zM3B4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPjAuNTwvdGV4dD4KPHRleHQgeD0nMjIyLjM4JyB5PScxMDguMDAnIHRleHQtYW5jaG9yPSdlbmQnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzEzLjMzcHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC43PC90ZXh0Pgo8dGV4dCB4PSczOC45MCcgeT0nMjM3LjQ1JyB0ZXh0LWFuY2hvcj0nZW5kJyBzdHlsZT0nZm9udC1zaXplOiA5LjYwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxOC42N3B4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPjAuNzA8L3RleHQ+Cjx0ZXh0IHg9JzM4LjkwJyB5PScxNzkuNjknIHRleHQtYW5jaG9yPSdlbmQnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzE4LjY3cHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC43NTwvdGV4dD4KPHRleHQgeD0nMzguOTAnIHk9JzEyMS45MycgdGV4dC1hbmNob3I9J2VuZCcgc3R5bGU9J2ZvbnQtc2l6ZTogOS42MHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMTguNjdweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz4wLjgwPC90ZXh0Pgo8dGV4dCB4PSczOC45MCcgeT0nNjQuMTgnIHRleHQtYW5jaG9yPSdlbmQnIHN0eWxlPSdmb250LXNpemU6IDkuNjBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzE4LjY3cHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+MC44NTwvdGV4dD4KPHRleHQgeD0nMzA3LjE1JyB5PSczMTAuMTgnIHRleHQtYW5jaG9yPSdtaWRkbGUnIHN0eWxlPSdmb250LXNpemU6IDEyLjAwcHg7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPScxNDQuNzFweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz5Qcm9wb3JjamEga2xhc3kgcG96eXR5d25lajwvdGV4dD4KPHRleHQgdHJhbnNmb3JtPSd0cmFuc2xhdGUoMTQuNTksMTYzLjk1KSByb3RhdGUoLTkwKScgdGV4dC1hbmNob3I9J21pZGRsZScgc3R5bGU9J2ZvbnQtc2l6ZTogMTIuMDBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzcwLjAxcHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+TWlhcmEgamFrb8WbY2k8L3RleHQ+Cjx0ZXh0IHg9JzEzNS44OScgeT0nMzQzLjcyJyBzdHlsZT0nZm9udC1zaXplOiAxMi4wMHB4OyBmb250LXdlaWdodDogYm9sZDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzEwNS4zNHB4JyBsZW5ndGhBZGp1c3Q9J3NwYWNpbmdBbmRHbHlwaHMnPk1ldG9kYSBzYW1wbGluZ3U8L3RleHQ+CjxjaXJjbGUgY3g9JzI1NS44NScgY3k9JzMzOS40MCcgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjRjg3NjZEOyBmaWxsOiAjRjg3NjZEOycgLz4KPGxpbmUgeDE9JzI0OC45NCcgeTE9JzMzOS40MCcgeDI9JzI2Mi43NicgeTI9JzMzOS40MCcgc3R5bGU9J3N0cm9rZS13aWR0aDogMi4xMzsgc3Ryb2tlOiAjRjg3NjZEOyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+CjxjaXJjbGUgY3g9JzMwNS42NCcgY3k9JzMzOS40MCcgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjMDBCQTM4OyBmaWxsOiAjMDBCQTM4OycgLz4KPGxpbmUgeDE9JzI5OC43MycgeTE9JzMzOS40MCcgeDI9JzMxMi41NScgeTI9JzMzOS40MCcgc3R5bGU9J3N0cm9rZS13aWR0aDogMi4xMzsgc3Ryb2tlOiAjMDBCQTM4OyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+CjxjaXJjbGUgY3g9JzM5Ni41NScgY3k9JzMzOS40MCcgcj0nMy41Nicgc3R5bGU9J3N0cm9rZS13aWR0aDogMC43MTsgc3Ryb2tlOiAjNjE5Q0ZGOyBmaWxsOiAjNjE5Q0ZGOycgLz4KPGxpbmUgeDE9JzM4OS42NCcgeTE9JzMzOS40MCcgeDI9JzQwMy40NicgeTI9JzMzOS40MCcgc3R5bGU9J3N0cm9rZS13aWR0aDogMi4xMzsgc3Ryb2tlOiAjNjE5Q0ZGOyBzdHJva2UtbGluZWNhcDogYnV0dDsnIC8+Cjx0ZXh0IHg9JzI3MC40NycgeT0nMzQyLjk5JyBzdHlsZT0nZm9udC1zaXplOiAxMC4wMHB4O2ZpbGw6ICM3RjdGN0Y7IGZvbnQtZmFtaWx5OiAiQXJpYWwiOycgdGV4dExlbmd0aD0nMjAuNTZweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz5CcmFrPC90ZXh0Pgo8dGV4dCB4PSczMjAuMjYnIHk9JzM0Mi45OScgc3R5bGU9J2ZvbnQtc2l6ZTogMTAuMDBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzYxLjY4cHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+T3ZlcnNhbXBsaW5nPC90ZXh0Pgo8dGV4dCB4PSc0MTEuMTcnIHk9JzM0Mi45OScgc3R5bGU9J2ZvbnQtc2l6ZTogMTAuMDBweDtmaWxsOiAjN0Y3RjdGOyBmb250LWZhbWlseTogIkFyaWFsIjsnIHRleHRMZW5ndGg9JzY3LjI0cHgnIGxlbmd0aEFkanVzdD0nc3BhY2luZ0FuZEdseXBocyc+VW5kZXJzYW1wbGluZzwvdGV4dD4KPHRleHQgeD0nMzA3LjE1JyB5PScxNi4wNScgdGV4dC1hbmNob3I9J21pZGRsZScgc3R5bGU9J2ZvbnQtc2l6ZTogMTQuMDBweDsgZm9udC13ZWlnaHQ6IGJvbGQ7ZmlsbDogIzdGN0Y3RjsgZm9udC1mYW1pbHk6ICJBcmlhbCI7JyB0ZXh0TGVuZ3RoPSc0NzIuMDVweCcgbGVuZ3RoQWRqdXN0PSdzcGFjaW5nQW5kR2x5cGhzJz5XcMWCeXcgbmllemJhbGFuc293YW5pYSBuYSBqYWtvxZvEhyBrbGFzeWZpa2FjamkgS05OICh1xZtyZWRuaWVuaWUgcG8gayk8L3RleHQ+CjwvZz4KPC9zdmc+Cg==" width="768" /></p>
 <pre class="r"><code>porownanie &lt;- wyniki_symulacji %&gt;%
   group_by(`Proporcja klasy pozytywnej`, `Metoda samplingu`, Zbiór) %&gt;%
   summarise(
@@ -7818,13 +7829,13 @@ Metoda samplingu
 Brak
 </td>
 <td style="text-align:center;">
-0.925
+0.933
 </td>
 <td style="text-align:center;">
-0.569
+0.611
 </td>
 <td style="text-align:center;">
-0.964
+0.969
 </td>
 </tr>
 <tr>
@@ -7835,13 +7846,13 @@ Brak
 Oversampling
 </td>
 <td style="text-align:center;">
-0.919
+0.930
 </td>
 <td style="text-align:center;">
 1.000
 </td>
 <td style="text-align:center;">
-0.838
+0.859
 </td>
 </tr>
 <tr>
@@ -7852,13 +7863,13 @@ Oversampling
 Undersampling
 </td>
 <td style="text-align:center;">
-0.820
+0.825
 </td>
 <td style="text-align:center;">
 0.917
 </td>
 <td style="text-align:center;">
-0.724
+0.734
 </td>
 </tr>
 <tr>
@@ -7869,13 +7880,13 @@ Undersampling
 Brak
 </td>
 <td style="text-align:center;">
-0.891
+0.893
 </td>
 <td style="text-align:center;">
-0.846
+0.870
 </td>
 <td style="text-align:center;">
-0.903
+0.899
 </td>
 </tr>
 <tr>
@@ -7886,13 +7897,13 @@ Brak
 Oversampling
 </td>
 <td style="text-align:center;">
-0.904
+0.912
 </td>
 <td style="text-align:center;">
-0.995
+0.998
 </td>
 <td style="text-align:center;">
-0.813
+0.826
 </td>
 </tr>
 <tr>
@@ -7903,13 +7914,13 @@ Oversampling
 Undersampling
 </td>
 <td style="text-align:center;">
-0.829
+0.848
 </td>
 <td style="text-align:center;">
-0.944
+0.957
 </td>
 <td style="text-align:center;">
-0.714
+0.739
 </td>
 </tr>
 <tr>
@@ -7920,18 +7931,69 @@ Undersampling
 Brak
 </td>
 <td style="text-align:center;">
-0.877
+0.875
 </td>
 <td style="text-align:center;">
-0.954
+0.972
 </td>
 <td style="text-align:center;">
-0.843
+0.834
 </td>
 </tr>
 <tr>
 <td style="text-align:center;">
 0.3
+</td>
+<td style="text-align:center;">
+Oversampling
+</td>
+<td style="text-align:center;">
+0.902
+</td>
+<td style="text-align:center;">
+0.998
+</td>
+<td style="text-align:center;">
+0.806
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+0.3
+</td>
+<td style="text-align:center;">
+Undersampling
+</td>
+<td style="text-align:center;">
+0.853
+</td>
+<td style="text-align:center;">
+0.983
+</td>
+<td style="text-align:center;">
+0.723
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+0.4
+</td>
+<td style="text-align:center;">
+Brak
+</td>
+<td style="text-align:center;">
+0.878
+</td>
+<td style="text-align:center;">
+0.989
+</td>
+<td style="text-align:center;">
+0.803
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+0.4
 </td>
 <td style="text-align:center;">
 Oversampling
@@ -7940,27 +8002,10 @@ Oversampling
 0.895
 </td>
 <td style="text-align:center;">
-0.997
+0.998
 </td>
 <td style="text-align:center;">
-0.793
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-0.3
-</td>
-<td style="text-align:center;">
-Undersampling
-</td>
-<td style="text-align:center;">
-0.845
-</td>
-<td style="text-align:center;">
-0.978
-</td>
-<td style="text-align:center;">
-0.711
+0.792
 </td>
 </tr>
 <tr>
@@ -7968,50 +8013,16 @@ Undersampling
 0.4
 </td>
 <td style="text-align:center;">
-Brak
+Undersampling
 </td>
 <td style="text-align:center;">
 0.868
 </td>
 <td style="text-align:center;">
-0.980
+0.993
 </td>
 <td style="text-align:center;">
-0.793
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-0.4
-</td>
-<td style="text-align:center;">
-Oversampling
-</td>
-<td style="text-align:center;">
-0.881
-</td>
-<td style="text-align:center;">
-0.995
-</td>
-<td style="text-align:center;">
-0.766
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-0.4
-</td>
-<td style="text-align:center;">
-Undersampling
-</td>
-<td style="text-align:center;">
-0.859
-</td>
-<td style="text-align:center;">
-0.987
-</td>
-<td style="text-align:center;">
-0.732
+0.743
 </td>
 </tr>
 </tbody>
@@ -8059,30 +8070,13 @@ Metoda samplingu
 Brak
 </td>
 <td style="text-align:center;">
-0.892
+0.855
 </td>
 <td style="text-align:center;">
-0.348
+0.167
 </td>
 <td style="text-align:center;">
-0.953
-</td>
-</tr>
-<tr>
-<td style="text-align:center;">
-0.1
-</td>
-<td style="text-align:center;">
-Oversampling
-</td>
-<td style="text-align:center;">
-0.823
-</td>
-<td style="text-align:center;">
-0.897
-</td>
-<td style="text-align:center;">
-0.815
+0.932
 </td>
 </tr>
 <tr>
@@ -8090,16 +8084,33 @@ Oversampling
 0.1
 </td>
 <td style="text-align:center;">
+Oversampling
+</td>
+<td style="text-align:center;">
+0.777
+</td>
+<td style="text-align:center;">
+0.596
+</td>
+<td style="text-align:center;">
+0.797
+</td>
+</tr>
+<tr>
+<td style="text-align:center;">
+0.1
+</td>
+<td style="text-align:center;">
 Undersampling
 </td>
 <td style="text-align:center;">
-0.686
+0.679
 </td>
 <td style="text-align:center;">
-0.848
+0.858
 </td>
 <td style="text-align:center;">
-0.668
+0.659
 </td>
 </tr>
 <tr>
@@ -8110,13 +8121,13 @@ Undersampling
 Brak
 </td>
 <td style="text-align:center;">
-0.851
+0.778
 </td>
 <td style="text-align:center;">
-0.730
+0.494
 </td>
 <td style="text-align:center;">
-0.881
+0.849
 </td>
 </tr>
 <tr>
@@ -8127,13 +8138,13 @@ Brak
 Oversampling
 </td>
 <td style="text-align:center;">
-0.823
+0.738
 </td>
 <td style="text-align:center;">
-0.972
+0.623
 </td>
 <td style="text-align:center;">
-0.786
+0.767
 </td>
 </tr>
 <tr>
@@ -8144,13 +8155,13 @@ Oversampling
 Undersampling
 </td>
 <td style="text-align:center;">
-0.726
+0.666
 </td>
 <td style="text-align:center;">
-0.911
+0.770
 </td>
 <td style="text-align:center;">
-0.680
+0.640
 </td>
 </tr>
 <tr>
@@ -8161,13 +8172,13 @@ Undersampling
 Brak
 </td>
 <td style="text-align:center;">
-0.839
+0.723
 </td>
 <td style="text-align:center;">
-0.904
+0.587
 </td>
 <td style="text-align:center;">
-0.812
+0.781
 </td>
 </tr>
 <tr>
@@ -8178,13 +8189,13 @@ Brak
 Oversampling
 </td>
 <td style="text-align:center;">
-0.820
+0.710
 </td>
 <td style="text-align:center;">
-0.982
+0.642
 </td>
 <td style="text-align:center;">
-0.751
+0.738
 </td>
 </tr>
 <tr>
@@ -8195,13 +8206,13 @@ Oversampling
 Undersampling
 </td>
 <td style="text-align:center;">
-0.749
+0.683
 </td>
 <td style="text-align:center;">
-0.956
+0.789
 </td>
 <td style="text-align:center;">
-0.661
+0.637
 </td>
 </tr>
 <tr>
@@ -8212,13 +8223,13 @@ Undersampling
 Brak
 </td>
 <td style="text-align:center;">
-0.832
+0.678
 </td>
 <td style="text-align:center;">
-0.951
+0.619
 </td>
 <td style="text-align:center;">
-0.752
+0.717
 </td>
 </tr>
 <tr>
@@ -8229,13 +8240,13 @@ Brak
 Oversampling
 </td>
 <td style="text-align:center;">
-0.828
+0.678
 </td>
 <td style="text-align:center;">
-0.980
+0.632
 </td>
 <td style="text-align:center;">
-0.727
+0.709
 </td>
 </tr>
 <tr>
@@ -8246,37 +8257,37 @@ Oversampling
 Undersampling
 </td>
 <td style="text-align:center;">
-0.798
+0.702
 </td>
 <td style="text-align:center;">
-0.966
+0.758
 </td>
 <td style="text-align:center;">
-0.686
+0.664
 </td>
 </tr>
 </tbody>
 </table>
-<p>Wraz ze zwiększeniem stosunku klasy pozytywnej do negatywnej, dla
-każdego ze sposobów balansowania zestawu danych zaobserwowano wzrost
-wartości czułości. Dla najwyższej wartości proporcji klasy pozytywnej
-40%, średnia czułość wynosiła niemalże 100% dla każdej z technik. Mimo
-tak wysokich wyników, pozwalających na poprawną identyfikację osoby
-narażonej na udar, prawie z każdym wzrostem wartości czułości, spadek
-notowała swoistość. Miało to miejsce przy niezbalansowanym zbiorze
-danych i tym na którym zastosowano oversampling. Stosując undersampling,
-nie było jasnych przesłanek, pozwalających stwierdzić ciągły spadek,
-gdyż na początku wartość swoistości wzrosła, spadła po czym znowu
-wzrosła. Należy odnotować, że mimo wyraźnych spadków, ostatecznie
-swoistość przyjęła wartość rzędu co najmniej 75% dla każdej techniki.
-Najlepszą trafnością prognoz uzyskano bez zastosowania żadnej z technik
-balansowania zestawu danych, wynosiła ona niemal 90% jednak wraz ze
-wzrostem procentowego udziału klasy mniejszościowej, spadała. Korzystają
-z oversamplingu, dokładność, niezależnie od stosunku klas utrzymywała
-się na stałym poziomie, wynoszącym około 80%, a wykorzystując
-undersampling, wraz ze zwiększaniem się udziału klasy dyskryminowanej w
-całym zbiorze danych, dokładność także wzrastała, wynosząc niemalże tyle
-samo co pozostałe metody (~80%).</p>
+<p>Wraz ze zwiększeniem udziału klasy pozytywnej wyraźny wzrost czułości
+na zbiorze testowym zaobserwowano jedynie przy braku balansowania: z
+około 17% dla proporcji 10% do około 62% dla proporcji 40%. Dla
+oversamplingu wzrost był niewielki (z około 60% do 63%), a przy
+undersamplingu czułość nie rosła i wynosiła od około 76% do 86%.
+Undersampling osiągnął przy tym najwyższą czułość dla każdej z badanych
+proporcji.</p>
+<p>Wzrostowi czułości towarzyszył spadek swoistości: bez balansowania z
+około 93% do 72%, a dla oversamplingu z około 80% do 71%. Przy
+undersamplingu swoistość utrzymywała się na zbliżonym poziomie,
+wynoszącym około 64–66%. Dokładność bez balansowania oraz przy
+oversamplingu malała do około 68%, natomiast przy undersamplingu
+wynosiła od około 67% do 70%. Im bardziej zbalansowany był zbiór, tym
+mniejsze były więc różnice między metodami.</p>
+<p>Na zbiorze treningowym czułość była znacznie wyższa niż na testowym,
+a dla oversamplingu wynosiła niemal 100%. Wynika to z wielokrotnego
+powielania tych samych obserwacji i wskazuje na przeuczenie. Należy
+również pamiętać, że w części testowej znajdowało się jedynie około 50
+różnych osób po udarze, dlatego wartości czułości są obarczone sporą
+niepewnością.</p>
 </div>
 </div>
 </div>

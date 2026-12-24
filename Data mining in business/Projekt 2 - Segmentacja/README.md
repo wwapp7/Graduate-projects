@@ -8,6 +8,12 @@ A market segmentation project in R Markdown. It groups 600 Indian households by 
 
 The report is written in Polish.
 
+## My contribution
+
+- Wrote all of the code and made the methodological decisions
+- Wrote most of the descriptions and interpretations
+- Prepared the final report in R Markdown
+
 ## Key findings
 
 - Four clustering methods were compared on the first nine principal components (81.4% of variance). **k-means** gave the best separated segments: mean silhouette 0.135 (hierarchical 0.107, GMM 0.029) and Calinski–Harabasz index 84.61 (67.55 and 27.33).

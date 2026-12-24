@@ -8,6 +8,13 @@ The final project of the machine learning course, written in R Markdown. It chec
 
 The report is written in Polish.
 
+## My contribution
+
+- Designed and wrote the whole analysis: data preparation, feature engineering, exploratory analysis, validation scheme, models and their interpretation (PDP, ceteris paribus, SHAP)
+- Prepared the final report in R Markdown
+
+My contribution covers everything except the descriptions of the results.
+
 ## Key findings
 
 - All models reached similar accuracy of about **60–65%** on the 2024/2025 test season, compared with **56%** for a naive rule that never predicts a home win. Predicting match results remains difficult.

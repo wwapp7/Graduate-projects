@@ -9,6 +9,11 @@ Two Bayesian analyses of a proportion based on short surveys among students. Par
 
 📄 **Report (Polish):** [Estymacja-proporcji.pdf](Estymacja-proporcji.pdf)
 
+## My contribution
+
+- Corrected errors in the code and updated the related parts of the text, e.g. replaced symmetric credible intervals with proper HPDI, because the posterior distribution is not symmetric
+- Prepared the final report in R Markdown
+
 ## Data
 
 Both datasets come from anonymous one-question surveys prepared by the authors:

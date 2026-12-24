@@ -6,6 +6,12 @@
 
 A conjoint analysis in R Markdown based on an own survey. Respondents rated 18 video game profiles built from four attributes. The project estimates part-worth utilities and attribute importance, segments the respondents with k-means and simulates the preference shares of new game profiles.
 
+## My contribution
+
+- Corrected errors in the code for the stages preceding the segmentation, e.g. fixed the Mahalanobis distance, where a singular covariance matrix was caused by using all attribute importances, which sum to 100%
+- Carried out the segmentation of respondents and the preference share simulation
+- Prepared the final report in R Markdown
+
 ## Data
 
 The data come from an anonymous online survey prepared by the authors (`data/ankiety.csv`, 25 responses from students aged 22–24). The survey has three sections:

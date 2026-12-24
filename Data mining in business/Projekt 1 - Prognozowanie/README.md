@@ -8,6 +8,12 @@ A time series forecasting project in R Markdown. It analyses the monthly turnove
 
 The report is written in Polish.
 
+## My contribution
+
+- Corrected errors in the code
+- Wrote part of the descriptions and interpretations
+- Prepared the final HTML report
+
 ## Key findings
 
 - The series has a strong upward trend and yearly seasonality whose amplitude grows with the level of the series. The Guerrero method gives a Box-Cox parameter of λ ≈ 0.13, close to a log transformation.
