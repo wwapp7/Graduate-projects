@@ -3140,6 +3140,12 @@ border: 2px solid var(--page-background);
 background: var(--page-background);
 }
 </style>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const toggler = document.querySelector(".dark-theme-toggler .toggle");
+  if (toggler) toggler.classList.add("checked");
+});
+</script>
 <div id="braki-danych" class="section level1">
 <h1>Braki danych</h1>
 <p>Ponownie w zbiorze zaobserwowano braki danych dla zmiennych:

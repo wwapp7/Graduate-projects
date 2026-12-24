@@ -3153,6 +3153,12 @@ border: 2px solid var(--page-background);
 background: var(--page-background);
 }
 </style>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const toggler = document.querySelector(".dark-theme-toggler .toggle");
+  if (toggler) toggler.classList.add("checked");
+});
+</script>
 <div id="opis-zbioru" class="section level1">
 <h1>Opis zbioru</h1>
 <div id="opis-zmiennych" class="section level2">

@@ -54,6 +54,12 @@ h4 {
   background: var(--page-background);
 }
 ```
+```{js, echo=FALSE}
+document.addEventListener("DOMContentLoaded", function () {
+  const toggler = document.querySelector(".dark-theme-toggler .toggle");
+  if (toggler) toggler.classList.add("checked");
+});
+```
 ```{r, echo=FALSE}
 library(dplyr)
 library(tidyr)

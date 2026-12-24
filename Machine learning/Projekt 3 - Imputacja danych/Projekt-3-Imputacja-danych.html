@@ -3159,6 +3159,12 @@ border: 2px solid var(--page-background);
 background: var(--page-background);
 }
 </style>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  const toggler = document.querySelector(".dark-theme-toggler .toggle");
+  if (toggler) toggler.classList.add("checked");
+});
+</script>
 <div id="statystyki-opisowe" class="section level1">
 <h1>Statystyki opisowe</h1>
 <p>Na początku sprawdzone zostaną statystyki opisowe przy pominięciu
