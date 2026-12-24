@@ -1,6 +1,6 @@
 # Graduate Projects
 
-Projects completed during Master's studies in **Computer Science and Econometrics** (*Informatyka i Ekonometria*) at the **AGH University of Krakow**, Faculty of Management (2025–2027).
+Projects completed during ongoing Master's studies in **Computer Science and Econometrics** (*Informatyka i Ekonometria*) at the **AGH University of Krakow**, Faculty of Management (2025–2027).
 
 The repository collects 18 projects from 6 courses, covering machine learning, Bayesian statistics, data mining, market research, financial modelling and software development. It will be extended in the following semesters. Each project folder has its own README with details, results and instructions for running the code.
 
