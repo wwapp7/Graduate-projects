@@ -9,3 +9,9 @@ __pycache__/
 venv/
 .idea/
 .pytest_cache/
+Data mining in business/**/*.xls
+Statistical methods in market research/**/*.log
+Statistical methods in market research/**/*.equ
+Bayesian methods/**/*.log
+Bayesian methods/**/*.equ
+Multivariate analysis/**/ff5.csv

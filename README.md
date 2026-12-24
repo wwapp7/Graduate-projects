@@ -7,6 +7,10 @@ The repository collects course projects from the Master's programme and will be 
 ## Contents
 
 - [🤖 Machine Learning](#-machine-learning)
+- [📊 Data Mining](#-data-mining)
+- [🛒 Market Research](#-market-research)
+- [🎲 Bayesian Methods](#-bayesian-methods)
+- [📈 Multivariate Analysis](#-multivariate-analysis)
 - [🐍 Python Programming](#-python-programming)
 
 ## 🤖 Machine Learning
@@ -24,9 +28,46 @@ Course: [Machine learning](./Machine%20learning/) (*Uczenie maszynowe*), October
 | [Class imbalance and sampling methods](./Machine%20learning/Projekt%207%20-%20Por%C3%B3wnanie%20metod%20resamplingu/) | KNN, undersampling, oversampling | R, R Markdown | [HTML](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%207%20-%20Por%C3%B3wnanie%20metod%20resamplingu/Projekt-7-Porownanie-metod-resamplingu.html) |
 | [Predicting home wins in La Liga](./Machine%20learning/Projekt%20zaliczeniowy%20-%20Predykcja%20wygranej%20gospodarzy%20w%20La%20Liga/) | decision tree, random forest, logistic regression, KNN, PDP, ceteris paribus, SHAP | R, R Markdown | [HTML](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%20zaliczeniowy%20-%20Predykcja%20wygranej%20gospodarzy%20w%20La%20Liga/Projekt-zaliczeniowy-Predykcja-wygranych-gospodarzy-w-La-Liga.html) |
 
+## 📊 Data Mining
+
+Course: [Data mining in business](./Data%20mining%20in%20business/) (*Eksploracja danych w biznesie*), June 2026
+
+| Project | Methods | Tech | Report |
+|---|---|---|---|
+| [Forecasting monthly retail turnover](./Data%20mining%20in%20business/Projekt%201%20-%20Prognozowanie/) | STL decomposition, Box-Cox, seasonal naive, Holt-Winters, ETS, ARIMA, Theta, NNETAR | R, R Markdown, fable | [HTML](https://wwapp7.github.io/Graduate-projects/Data%20mining%20in%20business/Projekt%201%20-%20Prognozowanie/Prognozowanie-szeregow-czasowych.html) |
+| [Customer segmentation based on purchase behaviour](./Data%20mining%20in%20business/Projekt%202%20-%20Segmentacja/) | CLR transformation, PCA, hierarchical clustering, k-means, GMM, DBSCAN | R, R Markdown | [HTML](https://wwapp7.github.io/Graduate-projects/Data%20mining%20in%20business/Projekt%202%20-%20Segmentacja/Segmentacja-gospodarstw-domowych.html) |
+
+## 🛒 Market Research
+
+Course: [Statistical methods in market research](./Statistical%20methods%20in%20market%20research/) (*Metody analizy statystycznej w badaniach rynku*), April – May 2026
+
+| Project | Methods | Tech | Report |
+|---|---|---|---|
+| [Location of a new cinema in Krakow](./Statistical%20methods%20in%20market%20research/Projekt%201%20-%20Modele%20przestrzenne/) | attractiveness index, OSRM travel times, Huff model, Monte Carlo simulation | R, R Markdown, sf, osrm | [PDF](./Statistical%20methods%20in%20market%20research/Projekt%201%20-%20Modele%20przestrzenne/Modele-przestrzenne.pdf) |
+| [Conjoint analysis of video game preferences](./Statistical%20methods%20in%20market%20research/Projekt%202%20-%20Analiza%20conjoint/) | own survey, orthogonal design, conjoint analysis, k-means segmentation, PCA, BTL / logit simulation | R, R Markdown, conjoint | [PDF](./Statistical%20methods%20in%20market%20research/Projekt%202%20-%20Analiza%20conjoint/Analiza-preferencji-specyfikacji-gier.pdf) |
+
+## 🎲 Bayesian Methods
+
+Course: [Bayesian methods](./Bayesian%20methods/) (*Metody bayesowskie*), April – June 2026
+
+| Project | Methods | Tech | Report |
+|---|---|---|---|
+| [Bayesian estimation of a proportion](./Bayesian%20methods/Projekt%201%20-%20Estymacja%20proporcji/) | discrete prior, conjugate Beta prior, HPDI, comparison with MLE | R, R Markdown | [PDF](./Bayesian%20methods/Projekt%201%20-%20Estymacja%20proporcji/Estymacja-proporcji.pdf) |
+| [Bayesian regression with a conjugate prior](./Bayesian%20methods/Projekt%202%20-%20Regresja%20z%20rozkladem%20sprzezonym/) | Normal–inverse-Gamma prior, predictive distributions, Savage–Dickey ratio, Bayes factor | R, R Markdown | [PDF](./Bayesian%20methods/Projekt%202%20-%20Regresja%20z%20rozkladem%20sprzezonym/Regresja-bayesowska-rozklad-sprzezony.pdf) |
+| [Bayesian regression with the Gibbs sampler](./Bayesian%20methods/Projekt%203%20-%20Probnik%20Gibbsa/) | independent priors, Gibbs sampler, heteroskedastic Student's t errors | R, R Markdown | [PDF](./Bayesian%20methods/Projekt%203%20-%20Probnik%20Gibbsa/Regresja-bayesowska-probnik-Gibbsa.pdf) |
+| [Change in the variance of Brent crude oil returns](./Bayesian%20methods/Projekt%204%20-%20Zmiana%20wariancji%20cen%20ropy/) | Student's t regression on scale, change-point model, MCMC | R, R Markdown, brms, mcp | [PDF](./Bayesian%20methods/Projekt%204%20-%20Zmiana%20wariancji%20cen%20ropy/Zmiana-wariancji-cen-ropy.pdf) |
+
+## 📈 Multivariate Analysis
+
+Course: [Multivariate analysis](./Multivariate%20analysis/Projekt%20-%20CAPM%20i%20Fama-French/) (*Analiza wielowymiarowa*), June 2026
+
+| Project | Methods | Tech | Report |
+|---|---|---|---|
+| [From CAPM to the Fama-French five-factor model](./Multivariate%20analysis/Projekt%20-%20CAPM%20i%20Fama-French/) | CAPM, Fama-French 3 and 5, backtest of S&P 500 portfolios, information ratio, incremental F-tests, VIF, residual diagnostics | Python, pandas, statsmodels, yfinance, R Markdown (reticulate) | [HTML](https://wwapp7.github.io/Graduate-projects/Multivariate%20analysis/Projekt%20-%20CAPM%20i%20Fama-French/CAPM-i-Fama-French.html) |
+
 ## 🐍 Python Programming
 
-Course: [Advanced Python programming](./Advanced%20Python%20programming/) (*Zaawansowane programowanie w języku Python*), January 2026
+Course: [Advanced Python programming](./Advanced%20Python%20programming/Projekt%20zaliczeniowy/) (*Zaawansowane programowanie w języku Python*), January 2026
 
 | Project | Description | Tech | Authors |
 |---|---|---|---|
@@ -37,15 +78,18 @@ Course: [Advanced Python programming](./Advanced%20Python%20programming/) (*Zaaw
 | Area | Tools |
 |---|---|
 | Languages | R, Python |
-| Reports | R Markdown (HTML with `rmdformats`), ggplot2, kableExtra |
+| Reports | R Markdown (HTML with `rmdformats`, PDF with Eisvogel), ggplot2, kableExtra |
 | Machine learning | caret, class, kknn, e1071, rpart, randomForest, gbm, pROC |
 | Model interpretation | DALEX, ingredients |
-| Python | pandas, Streamlit, Altair, pytest |
+| Time series and clustering | fable, feasts, factoextra, mclust, dbscan |
+| Market research | conjoint, sf, osrm |
+| Bayesian statistics | brms, mcp, rjags, HDInterval |
+| Python | pandas, statsmodels, yfinance, matplotlib, Streamlit, Altair, pytest |
 
 ## Notes
 
 - Reports are written in **Polish**. READMEs are in English.
-- **HTML** reports open directly in the browser through GitHub Pages.
+- **HTML** reports open directly in the browser through GitHub Pages. **PDF** reports open in the GitHub file viewer.
 - The app interfaces are in **Polish**.
 
 ## Licensing and Data Sources

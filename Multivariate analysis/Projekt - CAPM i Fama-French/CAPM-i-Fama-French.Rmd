@@ -1,0 +1,404 @@
+---
+title: "Od modelu CAPM do modelu Fama-French 5"
+author: "Kinga Maciasz, Wojciech Kantor, Wiktor Wójcik"
+date: "2026-06-11"
+output:
+  rmdformats::downcute:
+    toc_depth: 3
+    df_print: paged
+    code_folding: hide
+    version: 5
+    bootswatch: flatly
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+knitr::opts_chunk$set(warning = FALSE, message = FALSE)
+options(knitr.kable.NA = "–")
+library(reticulate)
+if (dir.exists(".venv")) use_virtualenv(".venv", required = TRUE)
+library(knitr)
+
+tabela <- function(x) {
+  as.data.frame(lapply(x, function(k) unlist(lapply(k, function(v) if (is.null(v)) NA else v))),
+                check.names = FALSE)
+}
+```
+
+```{css, echo=FALSE}
+h1 {
+  text-align: center;
+}
+
+h4 {
+  text-align: right;
+}
+
+math {
+  font-size: 1.15em;
+}
+
+:root, body, * {
+  scrollbar-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent)
+    var(--page-background) !important;
+
+  scrollbar-width: thin !important;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--page-background);
+}
+
+::-webkit-scrollbar-thumb {
+  background-color:
+    color-mix(in srgb, var(--text-color) 40%, transparent);
+
+  border-radius: 5px;
+  border: 2px solid var(--page-background);
+}
+
+::-webkit-scrollbar-corner {
+  background: var(--page-background);
+}
+```
+
+```{js, echo=FALSE}
+document.addEventListener("DOMContentLoaded", function () {
+  const toggler = document.querySelector(".dark-theme-toggler .toggle");
+  if (toggler) toggler.classList.add("checked");
+});
+```
+
+```{python packages}
+import numpy as np
+import pandas as pd
+import yfinance as yf
+import statsmodels.api as sm
+import matplotlib.pyplot as plt
+import matplotlib.dates as mdates
+
+SZARY = "#808080"
+KOLORY = {"CAPM": "#9E9E9E", "FF3": "#2196F3", "FF5": "#E91E63", "SPY": "#FF9800"}
+STYLE = {"CAPM": "--", "FF3": "-", "FF5": "-", "SPY": ":"}
+
+plt.rcParams.update({
+    "figure.facecolor": "none",
+    "axes.facecolor": "none",
+    "savefig.facecolor": "none",
+    "savefig.transparent": True,
+    "text.color": SZARY,
+    "axes.labelcolor": SZARY,
+    "axes.edgecolor": SZARY,
+    "xtick.color": SZARY,
+    "ytick.color": SZARY,
+    "axes.titlecolor": SZARY,
+    "legend.labelcolor": SZARY,
+    "legend.frameon": False,
+    "axes.spines.top": False,
+    "axes.spines.right": False,
+    "figure.dpi": 120,
+})
+
+zwroty = pd.read_csv("outputs/zwroty_portfeli.csv", index_col="Miesiac")
+zwroty.index = pd.PeriodIndex(zwroty.index, freq="M")
+spy = yf.download("SPY", start="2010-01-01", end="2025-12-31",
+                  interval="1mo", auto_adjust=True, progress=False)["Close"]
+if isinstance(spy, pd.DataFrame):
+    spy = spy["SPY"]
+spy = spy.pct_change()
+spy.index = pd.PeriodIndex(spy.index, freq="M")
+spy = spy[~spy.index.duplicated(keep="last")]
+zwroty["SPY"] = spy.loc[zwroty.index].values
+zwroty.index = zwroty.index.to_timestamp()
+metryki = pd.read_csv("outputs/metryki_portfeli.csv", index_col="Portfel")
+porownanie = pd.read_csv("outputs/porownanie_modeli.csv", index_col="Model")
+wspolczynniki = pd.read_csv("outputs/wspolczynniki_modeli.csv")
+testy_f = pd.read_csv("outputs/testy_f.csv")
+zalozenia = pd.read_csv("outputs/testy_zalozen.csv", index_col="Model")
+vif = pd.read_csv("outputs/vif.csv")
+vs_spy = pd.read_csv("outputs/test_vs_spy.csv", index_col="Portfel")
+alfa_ff5 = pd.read_csv("outputs/alfa_ff5.csv", index_col="Portfel")
+liczba_spolek = int(pd.read_csv("outputs/info.csv", index_col=0).loc["liczba_spolek", "Wartosc"])
+
+ff = pd.read_csv("ff5.csv")
+ff.rename(columns={ff.columns[0]: "Date"}, inplace=True)
+ff.index = pd.to_datetime(ff["Date"].astype(str), format="%Y%m")
+ff = ff.drop(columns="Date") / 100
+ff = ff.loc[zwroty.index]
+
+wartosc = (1 + zwroty).cumprod()
+wygrane = {p: int((zwroty[p] > zwroty["SPY"]).sum()) for p in ["CAPM", "FF3", "FF5"]}
+n_mies = len(zwroty)
+start_inw = zwroty.index[0].strftime("%m.%Y")
+
+def do_r(df, nazwa_indeksu=None):
+    df = df.reset_index() if nazwa_indeksu else df.reset_index(drop=True)
+    if nazwa_indeksu:
+        df = df.rename(columns={df.columns[0]: nazwa_indeksu})
+    return df.astype(object).where(df.notna(), None).to_dict("list")
+```
+
+# Wprowadzenie
+
+Celem projektu jest porównanie trzech modeli wyceny aktywów: CAPM oraz trójczynnikowego i pięcioczynnikowego modelu Famy i Frencha. Modele porównano w dwóch eksperymentach. W pierwszym potraktowano je jako narzędzia do wyboru spółek do portfela inwestycyjnego i porównano zyski z opartych na nich strategii. W drugim zbadano, który z modeli najlepiej opisuje zmienność stóp zwrotu wybranego portfela.
+
+## Model CAPM
+
+Model CAPM zakłada, że oczekiwana stopa zwrotu z aktywa zależy wyłącznie od ryzyka systematycznego, mierzonego współczynnikiem beta. W postaci regresyjnej:
+
+$$R_{i,t} - R_{f,t} = \alpha_i + \beta_i \left(R_{m,t} - R_{f,t}\right) + \varepsilon_{i,t}$$
+
+gdzie $R_{i,t}$ to stopa zwrotu z aktywa, $R_{f,t}$ stopa wolna od ryzyka, a $R_{m,t}$ stopa zwrotu z portfela rynkowego. Współczynnik $\beta_i$ mierzy wrażliwość aktywa na ruchy rynku: $\beta > 1$ oznacza reakcję silniejszą niż rynek, $\beta = 1$ taką samą, $0 < \beta < 1$ słabszą, $\beta = 0$ brak związku z rynkiem, a $\beta < 0$ reakcję przeciwną. Zgodnie z modelem stała $\alpha_i$ powinna być równa zeru.
+
+Badania empiryczne pokazały jednak, że sama premia rynkowa nie wystarcza do wyjaśnienia stóp zwrotu. Małe spółki oraz spółki o wysokim wskaźniku wartości księgowej do rynkowej (B/M) osiągały wyższe stopy zwrotu, niż przewidywał CAPM.
+
+## Model Fama-French 3
+
+Model zaproponowany przez Eugene'a Famę i Kennetha Frencha (1993) rozszerza CAPM o dwa czynniki odpowiadające tym anomaliom:
+
+$$R_{i,t} - R_{f,t} = \alpha_i + \beta_i \left(R_{m,t} - R_{f,t}\right) + s_i \, SMB_t + h_i \, HML_t + \varepsilon_{i,t}$$
+
+- **SMB** (*Small Minus Big*) – premia za inwestowanie w małe spółki,
+- **HML** (*High Minus Low*) – premia za inwestowanie w spółki o wysokim wskaźniku B/M.
+
+Czynniki konstruowane są na podstawie sześciu portfeli utworzonych przez podział spółek według kapitalizacji (małe i duże) oraz wskaźnika B/M (niski, średni, wysoki).
+
+## Model Fama-French 5
+
+Kolejne badania wskazały na efekt rentowności oraz efekt poziomu inwestycji. Model pięcioczynnikowy (Fama i French, 2015) dodaje dwa czynniki:
+
+$$R_{i,t} - R_{f,t} = \alpha_i + \beta_i \left(R_{m,t} - R_{f,t}\right) + s_i \, SMB_t + h_i \, HML_t + r_i \, RMW_t + c_i \, CMA_t + \varepsilon_{i,t}$$
+
+- **RMW** (*Robust Minus Weak*) – premia za inwestowanie w spółki o wysokiej rentowności operacyjnej,
+- **CMA** (*Conservative Minus Aggressive*) – premia za inwestowanie w spółki inwestujące konserwatywnie.
+
+# Dane
+
+Analiza obejmuje lata 2010–2025. Wykorzystano:
+
+- historyczne składy indeksu S&P 500 z repozytorium [fja05680/sp500](https://github.com/fja05680/sp500), dzięki którym w każdym miesiącu brane były pod uwagę wyłącznie spółki należące wówczas do indeksu,
+- miesięczne ceny akcji oraz ETF SPY z serwisu Yahoo Finance (ceny skorygowane o dywidendy i podziały akcji),
+- miesięczne czynniki modelu pięcioczynnikowego oraz stopę wolną od ryzyka z biblioteki danych [Kennetha R. Frencha](https://mba.tuck.dartmouth.edu/pages/faculty/ken.french/data_library.html).
+
+Notowania udało się pobrać dla `r py$liczba_spolek` spółek. Serwis Yahoo Finance nie udostępnia danych dla większości spółek, które zniknęły z giełdy (np. w wyniku przejęcia lub bankructwa), dlatego nie mogły one zostać uwzględnione. Oznacza to, że mimo dynamicznego składu indeksu wyniki strategii są w pewnym stopniu obciążone efektem przetrwania (*survivorship bias*).
+
+# Eksperyment 1: strategie inwestycyjne
+
+## Założenia
+
+Celem eksperymentu było porównanie zysków ze strategii inwestycyjnych opartych na trzech modelach. Przyjęto następujące założenia:
+
+- w każdym miesiącu dla każdej spółki należącej do indeksu S&P 500 oszacowano wszystkie trzy modele na podstawie nadwyżkowych stóp zwrotu z poprzednich 36 miesięcy,
+- spółki uszeregowano według wskaźnika informacyjnego (IR), czyli stałej $\alpha_i$ podzielonej przez odchylenie standardowe reszt modelu,
+- do portfela każdego modelu wybierano 20 spółek o najwyższym IR, z równymi wagami,
+- portfel aktualizowano co miesiąc, a koszty transakcyjne ustalono na 0,5% obrotu,
+- pierwsza inwestycja nastąpiła w `r py$start_inw` r., a badanie objęło `r py$n_mies` miesięcy.
+
+Wybór spółek na podstawie $\alpha_i$ stoi w sprzeczności z założeniami modeli, zgodnie z którymi stała powinna być równa zeru. Celem eksperymentu nie było jednak testowanie poprawności modeli, lecz sprawdzenie ich praktycznej użyteczności jako narzędzi do wskazywania spółek, których historyczne stopy zwrotu przewyższały wartości wynikające z modelu. Podzielenie $\alpha_i$ przez odchylenie standardowe reszt koryguje tę nadwyżkę o zmienność niewyjaśnioną przez model.
+
+Punktem odniesienia był ETF SPY, odwzorowujący indeks S&P 500, kupiony jednorazowo na cały okres badania bez kosztów transakcyjnych.
+
+## Wartość portfeli
+
+```{python wykres-wartosci, fig.cap="Wartość portfeli (wartość początkowa = 1)"}
+fig, ax = plt.subplots(figsize=(10, 5))
+for kol in wartosc.columns:
+    ax.plot(wartosc.index, wartosc[kol], label=kol, color=KOLORY[kol], ls=STYLE[kol], lw=1.6)
+ax.set_ylabel("Wartość portfela")
+ax.legend()
+ax.xaxis.set_major_locator(mdates.YearLocator(2))
+ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+plt.tight_layout()
+plt.show()
+```
+
+```{python}
+tabela_metryk = metryki.drop(columns="Końcowa wartość").copy()
+for kol in ["CAGR", "Max Drawdown"]:
+    tabela_metryk[kol] = tabela_metryk[kol] * 100
+tabela_metryk["Miesiące lepsze od SPY"] = [
+    f"{wygrane[p]}/{n_mies} ({100 * wygrane[p] / n_mies:.1f}%)" if p in wygrane else "–"
+    for p in tabela_metryk.index
+]
+tabela_metryk = tabela_metryk.rename(columns={"CAGR": "CAGR (%)", "Max Drawdown": "Maks. obsunięcie (%)"})
+```
+
+```{r, echo=FALSE}
+kable(tabela(py$do_r(py$tabela_metryk, "Portfel")), digits = 3, caption = "Wyniki portfeli")
+```
+
+Najwyższą średnioroczną stopę zwrotu (CAGR) osiągnął portfel oparty na modelu FF5 (15,57%), a niewiele niższą portfel FF3 (15,08%). Oba wypadły lepiej niż SPY (14,43%), natomiast portfel CAPM osiągnął wynik gorszy od benchmarku (13,22%). Wyższa stopa zwrotu portfeli FF3 i FF5 nie przełożyła się jednak na lepszą relację zysku do ryzyka. Ich wskaźniki Sharpe'a (0,916 i 0,912) są praktycznie równe wskaźnikowi SPY (0,914), a wskaźniki Calmara są niższe niż dla SPY ze względu na głębsze obsunięcia kapitału. Portfele FF3 i FF5 osiągały wyższą stopę zwrotu niż SPY w nieco ponad połowie miesięcy.
+
+## Obsunięcia kapitału
+
+```{python wykres-obsuniec, fig.cap="Obsunięcia kapitału portfeli"}
+fig, ax = plt.subplots(figsize=(10, 4.5))
+for kol in wartosc.columns:
+    dd = wartosc[kol] / wartosc[kol].cummax() - 1
+    ax.plot(dd.index, dd * 100, label=kol, color=KOLORY[kol], ls=STYLE[kol], lw=1.2)
+ax.set_ylabel("Obsunięcie (%)")
+ax.legend(loc="lower left")
+ax.xaxis.set_major_locator(mdates.YearLocator(2))
+ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+plt.tight_layout()
+plt.show()
+```
+
+Największe obsunięcia kapitału wszystkie portfele odnotowały w 2022 r., a ich dno przypadło na wrzesień 2022 r. Strategie oparte na modelach okazały się bardziej wrażliwe na spadki rynku niż SPY. Maksymalne obsunięcie wyniosło od 28,6% (FF5) do 34,5% (CAPM), wobec 23,9% dla SPY.
+
+## Kroczący wskaźnik Sharpe'a
+
+```{python wykres-sharpe, fig.cap="12-miesięczny kroczący wskaźnik Sharpe'a (annualizowany)"}
+fig, ax = plt.subplots(figsize=(10, 4.5))
+for kol in zwroty.columns:
+    nadwyzka = zwroty[kol] - ff["RF"]
+    roll = nadwyzka.rolling(12).mean() / nadwyzka.rolling(12).std() * np.sqrt(12)
+    ax.plot(roll.index, roll, label=kol, color=KOLORY[kol], ls=STYLE[kol], lw=1.2)
+ax.axhline(0, color=SZARY, lw=0.8)
+ax.set_ylabel("Wskaźnik Sharpe'a")
+ax.legend(loc="lower left", ncol=4)
+ax.xaxis.set_major_locator(mdates.YearLocator(2))
+ax.xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+plt.tight_layout()
+plt.show()
+```
+
+## Istotność przewagi nad SPY
+
+Aby sprawdzić, czy różnice w wynikach nie są przypadkowe, przeprowadzono dwa testy. Pierwszy to test t dla średniej różnicy miesięcznych stóp zwrotu portfela i SPY. Drugi to test istotności stałej $\alpha$ w regresji nadwyżkowych stóp zwrotu portfela na pięć czynników Famy i Frencha, czyli sprawdzenie, czy portfel przynosi zysk niewyjaśniony ekspozycją na czynniki ryzyka.
+
+```{python}
+tabela_spy = pd.DataFrame({
+    "Średnia przewaga nad SPY (% rocznie)": vs_spy["Śr. przewaga roczna %"],
+    "Statystyka t": vs_spy["t-stat"],
+    "p-value (jednostronne)": vs_spy["p (jednostronny)"],
+    "Alfa FF5 (% rocznie)": alfa_ff5["Alpha roczne %"],
+    "Statystyka t alfy": alfa_ff5["t-stat"],
+    "p-value alfy (jednostronne)": alfa_ff5["p (jednostronny)"],
+})
+```
+
+```{r, echo=FALSE}
+kable(tabela(py$do_r(py$tabela_spy, "Portfel")), digits = 3, caption = "Testy przewagi portfeli nad SPY i alfy w modelu FF5")
+```
+
+Żadna z różnic nie jest istotna statystycznie. Średnia roczna przewaga portfeli FF3 i FF5 nad SPY wynosi odpowiednio 0,69 i 1,21 p.p., jednak wartości p jednostronnego testu t (0,37 i 0,29) są dalekie od przyjętego poziomu istotności 0,05. Nieistotne są również stałe $\alpha$ w regresji na pięć czynników. Oznacza to, że wyższe stopy zwrotu portfeli FF3 i FF5 można wyjaśnić ekspozycją na czynniki ryzyka oraz losowością, a nie zdolnością modeli do wskazywania niedowartościowanych spółek.
+
+# Eksperyment 2: dopasowanie modeli do portfela
+
+## Założenia
+
+W drugim eksperymencie porównano zdolność trzech modeli do opisu zmienności stóp zwrotu portfela uzyskanego w eksperymencie 1 na podstawie modelu FF3. Zmienną objaśnianą była miesięczna nadwyżkowa stopa zwrotu portfela, a zmiennymi objaśniającymi czynniki odpowiednich modeli.
+
+## Jakość dopasowania
+
+```{python}
+tabela_dop = porownanie[["Adj_R2", "AIC", "BIC"]].rename(columns={"Adj_R2": "Skorygowane R²"})
+```
+
+```{r, echo=FALSE}
+kable(tabela(py$do_r(py$tabela_dop, "Model")), digits = 4, caption = "Jakość dopasowania modeli")
+```
+
+Wszystkie trzy modele wyjaśniają znaczną część zmienności stóp zwrotu portfela, co wynika przede wszystkim z dominującej roli premii rynkowej. Najwyższe skorygowane R² (0,787) oraz najniższe AIC uzyskał model FF5, jednak kryterium BIC, silniej karzące za liczbę parametrów, wskazuje na model FF3. Przewaga modelu FF5 nad FF3 jest więc niewielka.
+
+```{python}
+tabela_f = testy_f[["Test", "F-stat", "p-value"]].rename(columns={"F-stat": "Statystyka F"})
+tabela_f["Test"] = ["FF3 vs CAPM (SMB = HML = 0)", "FF5 vs FF3 (RMW = CMA = 0)"]
+```
+
+```{r, echo=FALSE}
+kable(tabela(py$do_r(py$tabela_f)), digits = 4, caption = "Przyrostowe testy F")
+```
+
+Dodanie czynników SMB i HML do modelu CAPM istotnie poprawia dopasowanie (p < 0,001). Dodanie czynników RMW i CMA do modelu FF3 jest istotne jedynie na granicy przyjętego poziomu istotności (p = 0,047).
+
+## Istotność współczynników
+
+```{python}
+tabela_wsp = wspolczynniki[["Model", "Parametr", "Współczynnik", "Błąd std", "p-value"]].copy()
+tabela_wsp["Parametr"] = tabela_wsp["Parametr"].replace({"const": "α", "Mkt-RF": "Rm − Rf"})
+tabela_wsp = tabela_wsp.rename(columns={"Błąd std": "Błąd standardowy"})
+```
+
+```{r, echo=FALSE}
+kable(tabela(py$do_r(py$tabela_wsp)), digits = 4, caption = "Oszacowania parametrów modeli")
+```
+
+We wszystkich modelach istotna jest premia rynkowa, a współczynnik beta portfela wynosi ok. 0,87–0,90, co oznacza, że portfel reaguje na ruchy rynku nieco słabiej niż rynek. Ujemny i istotny współczynnik przy czynniku HML wskazuje na ekspozycję portfela na spółki o niskim wskaźniku B/M, czyli spółki wzrostowe. W modelu FF5 istotny jest również dodatni współczynnik przy czynniku RMW, co oznacza przewagę spółek o wysokiej rentowności. Czynniki SMB i CMA są nieistotne. Stała $\alpha$ nie jest istotna w żadnym z modeli, co jest zgodne z założeniami modeli wyceny aktywów.
+
+## Współliniowość czynników
+
+```{python}
+tabela_vif = vif[["Model", "Factor", "VIF"]].rename(columns={"Factor": "Czynnik"})
+tabela_vif["Czynnik"] = tabela_vif["Czynnik"].replace({"Mkt-RF": "Rm − Rf"})
+```
+
+```{r, echo=FALSE}
+kable(tabela(py$do_r(py$tabela_vif)), digits = 3, caption = "Współczynniki inflacji wariancji (VIF)")
+```
+
+Wszystkie wartości VIF są niższe od 5 (najwyższa wynosi 2,01 dla czynnika HML w modelu FF5), więc współliniowość czynników nie stanowi problemu.
+
+## Założenia modeli
+
+```{python}
+tabela_zal = zalozenia[["SW_p", "LjungBox_12_p", "BP_p"]].rename(columns={
+    "SW_p": "Shapiro-Wilk (p-value)",
+    "LjungBox_12_p": "Ljung-Box, 12 opóźnień (p-value)",
+    "BP_p": "Breusch-Pagan (p-value)",
+})
+```
+
+```{r, echo=FALSE}
+kable(tabela(py$do_r(py$tabela_zal, "Model")), digits = 4, caption = "Testy założeń regresji liniowej")
+```
+
+Na poziomie istotności 0,05 dla żadnego z modeli nie odrzucono hipotez o normalności reszt, braku ich autokorelacji (do 12. rzędu) ani homoskedastyczności. Założenia klasycznej regresji liniowej można więc uznać za spełnione.
+
+```{python wykres-reszt, fig.cap="Diagnostyka reszt modeli dla portfela FF3", fig.height=8}
+y = zwroty["FF3"] - ff["RF"]
+specyfikacje = {
+    "CAPM": ["Mkt-RF"],
+    "FF3": ["Mkt-RF", "SMB", "HML"],
+    "FF5": ["Mkt-RF", "SMB", "HML", "RMW", "CMA"],
+}
+fig, axes = plt.subplots(3, 3, figsize=(10, 9))
+for wiersz, (nazwa, czynniki) in enumerate(specyfikacje.items()):
+    reszty = sm.OLS(y, sm.add_constant(ff[czynniki])).fit().resid
+    kolor = KOLORY[nazwa]
+    axes[wiersz, 0].hist(reszty, bins=20, color=kolor, alpha=0.8, edgecolor="none")
+    axes[wiersz, 0].set_title(f"{nazwa}: histogram reszt", fontsize=10)
+    sm.qqplot(reszty, line="s", ax=axes[wiersz, 1], markerfacecolor=kolor, markeredgecolor=kolor, alpha=0.6)
+    axes[wiersz, 1].set_title(f"{nazwa}: wykres kwantylowy", fontsize=10)
+    axes[wiersz, 1].set_xlabel("Kwantyle teoretyczne")
+    axes[wiersz, 1].set_ylabel("Kwantyle z próby")
+    axes[wiersz, 2].plot(reszty.index, reszty, color=kolor, lw=0.8)
+    axes[wiersz, 2].axhline(0, color=SZARY, lw=0.7)
+    axes[wiersz, 2].set_title(f"{nazwa}: reszty w czasie", fontsize=10)
+    axes[wiersz, 2].xaxis.set_major_locator(mdates.YearLocator(4))
+    axes[wiersz, 2].xaxis.set_major_formatter(mdates.DateFormatter("%Y"))
+plt.tight_layout()
+plt.show()
+```
+
+# Podsumowanie
+
+Model CAPM nie wyjaśnia w pełni stóp zwrotu akcji, co doprowadziło do powstania modeli Fama-French 3 i Fama-French 5. W pierwszym eksperymencie portfele oparte na modelach FF5 i FF3 osiągnęły wyższą średnioroczną stopę zwrotu niż SPY (15,57% i 15,08% wobec 14,43%), jednak kosztem głębszych obsunięć kapitału i przy praktycznie takim samym wskaźniku Sharpe'a. Przewaga nad benchmarkiem nie jest istotna statystycznie, a alfy portfeli w modelu pięcioczynnikowym są nieistotne. Strategie oparte na historycznej wartości $\alpha$ nie pozwoliły więc na trwałe pokonanie rynku.
+
+W drugim eksperymencie model FF5 najlepiej opisywał zmienność stóp zwrotu wybranego portfela według skorygowanego R² i AIC, natomiast kryterium BIC wskazało model FF3. Rozszerzenie CAPM o czynniki SMB i HML istotnie poprawiło dopasowanie, a dodanie czynników RMW i CMA poprawiło je jedynie w niewielkim stopniu.
+
+Wyniki należy interpretować ostrożnie ze względu na brak danych o części spółek, które zniknęły z giełdy, co może zawyżać stopy zwrotu strategii.
+
+# Bibliografia
+
+1. Fama, E. F., French, K. R. (1993). Common Risk Factors in the Returns on Stocks and Bonds. *Journal of Financial Economics*, 33(1), 3–56.
+2. Fama, E. F., French, K. R. (2015). A Five-Factor Asset Pricing Model. *Journal of Financial Economics*, 116(1), 1–22.
+3. Czapkiewicz, A., Skalna, I. (2010). The Fama-French model for the Polish market. *Managerial Economics*, 7, 121–129.
+4. French, K. R. Data Library, Dartmouth College.

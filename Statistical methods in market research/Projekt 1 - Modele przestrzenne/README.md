@@ -9,7 +9,7 @@ A spatial market analysis in R Markdown. It checks whether Krakow needs a new ci
 - **Cinemas** (`data/kina.xlsx`): nine Krakow cinemas compiled by the authors – Google rating, number of screens, location in a shopping centre, IMAX, price of a standard ticket and coordinates from Google Maps.
 - **Population** of the 18 districts as of 31 December 2024, from the [Public Information Bulletin of Krakow](https://www.bip.krakow.pl/?dok_id=212104) (entered in the code).
 - **District boundaries** from the [krakow-dzielnice-geojson](https://github.com/andilabs/krakow-dzielnice-geojson) repository, downloaded during rendering.
-- **Travel times by car** from the public [OSRM](https://project-osrm.org/) demo server (OpenStreetMap data). They are saved to `data/czasy_kina.csv` and `data/czasy_nowe_kina.csv` on the first render and read from these files afterwards, so the results do not change when the road network is updated.
+- **Travel times by car** from the public [OSRM](https://project-osrm.org/) demo server (OpenStreetMap data). They are saved to `data/czasy_kina.csv` and `data/czasy_nowe_kina.csv` on the first render and read from these files afterwards, so the results do not change when the road network is updated. The travel times are derived from OpenStreetMap data, © OpenStreetMap contributors, available under the [Open Database License (ODbL) 1.0](https://opendatacommons.org/licenses/odbl/1-0/), and the two CSV files are shared under the same licence.
 
 ## Methods
 

@@ -23,7 +23,7 @@ Twenty-five respondents rated 18 game profiles built from genre, platform, game 
 
 ## Data
 
-- **Project 1:** cinema features compiled by the authors, district population from the [Public Information Bulletin of Krakow](https://www.bip.krakow.pl/?dok_id=212104), district boundaries from [krakow-dzielnice-geojson](https://github.com/andilabs/krakow-dzielnice-geojson) and travel times from the public [OSRM](https://project-osrm.org/) server (OpenStreetMap data), saved in `data/` so the results do not change when the road network is updated
+- **Project 1:** cinema features compiled by the authors, district population from the [Public Information Bulletin of Krakow](https://www.bip.krakow.pl/?dok_id=212104), district boundaries from [krakow-dzielnice-geojson](https://github.com/andilabs/krakow-dzielnice-geojson) and travel times from the public [OSRM](https://project-osrm.org/) server (OpenStreetMap data), saved in `data/` so the results do not change when the road network is updated (© OpenStreetMap contributors, ODbL 1.0)
 - **Project 2:** answers to an anonymous online survey prepared by the authors, in `data/ankiety.csv`
 
 ## Structure

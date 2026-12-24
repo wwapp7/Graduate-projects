@@ -1,0 +1,4 @@
+Model,JB_stat,JB_p,JB_OK (p>0.05),SW_stat,SW_p,Durbin-Watson,DW_OK (1.5-2.5),LjungBox_12_p,LB_OK (p>0.05),BP_p,BP_OK (p>0.05)
+CAPM,5.976,0.0504,True,0.9884,0.2253,2.082,True,0.7215,True,0.6106,True
+FF3,6.247,0.044,False,0.985,0.0924,2.186,True,0.428,True,0.2713,True
+FF5,4.612,0.0997,True,0.9862,0.1266,2.156,True,0.7171,True,0.3958,True
