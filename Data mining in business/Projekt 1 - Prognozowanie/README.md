@@ -1,3 +1,5 @@
+![R Markdown](../../.github/badges/r-markdown.svg) ![fable](../../.github/badges/fable.svg) ![Time Series](../../.github/badges/time-series.svg) ![Forecasting](../../.github/badges/forecasting.svg) ![Exponential Smoothing](../../.github/badges/exponential-smoothing.svg) ![ARIMA](../../.github/badges/arima.svg)
+
 # Project 1: Forecasting monthly retail turnover
 
 [View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Data%20mining%20in%20business/Projekt%201%20-%20Prognozowanie/Prognozowanie-szeregow-czasowych.html)

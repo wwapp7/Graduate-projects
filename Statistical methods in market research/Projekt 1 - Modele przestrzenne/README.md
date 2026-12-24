@@ -1,3 +1,5 @@
+![R Markdown](../../.github/badges/r-markdown.svg) ![sf](../../.github/badges/sf.svg) ![Market Research](../../.github/badges/market-research.svg) ![Spatial Analysis](../../.github/badges/spatial-analysis.svg) ![Huff Model](../../.github/badges/huff-model.svg) ![Monte Carlo](../../.github/badges/monte-carlo.svg)
+
 # Project 1: Location of a new cinema in Krakow – Huff model
 
 [View the full PDF report](Modele-przestrzenne.pdf)

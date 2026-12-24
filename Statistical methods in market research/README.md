@@ -1,3 +1,10 @@
+![R Markdown](../.github/badges/r-markdown.svg)
+![Market Research](../.github/badges/market-research.svg)
+![Spatial Analysis](../.github/badges/spatial-analysis.svg)
+![Huff Model](../.github/badges/huff-model.svg)
+![Survey Research](../.github/badges/survey-research.svg)
+![Conjoint Analysis](../.github/badges/conjoint-analysis.svg)
+
 # Statistical methods in market research
 
 Projects completed for the **Statistical methods in market research** (*Metody analizy statystycznej w badaniach rynku*) course at the AGH University of Krakow, Faculty of Management (Computer Science and Econometrics, Master's studies, 2nd semester, April–May 2026). The first project chooses a location for a new cinema in Krakow with a spatial interaction model, and the second studies video game preferences with conjoint analysis based on an own survey.

@@ -1,4 +1,4 @@
-[![Tests](https://github.com/wwapp7/Graduate-projects/actions/workflows/football-app.yml/badge.svg?branch=main)](https://github.com/wwapp7/Graduate-projects/actions/workflows/football-app.yml)
+![Python](../../.github/badges/python.svg) ![pandas](../../.github/badges/pandas.svg) ![Streamlit](../../.github/badges/streamlit.svg) ![Altair](../../.github/badges/altair.svg) ![Interactive Dashboards](../../.github/badges/interactive-dashboards.svg) ![Sports Analytics](../../.github/badges/sports-analytics.svg) ![Object-Oriented Programming](../../.github/badges/object-oriented-programming.svg) ![Unit Testing](../../.github/badges/unit-testing.svg) ![16 Tests Passed](../../.github/badges/16-tests-passed.svg) [![Tests](https://github.com/wwapp7/Graduate-projects/actions/workflows/football-app.yml/badge.svg?branch=main)](https://github.com/wwapp7/Graduate-projects/actions/workflows/football-app.yml)
 
 # Football data analysis app
 

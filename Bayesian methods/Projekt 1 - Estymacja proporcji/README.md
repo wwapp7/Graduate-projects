@@ -1,3 +1,5 @@
+![R Markdown](../../.github/badges/r-markdown.svg) ![Bayesian Statistics](../../.github/badges/bayesian-statistics.svg) ![Bayesian Inference](../../.github/badges/bayesian-inference.svg) ![Conjugate Priors](../../.github/badges/conjugate-priors.svg) ![Credible Intervals](../../.github/badges/credible-intervals.svg)
+
 # Project 1: Bayesian estimation of a proportion
 
 Two Bayesian analyses of a proportion based on short surveys among students. Part A uses a discrete prior and updates it with Bayes' theorem after each answer. Part B uses a conjugate Beta prior for the Bernoulli distribution. In both parts the evolution of the posterior is compared with the maximum likelihood estimator.

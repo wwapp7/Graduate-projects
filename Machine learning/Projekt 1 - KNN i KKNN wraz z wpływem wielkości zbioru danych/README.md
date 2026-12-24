@@ -1,3 +1,5 @@
+![R Markdown](../../.github/badges/r-markdown.svg) ![Machine Learning](../../.github/badges/machine-learning.svg) ![Classification](../../.github/badges/classification.svg) ![K-Nearest Neighbors](../../.github/badges/k-nearest-neighbors.svg)
+
 # Project 1: k-nearest neighbors (KNN and weighted KKNN) and the impact of dataset size
 
 [View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%201%20-%20KNN%20i%20KKNN%20wraz%20z%20wp%C5%82ywem%20wielko%C5%9Bci%20zbioru%20danych/Projekt-1-KNN-i-KKNN-wraz-z-wplywem-wielkosci-zbioru-danych.html)

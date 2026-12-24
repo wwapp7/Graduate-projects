@@ -1,3 +1,5 @@
+![R Markdown](../../.github/badges/r-markdown.svg) ![DALEX](../../.github/badges/dalex.svg) ![Machine Learning](../../.github/badges/machine-learning.svg) ![Sports Analytics](../../.github/badges/sports-analytics.svg) ![Classification](../../.github/badges/classification.svg) ![Cross-Validation](../../.github/badges/cross-validation.svg) ![Random Forest](../../.github/badges/random-forest.svg) ![Logistic Regression](../../.github/badges/logistic-regression.svg) ![SHAP](../../.github/badges/shap.svg)
+
 # Final project: Predicting home wins in La Liga
 
 [View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%20zaliczeniowy%20-%20Predykcja%20wygranej%20gospodarzy%20w%20La%20Liga/Projekt-zaliczeniowy-Predykcja-wygranych-gospodarzy-w-La-Liga.html)

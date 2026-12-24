@@ -1,3 +1,5 @@
+![R Markdown](../../.github/badges/r-markdown.svg) ![Machine Learning](../../.github/badges/machine-learning.svg) ![Missing Data Imputation](../../.github/badges/missing-data-imputation.svg) ![Classification](../../.github/badges/classification.svg) ![K-Nearest Neighbors](../../.github/badges/k-nearest-neighbors.svg) ![Logistic Regression](../../.github/badges/logistic-regression.svg)
+
 # Project 3: Missing data imputation and its impact on classification
 
 [View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%203%20-%20Imputacja%20danych/Projekt-3-Imputacja-danych.html)

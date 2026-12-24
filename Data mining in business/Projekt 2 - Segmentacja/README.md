@@ -1,3 +1,5 @@
+![R Markdown](../../.github/badges/r-markdown.svg) ![Data Mining](../../.github/badges/data-mining.svg) ![Cluster Analysis](../../.github/badges/cluster-analysis.svg) ![Dimensionality Reduction](../../.github/badges/dimensionality-reduction.svg) ![K-means](../../.github/badges/k-means.svg) ![Gaussian Mixture Model](../../.github/badges/gaussian-mixture-model.svg) ![DBSCAN](../../.github/badges/dbscan.svg)
+
 # Project 2: Customer segmentation based on purchase behaviour
 
 [View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Data%20mining%20in%20business/Projekt%202%20-%20Segmentacja/Segmentacja-gospodarstw-domowych.html)

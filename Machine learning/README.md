@@ -1,3 +1,11 @@
+![R Markdown](../.github/badges/r-markdown.svg)
+![Machine Learning](../.github/badges/machine-learning.svg)
+![Classification](../.github/badges/classification.svg)
+![K-Nearest Neighbors](../.github/badges/k-nearest-neighbors.svg)
+![Logistic Regression](../.github/badges/logistic-regression.svg)
+![Random Forest](../.github/badges/random-forest.svg)
+![Support Vector Machines](../.github/badges/support-vector-machines.svg)
+
 # Machine learning
 
 Projects completed for the *Machine learning* course. Each project is an R Markdown report that walks through data preparation, model training, evaluation and conclusions. The rendered reports are interactive HTML pages with a light and dark mode, published with GitHub Pages.

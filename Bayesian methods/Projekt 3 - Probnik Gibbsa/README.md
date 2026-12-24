@@ -1,3 +1,5 @@
+![R Markdown](../../.github/badges/r-markdown.svg) ![Bayesian Statistics](../../.github/badges/bayesian-statistics.svg) ![Regression](../../.github/badges/regression.svg) ![MCMC](../../.github/badges/mcmc.svg) ![Gibbs Sampler](../../.github/badges/gibbs-sampler.svg)
+
 # Project 3: Bayesian regression with the Gibbs sampler
 
 A continuation of Project 2 with independent Normal and inverse Gamma priors, for which the posterior has no closed form. Two models are estimated with a Gibbs sampler written from scratch: one with homoskedastic errors and one with heteroskedastic errors (Student's t errors with ν = 5 through observation-specific weights λᵢ). Both are compared with least squares and with the conjugate model from Project 2.

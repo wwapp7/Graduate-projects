@@ -1,3 +1,5 @@
+![R Markdown](../../.github/badges/r-markdown.svg) ![brms](../../.github/badges/brms.svg) ![Bayesian Statistics](../../.github/badges/bayesian-statistics.svg) ![Time Series](../../.github/badges/time-series.svg) ![Change-Point Detection](../../.github/badges/change-point-detection.svg) ![MCMC](../../.github/badges/mcmc.svg)
+
 # Project 4: Change in the variance of Brent crude oil returns
 
 A Bayesian change-point analysis of daily log returns of Brent crude oil in 2021–2024. The first model fixes the change point at the Russian invasion of Ukraine (24 February 2022) and models the scale of Student's t errors before and after it. The second model estimates the date of the change from the data.

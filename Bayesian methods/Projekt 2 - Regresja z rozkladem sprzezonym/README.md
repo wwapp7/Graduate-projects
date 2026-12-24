@@ -1,3 +1,5 @@
+![R Markdown](../../.github/badges/r-markdown.svg) ![Bayesian Statistics](../../.github/badges/bayesian-statistics.svg) ![Regression](../../.github/badges/regression.svg) ![Conjugate Priors](../../.github/badges/conjugate-priors.svg) ![Bayes Factor](../../.github/badges/bayes-factor.svg)
+
 # Project 2: Bayesian linear regression with a conjugate prior
 
 Bayesian inference in a multiple regression of registered unemployment in Polish counties. A regression on 2023 data provides a Normal–inverse-Gamma prior, which is updated with 2024 data. The project compares Bayesian and least squares estimates, builds predictive distributions for a test set and tests the significance of variables with Bayes factors.

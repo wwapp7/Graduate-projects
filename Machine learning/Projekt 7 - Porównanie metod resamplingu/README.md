@@ -1,3 +1,5 @@
+![R Markdown](../../.github/badges/r-markdown.svg) ![Machine Learning](../../.github/badges/machine-learning.svg) ![Class Imbalance](../../.github/badges/class-imbalance.svg) ![Resampling](../../.github/badges/resampling.svg) ![K-Nearest Neighbors](../../.github/badges/k-nearest-neighbors.svg)
+
 # Project 7: The impact of class imbalance and sampling methods on the KNN algorithm
 
 [View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%207%20-%20Por%C3%B3wnanie%20metod%20resamplingu/Projekt-7-Porownanie-metod-resamplingu.html)

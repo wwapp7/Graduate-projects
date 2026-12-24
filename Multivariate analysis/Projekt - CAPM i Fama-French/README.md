@@ -1,3 +1,5 @@
+![Python](../../.github/badges/python.svg) ![pandas](../../.github/badges/pandas.svg) ![statsmodels](../../.github/badges/statsmodels.svg) ![R Markdown](../../.github/badges/r-markdown.svg) ![Financial Statistics](../../.github/badges/financial-statistics.svg) ![Regression](../../.github/badges/regression.svg) ![Backtesting](../../.github/badges/backtesting.svg) ![CAPM](../../.github/badges/capm.svg) ![Fama-French Model](../../.github/badges/fama-french-model.svg)
+
 # Project: From CAPM to the Fama-French five-factor model
 
 [View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Multivariate%20analysis/Projekt%20-%20CAPM%20i%20Fama-French/CAPM-i-Fama-French.html)

@@ -1,3 +1,10 @@
+![R Markdown](../.github/badges/r-markdown.svg)
+![Bayesian Statistics](../.github/badges/bayesian-statistics.svg)
+![Bayesian Inference](../.github/badges/bayesian-inference.svg)
+![Regression](../.github/badges/regression.svg)
+![MCMC](../.github/badges/mcmc.svg)
+![Gibbs Sampler](../.github/badges/gibbs-sampler.svg)
+
 # Bayesian methods
 
 Projects completed for the **Bayesian methods** (*Metody bayesowskie*) course at the AGH University of Krakow, Faculty of Management (Computer Science and Econometrics, Master's studies, 2nd semester, April–June 2026). The projects go from a simple Bayesian estimation of a proportion, through linear regression with a conjugate prior and with the Gibbs sampler, to a change-point model estimated with MCMC.

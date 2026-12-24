@@ -1,3 +1,5 @@
+![R Markdown](../../.github/badges/r-markdown.svg) ![Market Research](../../.github/badges/market-research.svg) ![Survey Research](../../.github/badges/survey-research.svg) ![Conjoint Analysis](../../.github/badges/conjoint-analysis.svg) ![Cluster Analysis](../../.github/badges/cluster-analysis.svg) ![K-means](../../.github/badges/k-means.svg)
+
 # Project 2: Conjoint analysis of video game preferences
 
 [View the full PDF report](Analiza-preferencji-specyfikacji-gier.pdf)

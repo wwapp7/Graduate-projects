@@ -1,3 +1,5 @@
+![R Markdown](../../.github/badges/r-markdown.svg) ![Machine Learning](../../.github/badges/machine-learning.svg) ![Classification](../../.github/badges/classification.svg) ![Random Forest](../../.github/badges/random-forest.svg) ![Gradient Boosting](../../.github/badges/gradient-boosting.svg)
+
 # Project 5: Tree-based models – random forest and boosting
 
 [View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%205%20-%20Modele%20drzewiaste/Projekt-5-Modele-drzewiaste.html)

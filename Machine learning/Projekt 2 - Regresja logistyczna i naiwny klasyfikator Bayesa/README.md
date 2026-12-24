@@ -1,3 +1,5 @@
+![R Markdown](../../.github/badges/r-markdown.svg) ![Machine Learning](../../.github/badges/machine-learning.svg) ![Classification](../../.github/badges/classification.svg) ![Logistic Regression](../../.github/badges/logistic-regression.svg) ![Naive Bayes](../../.github/badges/naive-bayes.svg) ![ROC Analysis](../../.github/badges/roc-analysis.svg)
+
 # Project 2: Logistic regression and naive Bayes, and the impact of outliers
 
 [View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%202%20-%20Regresja%20logistyczna%20i%20naiwny%20klasyfikator%20Bayesa/Projekt-2-Regresja-logistyczna-i-naiwny-klasyfikator-Bayesa.html)

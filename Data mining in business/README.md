@@ -1,3 +1,10 @@
+![R Markdown](../.github/badges/r-markdown.svg)
+![fable](../.github/badges/fable.svg)
+![Data Mining](../.github/badges/data-mining.svg)
+![Time Series](../.github/badges/time-series.svg)
+![Forecasting](../.github/badges/forecasting.svg)
+![Cluster Analysis](../.github/badges/cluster-analysis.svg)
+
 # Data mining in business
 
 Projects completed for the **Data mining in business** (*Eksploracja danych w biznesie*) course at the AGH University of Krakow, Faculty of Management (Computer Science and Econometrics, Master's studies, 2nd semester, June 2026). The first project forecasts a monthly sales series, and the second segments customers by their purchase behaviour. Both analyses are written in R Markdown and published as interactive HTML reports with a light and dark mode.

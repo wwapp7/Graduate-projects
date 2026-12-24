@@ -1,3 +1,5 @@
+![R Markdown](../../.github/badges/r-markdown.svg) ![Machine Learning](../../.github/badges/machine-learning.svg) ![Classification](../../.github/badges/classification.svg) ![Support Vector Machines](../../.github/badges/support-vector-machines.svg) ![K-Nearest Neighbors](../../.github/badges/k-nearest-neighbors.svg)
+
 # Project 6: Support vector machines (SVM) with different kernels
 
 [View the full interactive HTML report](https://wwapp7.github.io/Graduate-projects/Machine%20learning/Projekt%206%20-%20Maszyny%20wektor%C3%B3w%20no%C5%9Bnych/Projekt-6-Maszyny-wektorow-nosnych.html)
